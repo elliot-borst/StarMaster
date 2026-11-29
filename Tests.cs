@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 
 namespace StarMaster {
 
@@ -48,6 +49,26 @@ namespace StarMaster {
             CompareIs("v2", "v2.0", 0);
             CompareIs("v2", "v2.1", -1);
             CompareIs("", "v1", -1);        // an unparseable tag never wins
+
+            // ----- GameSettings: attributes.xml line ops (v97) -----
+            {
+                string x = "<Attributes Version=\"35\">\r\n <Attr name=\"FOV\" value=\"83.9863\"/>\r\n <Attr name=\"SysSpec_Fog\" value=\"5\"/>\r\n <Attr name=\"Preset0\" value=\"%savedata%/a.xml\"/>\r\n</Attributes>\r\n";
+                Dictionary<string, string> all = GameSettings.ReadAll(x);
+                Check(all.Count == 3 && all["FOV"] == "83.9863" && all["sysspec_fog"] == "5", "gs: ReadAll reads every Attr, keys case-insensitive");
+                Dictionary<string, string> ch = new Dictionary<string, string>(); ch["SysSpec_Fog"] = "3";
+                string y = GameSettings.Apply(x, ch);
+                Check(y == x.Replace("\"SysSpec_Fog\" value=\"5\"", "\"SysSpec_Fog\" value=\"3\""), "gs: Apply changes only that value, every other byte kept");
+                ch = new Dictionary<string, string>(); ch["VSync"] = "1";
+                y = GameSettings.Apply(x, ch);
+                Check(y.EndsWith(" <Attr name=\"VSync\" value=\"1\"/>\r\n</Attributes>\r\n") && GameSettings.ReadAll(y)["VSync"] == "1", "gs: Apply adds a missing key before </Attributes> with the file's CRLF");
+                ch = new Dictionary<string, string>(); ch["FOV"] = "90";
+                Check(GameSettings.ReadAll(GameSettings.Apply(x, ch))["FOV"] == "90" && GameSettings.ReadAll(GameSettings.Apply(x, ch))["SysSpec_Fog"] == "5", "gs: Apply leaves other keys alone");
+                ch = new Dictionary<string, string>(); ch["Fog"] = "1";
+                Check(GameSettings.ReadAll(GameSettings.Apply(x, ch))["SysSpec_Fog"] == "5", "gs: a key that is a suffix of another doesn't match it");
+                Check(GameSettings.Num(83.98631) == "83.9863" && GameSettings.Num(1.0) == "1" && GameSettings.Num(0.25) == "0.25", "gs: Num writes invariant, no trailing zeros");
+                Check(GameSettings.ParseNum("83.9863", 0) == 83.9863 && GameSettings.ParseNum("x", 7) == 7, "gs: ParseNum invariant + fallback");
+                Check(GameSettings.Catalog().Count > 20 && GameSettings.IndexOf(GameSettings.Catalog()[0], "2") == 2, "gs: catalog present, IndexOf maps file values");
+            }
 
             // ----- CVars: catalog (the user.cfg VFX texture-streaming tweaks) -----
             CVarDef mips = CVars.Find("r_texturesStreamingVFXDesiredMips"), pre = CVars.Find("e_ParticleTexturePreLoading");

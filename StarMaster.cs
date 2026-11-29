@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("96.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("96.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("97.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("97.0.0.0")]
 
 namespace StarMaster {
 
@@ -614,8 +614,8 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "96";
-        public const string VersionDate = "2026-11-26";   // bump alongside Version at release time
+        public const string Version = "97";
+        public const string VersionDate = "2026-11-29";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 
@@ -696,7 +696,10 @@ namespace StarMaster {
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.Children.Add(Header());
-            FrameworkElement cards = (FrameworkElement)Cards(); cards.Margin = new Thickness(0, 12, 0, 0); Grid.SetRow(cards, 1); root.Children.Add(cards);
+            // v97: two screens share the space under the header - the dashboard cards and Game Settings (switch in the header)
+            Grid screens = new Grid { Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(screens, 1); root.Children.Add(screens);
+            dashView = (FrameworkElement)Cards(); screens.Children.Add(dashView);
+            screens.Children.Add(GameSettingsScreen());
             Grid shell = new Grid(); shell.Children.Add(root); shell.Children.Add(BuildOverlay());
             // v82: our own dark title bar (WindowChrome) instead of the native one - the native caption put the
             // icon ~3 px from the screen edge when maximised and couldn't be styled. Windows still does the
@@ -897,16 +900,14 @@ namespace StarMaster {
             logo.Child = hlogo; DockPanel.SetDock(logo, Dock.Left); d.Children.Add(logo);
             StackPanel ttl = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0) };
             ttl.Children.Add(new TextBlock { Text = "StarMaster", Foreground = Ui.Accent, FontSize = 18, FontWeight = FontWeights.Bold, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight });
-            ttl.Children.Add(new TextBlock { Text = "Star Citizen Toolkit", Foreground = Ui.Dim, FontSize = 9.5 });
+            // v97: the version moved under the name (its pill made room for the screen switch)
+            TextBlock ver = new TextBlock { ToolTip = "Released " + VersionDate };
+            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Accent2, FontSize = 9.5, FontWeight = FontWeights.SemiBold });
+            ver.Inlines.Add(new Run("  ·  " + VersionDate) { Foreground = Ui.Faint, FontSize = 9.5 });
+            ttl.Children.Add(ver);
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
-            // version + release date + the two app-wide launch settings, all on one line
-            Border sec = HeaderPill(); sec.Margin = new Thickness(22, 0, 0, 0);
-            StackPanel secRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            TextBlock ver = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
-            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Accent2, FontSize = 11.5, FontWeight = FontWeights.SemiBold });
-            ver.Inlines.Add(new Run("   released " + VersionDate) { Foreground = Ui.Faint, FontSize = 9.5 });
-            secRow.Children.Add(ver);
-            sec.Child = secRow; DockPanel.SetDock(sec, Dock.Left); d.Children.Add(sec);
+            // Dashboard / Game Settings
+            UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
             // the two app-wide launch settings get their own pill (v81)
             Border lp = HeaderPill(); lp.Margin = new Thickness(12, 0, 0, 0);
             StackPanel lpRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -2357,6 +2358,7 @@ namespace StarMaster {
             if (fire && cb != null) cb(val);
         }
         public int Val { get { return val; } }
+        public void SetVal(int pct) { Apply(pct, false); }   // programmatic set, no callback (v97 Game Settings)
     }
 
     // the over-the-game OSD: a borderless, always-on-top, transparent window. Draggable; "lock" makes it click-through (WS_EX_TRANSPARENT) so clicks pass to the game.

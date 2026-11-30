@@ -67,7 +67,16 @@ namespace StarMaster {
                 Check(GameSettings.ReadAll(GameSettings.Apply(x, ch))["SysSpec_Fog"] == "5", "gs: a key that is a suffix of another doesn't match it");
                 Check(GameSettings.Num(83.98631) == "83.9863" && GameSettings.Num(1.0) == "1" && GameSettings.Num(0.25) == "0.25", "gs: Num writes invariant, no trailing zeros");
                 Check(GameSettings.ParseNum("83.9863", 0) == 83.9863 && GameSettings.ParseNum("x", 7) == 7, "gs: ParseNum invariant + fallback");
-                Check(GameSettings.Catalog().Count > 20 && GameSettings.IndexOf(GameSettings.Catalog()[0], "2") == 2, "gs: catalog present, IndexOf maps file values");
+                Check(GameSettings.Catalog().Count > 20 && GameSettings.IndexOf(GameSettings.Find("WindowMode"), "2") == 2, "gs: catalog present, IndexOf maps file values");
+                // v98: verified in-game facts
+                ch = new Dictionary<string, string>(); ch["SysSpec_Fog"] = null;
+                y = GameSettings.Apply(x, ch);
+                Check(!GameSettings.ReadAll(y).ContainsKey("SysSpec_Fog") && y == x.Replace(" <Attr name=\"SysSpec_Fog\" value=\"5\"/>\r\n", ""), "gs: a null value removes the whole line (how the game stores a default)");
+                Check(Math.Abs(GameSettings.FovHorizontal(54.5364, 2560.0 / 1440) - 85) < 0.01 && Math.Abs(GameSettings.FovHorizontal(83.9863, 3840.0 / 2160) - 116) < 0.01, "gs: FOV vertical 54.5364 / 83.9863 = the game's 85 / 116 at 16:9");
+                Check(Math.Abs(GameSettings.FovVertical(85, 16.0 / 9) - 54.5364) < 0.001, "gs: FOV horizontal -> vertical round-trips");
+                Check(GameSettings.Find("SysSpec_Shading").MaxLevel == 4 && GameSettings.Find("SysSpec_Shading").Values[4] == null && GameSettings.Find("SysSpec_TextureDetail").MaxLevel == 3, "gs: levels the game doesn't offer have no value");
+                Check(GameSettings.Find("SysSpec_Particles") == null && GameSettings.Find("SysSpec_VideoComms") != null, "gs: catalog matches the game menu (Particles hidden, Video Comms shown)");
+                Check(GameSettings.Find("WindowMode").Default == "0" && GameSettings.Find("VSync").Default == "1" && GameSettings.Find("Upscaling").Default == "0", "gs: verified defaults");
             }
 
             // ----- CVars: catalog (the user.cfg VFX texture-streaming tweaks) -----

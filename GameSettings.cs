@@ -52,7 +52,6 @@ namespace StarMaster {
             c.Add(new GsSetting { Key = "Upscaling", Label = "Upscaling", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "2", "3", "4" }, Labels = new[] { "Native AA", "Quality (66%)", "Balanced (57%)", "Performance (50%)" }, Default = "0" });
             c.Add(new GsSetting { Key = "UpscalingTechnique", Label = "Upscaling Technique", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "CIG TSR", "AMD FSR", "NVidia DLSS/DLAA" }, Default = "0" });
             c.Add(new GsSetting { Key = "UpscalingModel", Label = "Upscaling Model", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1" }, Labels = new[] { "Convolutional Neural Network", "Transformer" }, Default = "0", OnlyIfKey = "UpscalingTechnique", OnlyIfValue = "2" });
-            c.Add(new GsSetting { Key = "Sharpening", Label = "Sharpening", Tab = "Upscaling", Group = "Image", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
             c.Add(Lvl("SysSpec_ObjectDetail", "Object Detail", "Quality", "World", 5));
             c.Add(Lvl("SysSpec_ObjectViewDistance", "Object View Distance", "Quality", "World", 5));
             c.Add(Lvl("SysSpec_ShadowMaps", "Shadow Maps", "Quality", "World", 5));
@@ -63,17 +62,26 @@ namespace StarMaster {
             c.Add(Lvl("SysSpec_Fog", "Fog", "Quality", "World", 5));
             c.Add(Lvl("SysSpec_TextureQuality", "Textures Quality", "Quality", "Textures & shaders", 5));
             c.Add(Lvl("SysSpec_TextureDetail", "Detail Textures", "Quality", "Textures & shaders", 3));
-            c.Add(Lvl("SysSpec_TextureGround", "Ground Textures", "Quality", "Textures & shaders", 3));
+            GsSetting ground = Lvl("SysSpec_TextureGround", "Ground Textures", "Quality", "Textures & shaders", 3);
+            ground.Values[1] = null; c.Add(ground);   // the game offers only Low (1) and High (3) - no Medium
             c.Add(Lvl("SysSpec_TextureFiltering", "Texture Filtering", "Quality", "Textures & shaders", 3));
             c.Add(Lvl("SysSpec_Shading", "Shader Quality", "Quality", "Textures & shaders", 4));
             c.Add(new GsSetting { Key = "MotionBlur", Label = "Motion Blur", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
-            c.Add(new GsSetting { Key = "FilmGrain", Label = "Film Grain", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
+            c.Add(new GsSetting { Key = "Sharpening", Label = "Sharpening", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });   // v99: with the image effects, as in the game menu
             c.Add(new GsSetting { Key = "ChromaticAberration", Label = "Chromatic Aberration", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
+            c.Add(new GsSetting { Key = "FilmGrain", Label = "Film Grain", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
             c.Add(Lvl("SysSpec_WaterCaustics", "Water Caustics", "Effects", "Effect quality", 4));
             c.Add(Lvl("SysSpec_WaterSim", "Water Simulation", "Effects", "Effect quality", 4));
             c.Add(Lvl("SysSpec_PostProcessing", "Post Effects", "Effects", "Effect quality", 4));
             c.Add(Lvl("SysSpec_VideoComms", "Video Comms", "Effects", "Effect quality", 4));
             catalog = c; return c;
+        }
+        // the value a quality preset gives a setting: the preset's level, or the nearest lower level the game offers
+        // for it (Shader Quality tops out at Very High; Ground Textures has no Medium), else its lowest
+        public static string PresetValue(GsSetting s, int level) {
+            for (int i = Math.Min(level, s.Values.Length); i >= 1; i--) if (s.Values[i - 1] != null) return s.Values[i - 1];
+            foreach (string v in s.Values) if (v != null) return v;
+            return null;
         }
         public static GsSetting Find(string key) { foreach (GsSetting s in Catalog()) if (string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase)) return s; return null; }
 

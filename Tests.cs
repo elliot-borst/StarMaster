@@ -76,6 +76,10 @@ namespace StarMaster {
                 Check(Math.Abs(GameSettings.FovVertical(85, 16.0 / 9) - 54.5364) < 0.001, "gs: FOV horizontal -> vertical round-trips");
                 Check(GameSettings.Find("SysSpec_Shading").MaxLevel == 4 && GameSettings.Find("SysSpec_Shading").Values[4] == null && GameSettings.Find("SysSpec_TextureDetail").MaxLevel == 3, "gs: levels the game doesn't offer have no value");
                 Check(GameSettings.Find("SysSpec_Particles") == null && GameSettings.Find("SysSpec_VideoComms") != null, "gs: catalog matches the game menu (Particles hidden, Video Comms shown)");
+                GsSetting gr = GameSettings.Find("SysSpec_TextureGround"), sh = GameSettings.Find("SysSpec_Shading");
+                Check(GameSettings.PresetValue(gr, 2) == "1" && GameSettings.PresetValue(gr, 5) == "3" && GameSettings.PresetValue(gr, 1) == "1", "gs: Ground Textures (Low/High only) - Medium preset rounds down to Low, Ultra to High");
+                Check(GameSettings.PresetValue(sh, 5) == "4" && GameSettings.PresetValue(sh, 3) == "3", "gs: Shader Quality caps at Very High");
+                Check(GameSettings.Find("Sharpening").Tab == "Effects", "gs: Sharpening lives on Effects (v99)");
                 Check(GameSettings.Find("WindowMode").Default == "0" && GameSettings.Find("VSync").Default == "1" && GameSettings.Find("Upscaling").Default == "0", "gs: verified defaults");
             }
 

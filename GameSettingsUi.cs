@@ -171,7 +171,7 @@ namespace StarMaster {
                 Border o = SegOpt(names[i]);
                 // a preset caps each setting at the highest level the game offers for it (Shader Quality tops out at Very High)
                 if (lvl > 0) o.MouseLeftButtonUp += delegate {
-                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) gsCur[s.Key] = Math.Min(lvl, s.MaxLevel).ToString();
+                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) gsCur[s.Key] = GameSettings.PresetValue(s, lvl);
                     gsCur["SysSpec"] = lvl.ToString(); GsRender();
                 };
                 else o.Cursor = Cursors.Arrow;
@@ -181,7 +181,7 @@ namespace StarMaster {
                 int match = 0;
                 for (int lvl = 1; lvl <= 5 && match == 0; lvl++) {
                     bool all = true;
-                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality && Cur(s.Key) != Math.Min(lvl, s.MaxLevel).ToString()) { all = false; break; }
+                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality && Cur(s.Key) != GameSettings.PresetValue(s, lvl)) { all = false; break; }
                     if (all) match = lvl;
                 }
                 for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], match > 0 ? i == match - 1 : i == 5);

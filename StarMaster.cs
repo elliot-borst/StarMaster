@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("99.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("99.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("100.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("100.0.0.0")]
 
 namespace StarMaster {
 
@@ -614,7 +614,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "99";
+        public const string Version = "100";
         public const string VersionDate = "2026-11-30";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -2157,10 +2157,19 @@ namespace StarMaster {
         Border Toggle(bool on, Action<bool> changed) { Action<bool> ignore; return Toggle(on, changed, out ignore); }
         // setState lets callers flip the switch's visuals programmatically (without firing `changed`) - used by the overlay show/hide hotkey to keep this switch in sync
         Border Toggle(bool on, Action<bool> changed, out Action<bool> setState) {
-            Border track = new Border { Width = 40, Height = 22, CornerRadius = new CornerRadius(11), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Background = on ? (Brush)Ui.AccentGrad() : Ui.Line2 };
-            Ellipse knob = new Ellipse { Width = 16, Height = 16, Fill = Ui.Knob, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(2, 0, 2, 0), HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left };
-            track.Child = knob; bool[] st = { on };
-            Action<bool> apply = delegate (bool v) { st[0] = v; track.Background = v ? (Brush)Ui.AccentGrad() : Ui.Line2; knob.HorizontalAlignment = v ? HorizontalAlignment.Right : HorizontalAlignment.Left; };
+            // v100: a worded switch - "ON"/"OFF" printed in the track opposite the knob, so the state is obvious at a glance
+            Border track = new Border { Width = 56, Height = 22, CornerRadius = new CornerRadius(11), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
+            Grid inner = new Grid();
+            TextBlock word = new TextBlock { FontSize = 8.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            Ellipse knob = new Ellipse { Width = 16, Height = 16, Fill = Ui.Knob, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 3, 0) };
+            inner.Children.Add(word); inner.Children.Add(knob); track.Child = inner; bool[] st = { on };
+            Action<bool> apply = delegate (bool v) {
+                st[0] = v; track.Background = v ? (Brush)Ui.AccentGrad() : Ui.Line2;
+                knob.HorizontalAlignment = v ? HorizontalAlignment.Right : HorizontalAlignment.Left;
+                word.Text = v ? "ON" : "OFF"; word.Foreground = v ? Ui.Ink : Ui.Text;
+                word.HorizontalAlignment = v ? HorizontalAlignment.Left : HorizontalAlignment.Right; word.Margin = v ? new Thickness(9, 0, 0, 0) : new Thickness(0, 0, 8, 0);
+            };
+            apply(on);
             track.MouseLeftButtonUp += delegate { apply(!st[0]); if (changed != null) changed(st[0]); };
             setState = apply;
             return track;

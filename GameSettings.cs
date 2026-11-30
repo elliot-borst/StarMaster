@@ -9,62 +9,77 @@ namespace StarMaster {
     // Star Citizen's in-game settings live in <root>\<channel>\user\client\0\Profiles\default\attributes.xml as
     // one <Attr name="X" value="Y"/> line each. Kept UI-free (like CVars.cs) so Tests.cs can cover it.
     //
-    // NB (v97): the value -> label mappings below are EDUCATED GUESSES, not yet checked against the in-game menu.
-    // The user will change settings one at a time in-game so we can record what each number means; fix the
-    // Labels arrays here when that's done (the file keys themselves were read from a real LIVE profile).
-    public enum GsKind { Seg, Choice, Toggle, Slider, Resolution }
+    // v98: every mapping below was VERIFIED in-game with the user (2026-11-30) - they changed each setting in the
+    // game's menu and we read the file. Labels and order follow the game's own Graphics menu. Facts that matter:
+    //  - the game REMOVES a line when the value is its default (Default below), so a missing key = Default and
+    //    StarMaster writes a default by removing the line too;
+    //  - SysSpec levels are 1..5 = Low..Ultra, but not every setting has all five (MaxLevel);
+    //  - FOV is stored as the VERTICAL angle; the menu shows the horizontal one (85..116 in the game).
+    public enum GsKind { Seg, Toggle, Slider, Resolution, Fov }
 
     public class GsSetting {
         public string Key, Label, Tab, Group;
         public GsKind Kind;
-        public string[] Values, Labels;          // Seg / Choice: file value -> shown label
-        public double Min, Max, Step;            // Slider
-        public string Unit;                      // Slider readout suffix
+        public string[] Values, Labels;          // Seg: file value -> shown label (a null value = not offered by the game)
+        public double Min, Max, Step;            // Slider: SHOWN range (FOV: horizontal degrees)
+        public double Scale = 1;                 // Slider: shown = stored * Scale (e.g. 0..1 shown as 0..100)
+        public string Unit = "";
+        public string Default;                   // the game's default value (line absent); null = unknown
         public bool Quality;                     // part of the quality preset
+        public int MaxLevel;                     // quality levels the game offers (3, 4 or 5)
+        public string OnlyIfKey, OnlyIfValue;    // row only shown when another setting has this value
     }
 
     public static class GameSettings {
         public const string Rel = @"user\client\0\Profiles\default\attributes.xml";
         public static readonly string[] Tabs = { "Display", "Upscaling", "Quality", "Effects" };
-        static readonly string[] LevelVals = { "1", "2", "3", "4", "5" };
         public static readonly string[] LevelLabels = { "Low", "Medium", "High", "Very High", "Ultra" };
 
-        static GsSetting Lvl(string key, string label, string tab, string group) {
-            return new GsSetting { Key = key, Label = label, Tab = tab, Group = group, Kind = GsKind.Seg, Values = LevelVals, Labels = LevelLabels, Quality = true };
+        static GsSetting Lvl(string key, string label, string tab, string group, int max) {
+            string[] vals = new string[5]; string[] lbls = (string[])LevelLabels.Clone();
+            for (int i = 0; i < 5; i++) vals[i] = i < max ? (i + 1).ToString() : null;
+            return new GsSetting { Key = key, Label = label, Tab = tab, Group = group, Kind = GsKind.Seg, Values = vals, Labels = lbls, Quality = true, MaxLevel = max };
         }
         static List<GsSetting> catalog;
         public static List<GsSetting> Catalog() {
             if (catalog != null) return catalog;
             List<GsSetting> c = new List<GsSetting>();
-            c.Add(new GsSetting { Key = "WindowMode", Label = "Window mode", Tab = "Display", Group = "Window", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "Windowed", "Fullscreen", "Borderless" } });
             c.Add(new GsSetting { Key = "Resolution", Label = "Resolution", Tab = "Display", Group = "Window", Kind = GsKind.Resolution });
-            c.Add(new GsSetting { Key = "VSync", Label = "Vertical sync", Tab = "Display", Group = "Window", Kind = GsKind.Toggle });
-            c.Add(new GsSetting { Key = "FOV", Label = "Field of view", Tab = "Display", Group = "View", Kind = GsKind.Slider, Min = 55, Max = 120, Step = 1, Unit = "°" });
-            c.Add(new GsSetting { Key = "UpscalingTechnique", Label = "Technique", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "Off", "FSR", "DLSS" } });
-            c.Add(new GsSetting { Key = "UpscalingModel", Label = "DLSS model", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1" }, Labels = new[] { "CNN", "Transformer" } });
-            c.Add(new GsSetting { Key = "Upscaling", Label = "Mode", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Choice, Values = new[] { "0", "1", "2", "3", "4" }, Labels = new[] { "Ultra Performance", "Performance", "Balanced", "Quality", "DLAA (native)" } });
-            c.Add(new GsSetting { Key = "Sharpening", Label = "Sharpening", Tab = "Upscaling", Group = "Image", Kind = GsKind.Slider, Min = 0, Max = 1, Step = 0.05, Unit = "" });
-            c.Add(Lvl("SysSpec_ObjectDetail", "Object detail", "Quality", "World"));
-            c.Add(Lvl("SysSpec_ObjectViewDistance", "View distance", "Quality", "World"));
-            c.Add(Lvl("SysSpec_Shading", "Shading", "Quality", "World"));
-            c.Add(Lvl("SysSpec_ShadowMaps", "Shadows", "Quality", "World"));
-            c.Add(Lvl("SysSpec_ShadowScreenSpace", "Contact shadows", "Quality", "World"));
-            c.Add(Lvl("SysSpec_PlanetVolumetricClouds", "Planet clouds", "Quality", "World"));
-            c.Add(Lvl("SysSpec_GasCloud", "Gas clouds", "Quality", "World"));
-            c.Add(Lvl("SysSpec_Fog", "Fog", "Quality", "World"));
-            c.Add(Lvl("SysSpec_TextureQuality", "Texture quality", "Quality", "Textures"));
-            c.Add(Lvl("SysSpec_TextureDetail", "Texture detail", "Quality", "Textures"));
-            c.Add(Lvl("SysSpec_TextureFiltering", "Texture filtering", "Quality", "Textures"));
-            c.Add(Lvl("SysSpec_TextureGround", "Ground textures", "Quality", "Textures"));
-            c.Add(new GsSetting { Key = "MotionBlur", Label = "Motion blur", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
-            c.Add(new GsSetting { Key = "FilmGrain", Label = "Film grain", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
-            c.Add(new GsSetting { Key = "ChromaticAberration", Label = "Chromatic aberration", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
-            c.Add(Lvl("SysSpec_Particles", "Particles", "Effects", "Effect quality"));
-            c.Add(Lvl("SysSpec_PostProcessing", "Post-processing", "Effects", "Effect quality"));
-            c.Add(Lvl("SysSpec_WaterSim", "Water simulation", "Effects", "Effect quality"));
-            c.Add(Lvl("SysSpec_WaterCaustics", "Water caustics", "Effects", "Effect quality"));
+            c.Add(new GsSetting { Key = "WindowMode", Label = "Window Mode", Tab = "Display", Group = "Window", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "Windowed", "Borderless", "Fullscreen" }, Default = "0" });
+            c.Add(new GsSetting { Key = "VSync", Label = "VSync", Tab = "Display", Group = "Window", Kind = GsKind.Toggle, Default = "1" });
+            c.Add(new GsSetting { Key = "FOV", Label = "Field Of View", Tab = "Display", Group = "View", Kind = GsKind.Fov, Min = 85, Max = 116, Step = 1 });
+            c.Add(new GsSetting { Key = "AspectModifier", Label = "Visor and Lens Aspect Modifier", Tab = "Display", Group = "View", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
+            c.Add(new GsSetting { Key = "Upscaling", Label = "Upscaling", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "2", "3", "4" }, Labels = new[] { "Native AA", "Quality (66%)", "Balanced (57%)", "Performance (50%)" }, Default = "0" });
+            c.Add(new GsSetting { Key = "UpscalingTechnique", Label = "Upscaling Technique", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "CIG TSR", "AMD FSR", "NVidia DLSS/DLAA" }, Default = "0" });
+            c.Add(new GsSetting { Key = "UpscalingModel", Label = "Upscaling Model", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "1" }, Labels = new[] { "Convolutional Neural Network", "Transformer" }, Default = "0", OnlyIfKey = "UpscalingTechnique", OnlyIfValue = "2" });
+            c.Add(new GsSetting { Key = "Sharpening", Label = "Sharpening", Tab = "Upscaling", Group = "Image", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
+            c.Add(Lvl("SysSpec_ObjectDetail", "Object Detail", "Quality", "World", 5));
+            c.Add(Lvl("SysSpec_ObjectViewDistance", "Object View Distance", "Quality", "World", 5));
+            c.Add(Lvl("SysSpec_ShadowMaps", "Shadow Maps", "Quality", "World", 5));
+            c.Add(Lvl("SysSpec_ShadowScreenSpace", "Screen Space Shadows", "Quality", "World", 4));
+            GsSetting clouds = Lvl("SysSpec_PlanetVolumetricClouds", "Planet Volumetric Clouds", "Quality", "World", 5);
+            clouds.Labels[4] = "Photo Mode"; c.Add(clouds);
+            c.Add(Lvl("SysSpec_GasCloud", "Gas Clouds", "Quality", "World", 4));
+            c.Add(Lvl("SysSpec_Fog", "Fog", "Quality", "World", 5));
+            c.Add(Lvl("SysSpec_TextureQuality", "Textures Quality", "Quality", "Textures & shaders", 5));
+            c.Add(Lvl("SysSpec_TextureDetail", "Detail Textures", "Quality", "Textures & shaders", 3));
+            c.Add(Lvl("SysSpec_TextureGround", "Ground Textures", "Quality", "Textures & shaders", 3));
+            c.Add(Lvl("SysSpec_TextureFiltering", "Texture Filtering", "Quality", "Textures & shaders", 3));
+            c.Add(Lvl("SysSpec_Shading", "Shader Quality", "Quality", "Textures & shaders", 4));
+            c.Add(new GsSetting { Key = "MotionBlur", Label = "Motion Blur", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
+            c.Add(new GsSetting { Key = "FilmGrain", Label = "Film Grain", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
+            c.Add(new GsSetting { Key = "ChromaticAberration", Label = "Chromatic Aberration", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
+            c.Add(Lvl("SysSpec_WaterCaustics", "Water Caustics", "Effects", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_WaterSim", "Water Simulation", "Effects", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_PostProcessing", "Post Effects", "Effects", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_VideoComms", "Video Comms", "Effects", "Effect quality", 4));
             catalog = c; return c;
         }
+        public static GsSetting Find(string key) { foreach (GsSetting s in Catalog()) if (string.Equals(s.Key, key, StringComparison.OrdinalIgnoreCase)) return s; return null; }
+
+        // FOV: the file holds the vertical angle; the game's slider shows the horizontal one for the window's aspect
+        public static double FovHorizontal(double vertical, double aspect) { return 2 * Math.Atan(Math.Tan(vertical / 2 * Math.PI / 180) * aspect) * 180 / Math.PI; }
+        public static double FovVertical(double horizontal, double aspect) { return 2 * Math.Atan(Math.Tan(horizontal / 2 * Math.PI / 180) / aspect) * 180 / Math.PI; }
 
         // ---- attributes.xml line ops ----
         static Regex AttrRx(string name) {
@@ -80,9 +95,14 @@ namespace StarMaster {
         }
         // Writes each change: replaces the value in place (every other byte of the file kept), or adds a new
         // <Attr> line before </Attributes> when the key isn't in the file yet. Returns the new text.
+        // A null value REMOVES the line - that's how the game itself stores a default.
         public static string Apply(string text, IDictionary<string, string> changes) {
             if (text == null) text = "";
             foreach (KeyValuePair<string, string> kv in changes) {
+                if (kv.Value == null) {
+                    text = new Regex("[ \\t]*<Attr\\s+name=\"" + Regex.Escape(kv.Key) + "\"\\s+value=\"[^\"]*\"\\s*/>[ \\t]*\\r?\\n?", RegexOptions.IgnoreCase).Replace(text, "", 1);
+                    continue;
+                }
                 string val = Escape(kv.Value);
                 Regex rx = AttrRx(kv.Key);
                 if (rx.IsMatch(text)) {

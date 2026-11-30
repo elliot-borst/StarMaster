@@ -29,9 +29,8 @@ namespace StarMaster {
         readonly Dictionary<string, FrameworkElement> gsPanels = new Dictionary<string, FrameworkElement>();
         string gsTab = "Display";
         StackPanel gsDiff; TextBlock gsCount, gsToast, gsFileLine, gsGameLine, gsStampLine; Border gsGameDot, gsFileDot;
-        Border gsSave, gsRevert; bool gsRunning; DispatcherTimer gsTimer;
+        Border gsSave, gsRevert; bool gsRunning, gsWarned; DispatcherTimer gsTimer;
 
-        static readonly string[] ShortLevels = { "Low", "Med", "High", "V.High", "Ultra" };
 
         // ---------- header switch ----------
         UIElement ScreenSwitch() {
@@ -153,7 +152,7 @@ namespace StarMaster {
             }
             cols.Children.Add(left); cols.Children.Add(right);
             outer.Children.Add(cols);
-            if (tab == "Display") outer.Children.Add(Note("Resolution writes Width and Height. Value names on every tab are being checked against the in-game menu - test before relying on them."));
+            if (tab == "Display") outer.Children.Add(Note("Names, options and ranges match the game's own Graphics menu (checked in-game). Field of View is shown the way the game shows it; the file stores it differently. Graphics Renderer isn't in this file, so it can't be set here yet."));
             card.Child = outer; card.VerticalAlignment = VerticalAlignment.Stretch;
             return card;
         }
@@ -166,19 +165,26 @@ namespace StarMaster {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(r, 1);
             List<Border> opts = new List<Border>();
             string[] names = { "Low", "Medium", "High", "Very High", "Ultra", "Custom" };
-            Border seg = SegShell(); StackPanel sp = (StackPanel)seg.Child;
+            Border seg = SegShell(names.Length); Panel sp = (Panel)seg.Child;
             for (int i = 0; i < names.Length; i++) {
-                string v = i < 5 ? (i + 1).ToString() : null;
+                int lvl = i < 5 ? i + 1 : 0;
                 Border o = SegOpt(names[i]);
-                if (v != null) o.MouseLeftButtonUp += delegate { foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) gsCur[s.Key] = v; gsCur["SysSpec"] = v; GsRender(); };
+                // a preset caps each setting at the highest level the game offers for it (Shader Quality tops out at Very High)
+                if (lvl > 0) o.MouseLeftButtonUp += delegate {
+                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) gsCur[s.Key] = Math.Min(lvl, s.MaxLevel).ToString();
+                    gsCur["SysSpec"] = lvl.ToString(); GsRender();
+                };
                 else o.Cursor = Cursors.Arrow;
                 opts.Add(o); sp.Children.Add(o);
             }
             gsRefresh.Add(delegate {
-                string first = null; bool same = true;
-                foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) { string c = Cur(s.Key); if (first == null) first = c; else if (c != first) same = false; }
-                int idx = same && first != null ? GameSettings.IndexOf(new GsSetting { Values = new[] { "1", "2", "3", "4", "5" } }, first) : -1;
-                for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], idx >= 0 ? i == idx : i == 5);
+                int match = 0;
+                for (int lvl = 1; lvl <= 5 && match == 0; lvl++) {
+                    bool all = true;
+                    foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality && Cur(s.Key) != Math.Min(lvl, s.MaxLevel).ToString()) { all = false; break; }
+                    if (all) match = lvl;
+                }
+                for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], match > 0 ? i == match - 1 : i == 5);
             });
             r.Children.Add(seg);
             r.Children.Add(new TextBlock { Text = "Sets every quality row (both tabs). Changing one row makes it Custom.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
@@ -189,7 +195,9 @@ namespace StarMaster {
         // ---------- one setting row ----------
         UIElement SettingRow(GsSetting s) {
             Grid g = new Grid { MinHeight = 40, Margin = new Thickness(0, 0, 0, 4) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
+                gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = 11.5 };
             lbl.Children.Add(name);
@@ -202,16 +210,20 @@ namespace StarMaster {
         }
         FrameworkElement Control(GsSetting s) {
             if (s.Kind == GsKind.Seg) {
-                Border seg = SegShell(); StackPanel sp = (StackPanel)seg.Child; List<Border> opts = new List<Border>();
-                bool levels = s.Labels == GameSettings.LevelLabels;
+                Border seg = SegShell(s.Values.Length); Panel sp = (Panel)seg.Child; List<Border> opts = new List<Border>();
                 for (int i = 0; i < s.Values.Length; i++) {
                     string v = s.Values[i];
-                    Border o = SegOpt(levels ? ShortLevels[i] : s.Labels[i]);
-                    if (levels) o.ToolTip = s.Labels[i] + " (value " + v + ")"; else o.ToolTip = "value " + v;
-                    o.MouseLeftButtonUp += delegate { gsCur[s.Key] = v; GsRender(); };
+                    Border o = SegOpt(s.Labels[i]);
+                    if (v == null) {   // a level the game doesn't offer for this setting: keep the slot, struck through, not clickable
+                        TextBlock t = (TextBlock)o.Child; t.TextDecorations = TextDecorations.Strikethrough; t.Foreground = Ui.Faint; o.Opacity = 0.45; o.Cursor = Cursors.Arrow;
+                        o.ToolTip = "The game has no " + s.Labels[i] + " option for " + s.Label;
+                    } else {
+                        o.ToolTip = s.Default == v ? "game default (no line in the file)" : "value " + v;
+                        o.MouseLeftButtonUp += delegate { gsCur[s.Key] = v; GsRender(); };
+                    }
                     opts.Add(o); sp.Children.Add(o);
                 }
-                gsRefresh.Add(delegate { string c = Cur(s.Key); for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], s.Values[i] == c); });
+                gsRefresh.Add(delegate { string c = Cur(s.Key); for (int i = 0; i < opts.Count; i++) if (s.Values[i] != null) SetSeg(opts[i], s.Values[i] == c); });
                 return seg;
             }
             if (s.Kind == GsKind.Toggle) {
@@ -219,16 +231,6 @@ namespace StarMaster {
                 Border t = Toggle(Cur(s.Key) == "1", delegate (bool v) { gsCur[s.Key] = v ? "1" : "0"; GsRender(); }, out set);
                 gsRefresh.Add(delegate { set(Cur(s.Key) == "1"); });
                 return t;
-            }
-            if (s.Kind == GsKind.Choice) {
-                Dropdown d = new Dropdown(s.Labels, s.Labels[0], 190);
-                d.OnChange = delegate (string lbl) { int i = Array.IndexOf(s.Labels, lbl); if (i >= 0) { gsCur[s.Key] = s.Values[i]; GsRender(); } };
-                gsRefresh.Add(delegate {
-                    int i = GameSettings.IndexOf(s, Cur(s.Key));
-                    if (i >= 0) d.SetItems(s.Labels, s.Labels[i]);
-                    else { string[] it = new string[s.Labels.Length + 1]; Array.Copy(s.Labels, it, s.Labels.Length); it[it.Length - 1] = "Unknown (" + Cur(s.Key) + ")"; d.SetItems(it, it[it.Length - 1]); }
-                });
-                return d;
             }
             if (s.Kind == GsKind.Resolution) {
                 Dropdown d = new Dropdown(new string[] { "" }, "", 190);
@@ -245,27 +247,40 @@ namespace StarMaster {
                 });
                 return d;
             }
-            // slider: MonSlider is 0-100; map it onto Min..Max in Step increments
+            // slider (and FOV): MonSlider is 0-100; map it onto the SHOWN Min..Max in Step increments
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
             TextBlock val = new TextBlock { Foreground = Ui.Text, FontSize = 11.5, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), MinWidth = 56 };
             MonSlider sl = null;
             sl = new MonSlider(0, 1, delegate (int pct) {
-                double v = s.Min + (s.Max - s.Min) * pct / 100.0; v = Math.Round(v / s.Step) * s.Step;
-                gsCur[s.Key] = GameSettings.Num(v); GsRender();
+                double shown = s.Min + (s.Max - s.Min) * pct / 100.0; shown = Math.Round(shown / s.Step) * s.Step;
+                double stored = s.Kind == GsKind.Fov ? GameSettings.FovVertical(shown, Aspect()) : shown / s.Scale;
+                gsCur[s.Key] = GameSettings.Num(stored); GsRender();
             });
             sl.VerticalAlignment = VerticalAlignment.Center;
             gsRefresh.Add(delegate {
-                double v = GameSettings.ParseNum(Cur(s.Key), s.Min);
-                sl.SetVal((int)Math.Round((v - s.Min) / (s.Max - s.Min) * 100));
-                val.Text = (s.Step >= 1 ? v.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)) + s.Unit;
+                string c = Cur(s.Key);
+                if (c.Length == 0) { sl.SetVal(50); val.Text = "default"; return; }   // not in the file and no known default
+                double stored = GameSettings.ParseNum(c, 0);
+                double shown = s.Kind == GsKind.Fov ? GameSettings.FovHorizontal(stored, Aspect()) : stored * s.Scale;
+                sl.SetVal((int)Math.Round((shown - s.Min) / (s.Max - s.Min) * 100));
+                val.Text = Math.Round(shown).ToString(System.Globalization.CultureInfo.InvariantCulture) + s.Unit;
             });
             row.Children.Add(sl); row.Children.Add(val);
             return row;
         }
-        Border SegShell() { return new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2), Child = new StackPanel { Orientation = Orientation.Horizontal } }; }
+        // the game shows FOV horizontally for the window's shape: Width / Height from the file (16:9 if unknown)
+        double Aspect() {
+            double w = GameSettings.ParseNum(Cur("Width"), 0), h = GameSettings.ParseNum(Cur("Height"), 0);
+            return w > 0 && h > 0 ? w / h : 16.0 / 9;
+        }
+        // equal-width options (UniformGrid), sized to the longest label so every row lines up
+        Border SegShell(int n) {
+            return new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2),
+                MaxWidth = n >= 5 ? n * 96 + 6 : double.PositiveInfinity, HorizontalAlignment = HorizontalAlignment.Left, Child = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = n } };
+        }
         Border SegOpt(string text) {
-            Border b = new Border { Padding = new Thickness(10, 5, 10, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0),
-                Child = new TextBlock { Text = text, FontSize = 11, Foreground = Ui.Dim } };
+            Border b = new Border { Padding = new Thickness(8, 5, 8, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0), MinWidth = 88,
+                Child = new TextBlock { Text = text, FontSize = 11, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
             return b;
         }
         void SetSeg(Border b, bool on) { b.Background = on ? Ui.Line2 : Brushes.Transparent; TextBlock t = (TextBlock)b.Child; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
@@ -313,7 +328,7 @@ namespace StarMaster {
             Border box = new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), ClipToBounds = true, Child = gsDiff };
             Grid.SetRow(box, 1); g.Children.Add(box);
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
-            gsRevert = Btn("Revert", Ui.Card2, Ui.Text, false, delegate { if (GsChangeCount() > 0) { gsCur = new Dictionary<string, string>(gsOrig, StringComparer.OrdinalIgnoreCase); gsToast.Text = ""; GsRender(); } });
+            gsRevert = Btn("Revert", Ui.Card2, Ui.Text, false, delegate { if (GsChangeCount() > 0) GsLoad(); });   // reload: also picks up anything the game saved meanwhile
             gsRevert.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(gsRevert); btns.Children.Add(Sp(10));
             gsSave = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { GsSaveClick(); });
             gsSave.Padding = new Thickness(22, 9, 22, 9); btns.Children.Add(gsSave);
@@ -332,7 +347,7 @@ namespace StarMaster {
         int GsChangeCount() { return GsChangedKeys().Count; }
 
         void GsLoad() {
-            gsToast.Text = "";
+            gsToast.Text = ""; gsWarned = false;
             string root = scRoot != null ? scRoot.Text.Trim() : "";
             string chan = gsChannel != null ? gsChannel.Value : "LIVE";
             gsOrig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -349,6 +364,8 @@ namespace StarMaster {
                 gsFileLine.Text = "No attributes.xml for " + chan + " yet - start the game once"; gsFileDot.Background = Ui.Warn;
                 gsFileLine.ToolTip = gsPath; gsStampLine.Text = "";
             }
+            // the game leaves a setting out of the file when it's at its default - show that default
+            foreach (GsSetting s in GameSettings.Catalog()) if (s.Default != null && !gsOrig.ContainsKey(s.Key)) gsOrig[s.Key] = s.Default;
             gsCur = new Dictionary<string, string>(gsOrig, StringComparer.OrdinalIgnoreCase);
             GsRender();
         }
@@ -361,8 +378,12 @@ namespace StarMaster {
             try {
                 string want = Path.Combine(scRoot.Text.Trim(), gsChannel.Value, GameSettings.Rel);
                 bool moved = !string.Equals(want, gsPath, StringComparison.OrdinalIgnoreCase);
-                bool rewritten = !gsRunning && File.Exists(want) && File.GetLastWriteTime(want) != gsStamp;
-                if ((moved || rewritten) && GsChangeCount() == 0) GsLoad();
+                // live: the game saves this file when you back out of its options menu, so follow it while it runs too
+                bool rewritten = File.Exists(want) && File.GetLastWriteTime(want) != gsStamp;
+                if (moved || rewritten) {
+                    if (GsChangeCount() == 0) GsLoad();
+                    else if (rewritten && !gsWarned) { gsWarned = true; gsToast.Foreground = Ui.Warn; gsToast.Text = "The game changed these settings. Revert to see its values (your edits are kept until then)."; }
+                }
             } catch { }
             GsButtons();
         }
@@ -396,14 +417,28 @@ namespace StarMaster {
             for (int i = 0; i < keys.Count && i < Max; i++) {
                 string k = keys[i];
                 TextBlock t = new TextBlock { FontFamily = Ui.Mono, FontSize = 10.5, Margin = new Thickness(0, 0, 0, 5), TextTrimming = TextTrimming.CharacterEllipsis };
-                t.Inlines.Add(new Run(k + "  ") { Foreground = Ui.Dim });
-                t.Inlines.Add(new Run(Orig(k).Length > 0 ? Orig(k) : "(new)") { Foreground = Ui.Crit, TextDecorations = TextDecorations.Strikethrough });
+                GsSetting st = GameSettings.Find(k);
+                t.Inlines.Add(new Run((st != null ? st.Label : k) + "  ") { Foreground = Ui.Dim });
+                t.Inlines.Add(new Run(Shown(k, Orig(k))) { Foreground = Ui.Crit, TextDecorations = TextDecorations.Strikethrough });
                 t.Inlines.Add(new Run("  →  ") { Foreground = Ui.Faint });
-                t.Inlines.Add(new Run(Cur(k)) { Foreground = Ui.Good });
+                t.Inlines.Add(new Run(Shown(k, Cur(k))) { Foreground = Ui.Good });
+                t.ToolTip = k + ": " + (Orig(k).Length > 0 ? Orig(k) : "(none)") + " -> " + (st != null && st.Default == Cur(k) ? "line removed (game default)" : Cur(k));
                 gsDiff.Children.Add(t);
             }
             if (keys.Count > Max) gsDiff.Children.Add(new TextBlock { Text = "+ " + (keys.Count - Max) + " more, all saved together", Foreground = Ui.Faint, FontSize = 10.5 });
             GsButtons();
+        }
+
+        // a stored value the way the game's menu shows it (label / horizontal FOV / 0-100)
+        string Shown(string key, string v) {
+            if (v == null || v.Length == 0) return "(none)";
+            GsSetting s = GameSettings.Find(key);
+            if (s == null) return v;
+            if (s.Kind == GsKind.Seg) { int i = GameSettings.IndexOf(s, v); return i >= 0 ? s.Labels[i] : "value " + v; }
+            if (s.Kind == GsKind.Toggle) return v == "1" ? "Yes" : "No";
+            if (s.Kind == GsKind.Fov) return Math.Round(GameSettings.FovHorizontal(GameSettings.ParseNum(v, 0), Aspect())).ToString() + "°";
+            if (s.Kind == GsKind.Slider) return Math.Round(GameSettings.ParseNum(v, 0) * s.Scale).ToString();
+            return v;
         }
 
         void GsSaveClick() {
@@ -416,7 +451,7 @@ namespace StarMaster {
                 bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
                 Dictionary<string, string> ch = new Dictionary<string, string>();
-                foreach (string k in keys) ch[k] = Cur(k);
+                foreach (string k in keys) { GsSetting st = GameSettings.Find(k); ch[k] = st != null && st.Default != null && st.Default == Cur(k) ? null : Cur(k); }   // a default is stored the game's way: no line
                 string bak = GameSettings.Backup(gsPath, 5);
                 File.WriteAllText(gsPath, GameSettings.Apply(text, ch), new UTF8Encoding(bom));
                 string chan = gsChannel.Value;

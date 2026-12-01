@@ -172,13 +172,30 @@ namespace StarMaster {
                 || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.SendFailure) return "No connection";
             return "Check failed";
         }
+        // Elevated, the installer runs as admin, so it is downloaded to (and run from) an admin-only folder: no
+        // user-level process can swap it between the signature check and the run. Not elevated: %TEMP%, as before.
+        public static string UpdateDir() {
+            return Elevate.IsAdmin()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster", "updates")
+                : Path.GetTempPath();
+        }
+        public static string LastDownloadError = "";
+        public static bool LastDownloadDefinite;   // the download itself is bad (see Signing): don't retry this release
+        public static string BlockedTag;   // a release whose installer failed the signature check (this session)
+        // Returns the path of a downloaded installer that is signed by the owner (see Signing), or null.
         public static string DownloadInstaller(string url) {
+            LastDownloadError = ""; LastDownloadDefinite = false;
+            string tmp = null;
             try {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                string tmp = Path.Combine(Path.GetTempPath(), "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
+                string dir = UpdateDir(); Directory.CreateDirectory(dir);
+                tmp = Path.Combine(dir, "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
                 using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
-                return tmp;
-            } catch { return null; }
+            } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
+            string why; bool definite;
+            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) return tmp;
+            LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
+            return null;
         }
     }
 
@@ -2134,6 +2151,7 @@ namespace StarMaster {
         // run it fully silent and exit; the installer's [Run] entry relaunches the new version
         // with --minimized. The tray icon is released first so no ghost icon lingers.
         void StartAutoUpdate(Updater.Info info) {
+            if (info.Tag == Updater.BlockedTag) { ShowUpdateStatus("Update " + info.Tag + " blocked: not signed by StarMaster's publisher"); return; }
             if (info.SetupUrl == null || !RunningFromInstallDir()) {
                 // Running from anywhere but the install dir (or a release with no setup asset). Since v74 we
                 // don't publish a portable build at all, but the guard stays: a loose copy - an old portable,
@@ -2149,7 +2167,18 @@ namespace StarMaster {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 string p = Updater.DownloadInstaller(info.SetupUrl);
                 Dispatcher.BeginInvoke(new Action(delegate {
+                    if (p == null && Updater.LastDownloadError.Length > 0) {
+                        // downloaded but failed the signature check: never run it and don't send the user to the Releases
+                        // page (it may offer the same file). A definite failure (wrong signer, tampered) blocks this
+                        // release for the session; a network/chain problem is retried at the next hourly check.
+                        updating = false;
+                        if (Updater.LastDownloadDefinite) { Updater.BlockedTag = info.Tag; ShowUpdateStatus("Update " + info.Tag + " blocked: " + Updater.LastDownloadError); }
+                        else ShowUpdateStatus("Update " + info.Tag + " not installed yet: " + Updater.LastDownloadError + " - retrying at the next check");
+                        return;
+                    }
                     if (p == null) { updating = false; ShowUpdateStatus("Update download failed - opening the Releases page"); OpenPage(info); return; }
+                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here);
+                    // elevated it sits in the admin-only updates folder, so it can't have been swapped since
                     ShowUpdateStatus("Updating to " + info.Tag + " - installing...");
                     try {
                         exiting = true;
@@ -2551,6 +2580,7 @@ namespace StarMaster {
             // sweep installers left in %TEMP% by earlier auto-updates (the one that just ran us may
             // still be executing - its delete fails quietly and succeeds on the launch after)
             try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
+            try { if (Updater.UpdateDir() != Path.GetTempPath()) foreach (string f in Directory.GetFiles(Updater.UpdateDir(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
             bool createdNew;
             mtx = new System.Threading.Mutex(true, MutexName, out createdNew);
             // handing over from the unelevated copy that ran the setup: it quits right after starting us, so wait for it

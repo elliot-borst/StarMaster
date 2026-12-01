@@ -197,6 +197,20 @@ namespace StarMaster {
             File.Delete(hf);
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
+            // Signing: the self-updater only runs installers signed by the owner's Certum certificate
+            Check(Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Certum Code Signing 2021 CA"), "signing: owner cert from Certum accepted");
+            Check(Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Certum Code Signing 2027 CA"), "signing: a renewed Certum CA still accepted");
+            Check(!Signing.IsOwnerCert("Open Source Developer Elliot Borst ", "Certum Code Signing 2021 CA"), "signing: near-miss CN rejected");
+            Check(!Signing.IsOwnerCert("open source developer elliot borst", "Certum Code Signing 2021 CA"), "signing: CN match is case-sensitive");
+            Check(!Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Evil CA"), "signing: owner name from another CA rejected");
+            Check(!Signing.IsOwnerCert("Someone Else", "Certum Code Signing 2021 CA"), "signing: other Certum customer rejected");
+            Check(!Signing.IsOwnerCert(null, null), "signing: missing names rejected");
+            string unsignedExe = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.WriteAllBytes(unsignedExe, new byte[] { 0x4D, 0x5A, 0, 0 });
+            string why;
+            Check(!Signing.VerifyOwnerSigned(unsignedExe, out why) && why.Length > 0, "signing: unsigned file rejected with a reason");
+            File.Delete(unsignedExe);
+            Check(!Signing.VerifyOwnerSigned(unsignedExe, out why), "signing: missing file rejected");
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

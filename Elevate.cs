@@ -3,11 +3,75 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Security;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Security.Principal;
 using System.Text;
 
 namespace StarMaster {
+    // ===== Authenticode: only ever run an installer the owner signed (v102, SecurityStack #41) =====
+    // Releases are signed with the owner's Certum open-source certificate (v96). The self-updater downloads
+    // Setup.exe from GitHub and runs it silently - with StarMaster's elevation when installed - so a release
+    // published by a stolen GitHub token would otherwise reach every user within the hour. Before running a
+    // download: Windows must accept the signature (valid, timestamped, chains to a trusted root, not revoked)
+    // AND the signer must be the owner's certificate (exact CN, issued by a Certum CA). Pinned by name, not by
+    // thumbprint, so the certificate renewal (due Nov 2027) doesn't break updates.
+    public static class Signing {
+        public const string OwnerCN = "Open Source Developer Elliot Borst";
+        public const string IssuerPrefix = "Certum ";
+        // pure, so Tests.cs can cover the pin without a signed file
+        public static bool IsOwnerCert(string subjectCN, string issuerCN) {
+            return string.Equals(subjectCN, OwnerCN, StringComparison.Ordinal)
+                && issuerCN != null && issuerCN.StartsWith(IssuerPrefix, StringComparison.Ordinal);
+        }
+        public static bool VerifyOwnerSigned(string path, out string reason) {
+            reason = "";
+            if (!File.Exists(path)) { reason = "the file is missing"; return false; }
+            int rc = VerifyTrust(path);
+            if (rc != 0) { reason = "Windows rejected its signature (0x" + rc.ToString("X8") + ")"; return false; }
+            try {
+                X509Certificate2 c = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
+                string sub = c.GetNameInfo(X509NameType.SimpleName, false), iss = c.GetNameInfo(X509NameType.SimpleName, true);
+                if (IsOwnerCert(sub, iss)) return true;
+                reason = "it is signed by \"" + sub + "\", not StarMaster's publisher"; return false;
+            } catch (Exception ex) { reason = "couldn't read its signer (" + ex.Message + ")"; return false; }
+        }
+
+        static readonly Guid WintrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
+        const uint WTD_UI_NONE = 2, WTD_REVOKE_WHOLECHAIN = 1, WTD_CHOICE_FILE = 1, WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT = 0x80;
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        class WinTrustFileInfo {
+            public uint cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo));
+            public string pcwszFilePath;
+            public IntPtr hFile = IntPtr.Zero, pgKnownSubject = IntPtr.Zero;
+        }
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        class WinTrustData {
+            public uint cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustData));
+            public IntPtr pPolicyCallbackData = IntPtr.Zero, pSIPClientData = IntPtr.Zero;
+            public uint dwUIChoice = WTD_UI_NONE, fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN, dwUnionChoice = WTD_CHOICE_FILE;
+            public IntPtr pFile;
+            public uint dwStateAction = 0;
+            public IntPtr hWVTStateData = IntPtr.Zero;
+            public string pwszURLReference = null;
+            public uint dwProvFlags = WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT, dwUIContext = 0;
+            public IntPtr pSignatureSettings = IntPtr.Zero;
+        }
+        [DllImport("wintrust.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, WinTrustData pWVTData);
+        static int VerifyTrust(string path) {
+            WinTrustFileInfo fi = new WinTrustFileInfo(); fi.pcwszFilePath = path;
+            IntPtr pFi = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WinTrustFileInfo)));
+            try {
+                Marshal.StructureToPtr(fi, pFi, false);
+                WinTrustData d = new WinTrustData(); d.pFile = pFi;
+                return WinVerifyTrust(IntPtr.Zero, WintrustActionGenericVerifyV2, d);
+            } catch (Exception) { return -1; }
+            finally { Marshal.DestroyStructure(pFi, typeof(WinTrustFileInfo)); Marshal.FreeHGlobal(pFi); }
+        }
+    }
+
     // ===== Admin rights without a UAC prompt on every start (v93) =====
     // CPU temperature (LibreHardwareMonitor -> the PawnIO driver) and FPS (PresentMon's ETW capture) both need
     // an elevated process. A one-time setup (one UAC prompt) installs PawnIO and registers a scheduled task that

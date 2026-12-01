@@ -388,6 +388,7 @@ namespace StarMaster {
         // Elevated, PresentMon runs with admin rights, so it lives in an ADMIN-ONLY folder: no user-level process can
         // swap the exe or plant a DLL beside it (Windows loads DLLs from the exe's folder first). Not elevated, it runs
         // with the user's own rights, so the per-user folder grants nothing extra. (v101, SecurityStack #41)
+        static string LegacyPmPath() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster", "PresentMon.exe"); }
         public static string PmPath() {
             string root = Elevate.IsAdmin()
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster")
@@ -402,16 +403,22 @@ namespace StarMaster {
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(new SecurityIdentifier(WellKnownSidType.BuiltinPerformanceLoggingUsersSid, null)); } catch { return true; }
         }
 
-        // Serialises the ThreadPool callers of Start (Loaded, the toggle, the self-heal) so two first-time downloads
-        // can't race. Only EnsurePm takes it - Stop/EndSession run on the UI thread and must never wait on a download.
+        // Serialises EnsurePm, so two concurrent Start calls (Loaded, the toggle, the self-heal) can't race the
+        // download. Only EnsurePm takes it - Stop/EndSession run on the UI thread and must never wait on a download.
         static readonly object pmLock = new object();
+        // Once the admin-only copy is in place, the old per-user copy (unpinned, from v100) is just a stale binary.
+        static void DropLegacyPm(string current) {
+            string legacy = LegacyPmPath();
+            if (string.Equals(current, legacy, StringComparison.OrdinalIgnoreCase)) return;
+            try { if (File.Exists(legacy)) File.Delete(legacy); } catch { }
+        }
         static bool EnsurePm() {
             lock (pmLock) {
                 string p = PmPath();
-                if (Elevate.Sha256Matches(p, PmSha256)) return true;   // checked before EVERY launch, not just after download
+                if (Elevate.Sha256Matches(p, PmSha256)) { DropLegacyPm(p); return true; }   // checked before EVERY launch
                 if (File.Exists(p)) {
                     // wrong bytes (corrupt, an old build, or tampered with in the per-user folder): never run it
-                    try { File.Delete(p); } catch { Status = "PresentMon.exe failed its checksum and is in use - restart Windows to clear it"; return false; }
+                    try { File.Delete(p); } catch (Exception ex) { Status = "PresentMon.exe failed its checksum and couldn't be removed: " + ex.Message; return false; }
                 }
                 string tmp = p + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".download";
                 try {
@@ -426,6 +433,7 @@ namespace StarMaster {
                 }
                 try { File.Move(tmp, p); }   // only a verified file ever becomes PresentMon.exe
                 catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "Couldn't install PresentMon: " + ex.Message; return false; }
+                DropLegacyPm(p);
                 return true;
             }
         }
@@ -438,14 +446,18 @@ namespace StarMaster {
         public static void Start() {
             KillProc();        // kill any orphaned PresentMon so only ours runs
             CleanOldCsvs();    // drop stale capture files
-            if (!EnsurePm()) return;
+            // failed (offline, bad copy): restart the 15 s self-heal clock so MonTick retries at most every 15 s
+            if (!EnsurePm()) { lastActiveTick = Environment.TickCount; return; }
             gotFrames = false; fps = 0; TargetName = ""; targetPid = 0;
             lastActiveTick = Environment.TickCount;   // grace period: a just-started capture isn't "stalled" yet
             Status = "Waiting for frames...";
             try {
                 csvPath = Path.Combine(Path.GetTempPath(), "StarMaster-fps-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".csv");
                 string pmArgs = "--stop_existing_session --session_name StarMasterFPS --no_console_stats --v1_metrics --exclude dwm.exe --output_stdout";
-                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo("cmd.exe");
+                // full System32 path + the PresentMon folder as working dir: a bare "cmd.exe" is searched for in the
+                // app's own (user-writable) folder first, and this process may be elevated
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
+                psi.WorkingDirectory = Path.GetDirectoryName(PmPath());
                 psi.Arguments = "/c \"\"" + PmPath() + "\" " + pmArgs + " > \"" + csvPath + "\"\"";
                 psi.UseShellExecute = true; psi.CreateNoWindow = true; psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
                 System.Diagnostics.Process.Start(psi);
@@ -469,12 +481,14 @@ namespace StarMaster {
         // Only OUR copy (matched by path). Now that StarMaster runs elevated it could kill another tool's elevated
         // PresentMon too (DeviceMaster runs one under its own session name) - so match the exe, not the name.
         static void KillProc() {
-            string mine = PmPath();
+            string mine = PmPath(), legacy = LegacyPmPath();   // also v100's per-user copy, which ran elevated
             try {
                 foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("PresentMon")) {
                     try {
                         string fn = null; try { fn = p.MainModule.FileName; } catch { }
-                        if (fn == null || !string.Equals(Path.GetFullPath(fn), mine, StringComparison.OrdinalIgnoreCase)) continue;
+                        if (fn == null) continue;
+                        fn = Path.GetFullPath(fn);
+                        if (!string.Equals(fn, mine, StringComparison.OrdinalIgnoreCase) && !string.Equals(fn, legacy, StringComparison.OrdinalIgnoreCase)) continue;
                         if (!p.HasExited) { p.Kill(); p.WaitForExit(1500); }
                     } catch { } finally { p.Dispose(); }
                 }

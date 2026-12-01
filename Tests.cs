@@ -197,6 +197,27 @@ namespace StarMaster {
             File.Delete(hf);
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
+            // Signing: the self-updater only runs installers signed by the owner's Certum certificate
+            const string O = "Open Source Developer Elliot Borst", Org = "Open Source Developer", L = "Wollongong", St = "New South Wales", Co = "AU";
+            const string Iss = "Certum Code Signing 2021 CA";
+            Check(Signing.IsOwnerCert(O, Org, L, St, Co, Iss), "signing: owner cert from Certum accepted");
+            Check(Signing.IsOwnerCert(O, Org, L, St, Co, "Certum Code Signing 2027 CA"), "signing: renewed Certum CA still accepted");
+            Check(!Signing.IsOwnerCert(O, Org, "Sydney", St, Co, Iss), "signing: same name, other city (a namesake) rejected");
+            Check(!Signing.IsOwnerCert(O, "Some Company", L, St, Co, Iss), "signing: other organisation rejected");
+            Check(!Signing.IsOwnerCert(O + " ", Org, L, St, Co, Iss), "signing: near-miss CN rejected");
+            Check(!Signing.IsOwnerCert(O, Org, L, St, Co, "Evil CA"), "signing: owner identity from another CA rejected");
+            Check(!Signing.IsOwnerCert(null, null, null, null, null, null), "signing: missing names rejected");
+            string dnOk = "CN=Open Source Developer Elliot Borst\r\nO=Open Source Developer\r\nL=Wollongong\r\nS=New South Wales\r\nC=AU\r\n";
+            Check(Signing.UniqueRdn(dnOk, "L") == "Wollongong" && Signing.UniqueRdn(dnOk, "C") == "AU", "signing: UniqueRdn reads attributes");
+            Check(Signing.UniqueRdn("CN=x\r\nO=y, with comma\r\n", "O") == "y, with comma", "signing: UniqueRdn keeps commas inside a value");
+            Check(Signing.UniqueRdn(dnOk + "L=Sydney\r\n", "L") == null, "signing: a repeated attribute is rejected");
+            Check(Signing.UniqueRdn("CN=x\r\n", "L") == null, "signing: a missing attribute is null");
+            string unsignedExe = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".exe");
+            File.WriteAllBytes(unsignedExe, new byte[] { 0x4D, 0x5A, 0, 0 });
+            string why; bool definite;
+            Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && why.Length > 0, "signing: unsigned file rejected with a reason");
+            File.Delete(unsignedExe);
+            Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

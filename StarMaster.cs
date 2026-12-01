@@ -355,6 +355,9 @@ namespace StarMaster {
     // StarMaster's elevation - the ETW capture needs admin, or membership of Performance Log Users), CSV tailed.
     public static class FpsMon {
         const string PmUrl = "https://github.com/GameTechDev/PresentMon/releases/download/v2.4.1/PresentMon-2.4.1-x64.exe";
+        // Pinned SHA-256 of that exact official file (GitHub's release-asset digest; verified against a fresh download).
+        // PresentMon runs with StarMaster's elevation, so it's re-checked before EVERY launch, not just after download.
+        public const string PmSha256 = "D74183E7AE630F72CD3690BE0373ECBFDC6CBB86578148AAB8FA2A7166068F34";
         const string MsCol = "msBetweenPresents";
         static System.Threading.Thread reader; static volatile bool running; static volatile int fps;
         static volatile bool gotFrames; static volatile string csvPath;
@@ -393,14 +396,24 @@ namespace StarMaster {
 
         static bool EnsurePm() {
             string p = PmPath();
-            if (File.Exists(p)) return true;
+            if (File.Exists(p)) {
+                if (Elevate.Sha256Matches(p, PmSha256)) return true;
+                // wrong bytes (tampered, truncated or an old build): never run it - delete and fetch the pinned one
+                try { File.Delete(p); } catch { Status = "PresentMon failed its checksum and couldn't be replaced"; return false; }
+            }
+            string tmp = p + ".download";
             try {
                 Status = "Downloading PresentMon...";
                 Directory.CreateDirectory(Path.GetDirectoryName(p));
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(PmUrl, p); }
-                return File.Exists(p);
-            } catch (Exception ex) { Status = "PresentMon download failed: " + ex.Message; return false; }
+                using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(PmUrl, tmp); }
+                if (!Elevate.Sha256Matches(tmp, PmSha256)) {
+                    try { File.Delete(tmp); } catch { }
+                    Status = "PresentMon download didn't match its checksum"; return false;
+                }
+                File.Move(tmp, p);   // only a verified file ever becomes PresentMon.exe
+                return true;
+            } catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "PresentMon download failed: " + ex.Message; return false; }
         }
 
         // PresentMon produces NO stdout when our process has no console (a GUI app), so we run it via `cmd ... > file`

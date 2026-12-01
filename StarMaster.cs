@@ -385,7 +385,15 @@ namespace StarMaster {
         }
         // one rolling 1-second window per swap chain
         class Chain { public int Pid; public string App; public Queue<double> Win = new Queue<double>(); public double WinMs; public int Fps, LastTick; }
-        public static string PmPath() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster", "PresentMon.exe"); }
+        // Elevated, PresentMon runs with admin rights, so it lives in an ADMIN-ONLY folder: no user-level process can
+        // swap the exe or plant a DLL beside it (Windows loads DLLs from the exe's folder first). Not elevated, it runs
+        // with the user's own rights, so the per-user folder grants nothing extra. (v101, SecurityStack #41)
+        public static string PmPath() {
+            string root = Elevate.IsAdmin()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster")
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster");
+            return Path.Combine(root, "PresentMon.exe");
+        }
 
         // Can PresentMon capture? Elevated (v93's normal mode, via the admin task), or a user already in
         // "Performance Log Users" (the pre-v93 one-time setup - still honoured for anyone who did it).
@@ -394,23 +402,16 @@ namespace StarMaster {
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(new SecurityIdentifier(WellKnownSidType.BuiltinPerformanceLoggingUsersSid, null)); } catch { return true; }
         }
 
-        // The verified PresentMon.exe stays open (FileShare.Read: no write/delete/rename) from the hash check until
-        // capture stops, so nothing can swap the file between "checked" and "run elevated". pmLock serialises the
-        // ThreadPool callers of Start/Stop (Loaded, the toggle, the self-heal) so they can't race the download.
+        // Serialises the ThreadPool callers of Start (Loaded, the toggle, the self-heal) so two first-time downloads
+        // can't race. Only EnsurePm takes it - Stop/EndSession run on the UI thread and must never wait on a download.
         static readonly object pmLock = new object();
-        static FileStream pmHold;
-        static void ReleasePm() { lock (pmLock) { if (pmHold != null) { try { pmHold.Dispose(); } catch { } pmHold = null; } } }
         static bool EnsurePm() {
             lock (pmLock) {
-                if (pmHold != null) return true;   // already verified and held for this capture
                 string p = PmPath();
+                if (Elevate.Sha256Matches(p, PmSha256)) return true;   // checked before EVERY launch, not just after download
                 if (File.Exists(p)) {
-                    pmHold = Elevate.OpenVerified(p, PmSha256);
-                    if (pmHold != null) return true;
-                    // wrong bytes (tampered, truncated, old build) or unreadable: never run it. Move it aside (a rename
-                    // works even when a delete is blocked), then fetch the pinned build.
-                    try { File.Move(p, p + ".bad-" + Guid.NewGuid().ToString("N").Substring(0, 8)); }
-                    catch { try { File.Delete(p); } catch { Status = "PresentMon.exe failed its checksum and is in use - restart Windows to clear it"; return false; } }
+                    // wrong bytes (corrupt, an old build, or tampered with in the per-user folder): never run it
+                    try { File.Delete(p); } catch { Status = "PresentMon.exe failed its checksum and is in use - restart Windows to clear it"; return false; }
                 }
                 string tmp = p + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".download";
                 try {
@@ -425,8 +426,6 @@ namespace StarMaster {
                 }
                 try { File.Move(tmp, p); }   // only a verified file ever becomes PresentMon.exe
                 catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "Couldn't install PresentMon: " + ex.Message; return false; }
-                pmHold = Elevate.OpenVerified(p, PmSha256);
-                if (pmHold == null) { Status = "PresentMon couldn't be verified after install"; return false; }
                 return true;
             }
         }
@@ -455,22 +454,16 @@ namespace StarMaster {
             } catch (Exception ex) { Status = "FPS start failed: " + ex.Message; running = false; }
         }
 
-        public static void Stop() { running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); ReleasePm(); }
+        public static void Stop() { running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); }
         // Killing PresentMon leaves its ETW session running, and orphaned sessions eat the graphics providers'
         // limited session slots - enough of them and NO capture (ours or another tool's) gets frames. So end it.
         static void EndSession() {
             try {
-                lock (pmLock) {
-                    // same rule as Start: only the pinned build, verified through a handle held until it's done
-                    bool own = pmHold == null;
-                    FileStream h = own ? Elevate.OpenVerified(PmPath(), PmSha256) : pmHold;
-                    if (h == null) return;   // missing or not our pinned build: never run it elevated
-                    try {
-                        System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(PmPath(), "--terminate_existing_session --session_name StarMasterFPS");
-                        psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                        using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(3000);
-                    } finally { if (own) h.Dispose(); }
-                }
+                // same rule as Start: only ever run the pinned build (and never wait on pmLock here - this is the UI thread)
+                if (!Elevate.Sha256Matches(PmPath(), PmSha256)) return;
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(PmPath(), "--terminate_existing_session --session_name StarMasterFPS");
+                psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(3000);
             } catch { }
         }
         // Only OUR copy (matched by path). Now that StarMaster runs elevated it could kill another tool's elevated

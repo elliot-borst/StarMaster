@@ -197,30 +197,6 @@ namespace StarMaster {
             File.Delete(hf);
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
-            // OpenVerified: the handle that keeps a verified exe from being swapped before it runs
-            string exe = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".exe");
-            File.Copy(Path.Combine(Environment.SystemDirectory, "whoami.exe"), exe);
-            string exeSha;
-            using (System.Security.Cryptography.SHA256 h = System.Security.Cryptography.SHA256.Create()) using (FileStream f = File.OpenRead(exe))
-                exeSha = BitConverter.ToString(h.ComputeHash(f)).Replace("-", "");
-            Check(Elevate.OpenVerified(exe, "00" + exeSha.Substring(2)) == null, "verified-open: wrong hash returns no handle");
-            using (FileStream held = Elevate.OpenVerified(exe, exeSha)) {
-                Check(held != null, "verified-open: matching file returns a held handle");
-                bool writeBlocked = false; try { using (File.Open(exe, FileMode.Open, FileAccess.Write, FileShare.ReadWrite)) { } } catch (IOException) { writeBlocked = true; }
-                Check(writeBlocked, "verified-open: writing the held file is blocked");
-                bool moveBlocked = false; try { File.Move(exe, exe + ".swap"); } catch (IOException) { moveBlocked = true; }
-                Check(moveBlocked, "verified-open: renaming the held file is blocked");
-                bool deleteBlocked = false; try { File.Delete(exe); } catch (IOException) { deleteBlocked = true; }
-                Check(deleteBlocked, "verified-open: deleting the held file is blocked");
-                int code = -1;
-                try {
-                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(exe);
-                    psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true;
-                    using (System.Diagnostics.Process pr = System.Diagnostics.Process.Start(psi)) { pr.StandardOutput.ReadToEnd(); pr.WaitForExit(10000); code = pr.ExitCode; }
-                } catch { }
-                Check(code == 0, "verified-open: the held file can still be executed");
-            }
-            File.Delete(exe);
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

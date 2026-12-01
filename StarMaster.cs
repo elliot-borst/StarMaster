@@ -180,6 +180,7 @@ namespace StarMaster {
                 : Path.GetTempPath();
         }
         public static string LastDownloadError = "";
+        public static string BlockedTag;   // a release whose installer failed the signature check (this session)
         // Returns the path of a downloaded installer that is signed by the owner (see Signing), or null.
         public static string DownloadInstaller(string url) {
             LastDownloadError = "";
@@ -2149,6 +2150,7 @@ namespace StarMaster {
         // run it fully silent and exit; the installer's [Run] entry relaunches the new version
         // with --minimized. The tray icon is released first so no ghost icon lingers.
         void StartAutoUpdate(Updater.Info info) {
+            if (info.Tag == Updater.BlockedTag) { ShowUpdateStatus("Update " + info.Tag + " blocked: not signed by StarMaster's publisher"); return; }
             if (info.SetupUrl == null || !RunningFromInstallDir()) {
                 // Running from anywhere but the install dir (or a release with no setup asset). Since v74 we
                 // don't publish a portable build at all, but the guard stays: a loose copy - an old portable,
@@ -2165,15 +2167,14 @@ namespace StarMaster {
                 string p = Updater.DownloadInstaller(info.SetupUrl);
                 Dispatcher.BeginInvoke(new Action(delegate {
                     if (p == null && Updater.LastDownloadError.Length > 0) {
-                        // downloaded fine but NOT signed by the owner: never run it, and don't send the user to the
-                        // Releases page either (it may be offering the same file). Retry at the next check.
+                        // downloaded fine but NOT signed by the owner: never run it, don't send the user to the Releases
+                        // page (it may offer the same file), and don't re-download this release every hour
+                        Updater.BlockedTag = info.Tag;
                         updating = false; ShowUpdateStatus("Update " + info.Tag + " blocked: " + Updater.LastDownloadError); return;
                     }
                     if (p == null) { updating = false; ShowUpdateStatus("Update download failed - opening the Releases page"); OpenPage(info); return; }
-                    string why;
-                    if (!Signing.VerifyOwnerSigned(p, out why)) {   // re-check right before running it
-                        updating = false; try { File.Delete(p); } catch { } ShowUpdateStatus("Update " + info.Tag + " blocked: " + why); return;
-                    }
+                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here);
+                    // elevated it sits in the admin-only updates folder, so it can't have been swapped since
                     ShowUpdateStatus("Updating to " + info.Tag + " - installing...");
                     try {
                         exiting = true;

@@ -10,36 +10,65 @@ using System.Security.Principal;
 using System.Text;
 
 namespace StarMaster {
-    // ===== Authenticode: only ever run an installer the owner signed (v102, SecurityStack #41) =====
+    // ===== Authenticode: only ever run an installer the owner signed (v101, SecurityStack #41) =====
     // Releases are signed with the owner's Certum open-source certificate (v96). The self-updater downloads
     // Setup.exe from GitHub and runs it silently - with StarMaster's elevation when installed - so a release
-    // published by a stolen GitHub token would otherwise reach every user within the hour. Before running a
-    // download: Windows must accept the signature (valid, timestamped, chains to a trusted root, not revoked)
-    // AND the signer must be the owner's certificate (exact CN, issued by a Certum CA). Pinned by name, not by
-    // thumbprint, so the certificate renewal (due Nov 2027) doesn't break updates.
+    // published by a stolen GitHub token would otherwise reach every user within the hour. A download runs only if
+    // Windows accepts its signature (valid, chains to a trusted root, revocation checked when reachable) AND the
+    // signer is the owner's certificate: its full identity (CN, O, L, S, C) pinned, issued by a Certum CA, chaining
+    // to Certum's own root. Pinned by identity, not thumbprint, so the Nov 2027 renewal keeps working as long as
+    // the certificate details stay the same; if they change, ship the new values in a release signed BEFORE switching.
     public static class Signing {
-        public const string OwnerCN = "Open Source Developer Elliot Borst";
-        public const string IssuerPrefix = "Certum ";
+        public const string OwnerCN = "Open Source Developer Elliot Borst", OwnerO = "Open Source Developer",
+            OwnerL = "Wollongong", OwnerS = "New South Wales", OwnerC = "AU";
+        public const string IssuerPrefix = "Certum ", RootPrefix = "Certum Trusted Network CA";
+        const int CryptENoRevocationCheck = unchecked((int)0x80092012), CryptERevocationOffline = unchecked((int)0x80092013);
         // pure, so Tests.cs can cover the pin without a signed file
-        public static bool IsOwnerCert(string subjectCN, string issuerCN) {
-            return string.Equals(subjectCN, OwnerCN, StringComparison.Ordinal)
-                && issuerCN != null && issuerCN.StartsWith(IssuerPrefix, StringComparison.Ordinal);
+        public static bool IsOwnerCert(string cn, string o, string l, string st, string c, string issuerCN, string rootCN) {
+            return cn == OwnerCN && o == OwnerO && l == OwnerL && st == OwnerS && c == OwnerC
+                && issuerCN != null && issuerCN.StartsWith(IssuerPrefix, StringComparison.Ordinal)
+                && rootCN != null && rootCN.StartsWith(RootPrefix, StringComparison.Ordinal);
         }
+        // One attribute of an X.500 name ("CN=a, O=b, L=c") - our values never contain commas or quotes.
+        public static string Rdn(string dn, string key) {
+            if (dn == null) return null;
+            foreach (string part in dn.Split(','))
+            {
+                string t = part.Trim();
+                if (t.StartsWith(key + "=", StringComparison.Ordinal)) return t.Substring(key.Length + 1);
+            }
+            return null;
+        }
+        // May block on the network (revocation lookups): never call it on the UI thread.
         public static bool VerifyOwnerSigned(string path, out string reason) {
             reason = "";
             if (!File.Exists(path)) { reason = "the file is missing"; return false; }
-            int rc = VerifyTrust(path);
+            int rc = VerifyTrust(path, true);
+            if (rc == CryptERevocationOffline || rc == CryptENoRevocationCheck) {
+                // Certum's revocation server unreachable (proxy, captive portal): the signature and signer pin still
+                // decide; only "has the certificate been revoked" is skipped - otherwise updates would stall forever
+                rc = VerifyTrust(path, false);
+                if (rc == 0) reason = "revocation check skipped (server unreachable)";
+            }
             if (rc != 0) { reason = "Windows rejected its signature (0x" + rc.ToString("X8") + ")"; return false; }
             try {
                 X509Certificate2 c = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-                string sub = c.GetNameInfo(X509NameType.SimpleName, false), iss = c.GetNameInfo(X509NameType.SimpleName, true);
-                if (IsOwnerCert(sub, iss)) return true;
-                reason = "it is signed by \"" + sub + "\", not StarMaster's publisher"; return false;
+                string root = null;
+                X509Chain ch = new X509Chain();
+                try {
+                    ch.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;   // WinVerifyTrust did the trust decision
+                    ch.Build(c);
+                    if (ch.ChainElements.Count > 0) root = ch.ChainElements[ch.ChainElements.Count - 1].Certificate.GetNameInfo(X509NameType.SimpleName, false);
+                } finally { ch.Reset(); }
+                string sub = c.Subject;
+                if (IsOwnerCert(c.GetNameInfo(X509NameType.SimpleName, false), Rdn(sub, "O"), Rdn(sub, "L"), Rdn(sub, "S"), Rdn(sub, "C"),
+                                c.GetNameInfo(X509NameType.SimpleName, true), root)) return true;
+                reason = "it is signed by \"" + c.GetNameInfo(X509NameType.SimpleName, false) + "\", not StarMaster's publisher"; return false;
             } catch (Exception ex) { reason = "couldn't read its signer (" + ex.Message + ")"; return false; }
         }
 
         static readonly Guid WintrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
-        const uint WTD_UI_NONE = 2, WTD_REVOKE_WHOLECHAIN = 1, WTD_CHOICE_FILE = 1, WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT = 0x80;
+        const uint WTD_UI_NONE = 2, WTD_REVOKE_NONE = 0, WTD_REVOKE_WHOLECHAIN = 1, WTD_CHOICE_FILE = 1, WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT = 0x80;
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         class WinTrustFileInfo {
             public uint cbStruct = (uint)Marshal.SizeOf(typeof(WinTrustFileInfo));
@@ -60,16 +89,19 @@ namespace StarMaster {
         }
         [DllImport("wintrust.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
         static extern int WinVerifyTrust(IntPtr hwnd, [MarshalAs(UnmanagedType.LPStruct)] Guid pgActionID, WinTrustData pWVTData);
-        static int VerifyTrust(string path) {
+        static int VerifyTrust(string path, bool revocation) {
             WinTrustFileInfo fi = new WinTrustFileInfo(); fi.pcwszFilePath = path;
             IntPtr pFi = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(WinTrustFileInfo)));
+            bool marshalled = false;
             try {
-                Marshal.StructureToPtr(fi, pFi, false);
+                Marshal.StructureToPtr(fi, pFi, false); marshalled = true;
                 WinTrustData d = new WinTrustData(); d.pFile = pFi;
+                if (!revocation) { d.fdwRevocationChecks = WTD_REVOKE_NONE; d.dwProvFlags = 0; }
                 return WinVerifyTrust(IntPtr.Zero, WintrustActionGenericVerifyV2, d);
             } catch (Exception) { return -1; }
-            finally { Marshal.DestroyStructure(pFi, typeof(WinTrustFileInfo)); Marshal.FreeHGlobal(pFi); }
+            finally { if (marshalled) Marshal.DestroyStructure(pFi, typeof(WinTrustFileInfo)); Marshal.FreeHGlobal(pFi); }
         }
+    }
     }
 
     // ===== Admin rights without a UAC prompt on every start (v93) =====

@@ -198,13 +198,18 @@ namespace StarMaster {
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
             // Signing: the self-updater only runs installers signed by the owner's Certum certificate
-            Check(Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Certum Code Signing 2021 CA"), "signing: owner cert from Certum accepted");
-            Check(Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Certum Code Signing 2027 CA"), "signing: a renewed Certum CA still accepted");
-            Check(!Signing.IsOwnerCert("Open Source Developer Elliot Borst ", "Certum Code Signing 2021 CA"), "signing: near-miss CN rejected");
-            Check(!Signing.IsOwnerCert("open source developer elliot borst", "Certum Code Signing 2021 CA"), "signing: CN match is case-sensitive");
-            Check(!Signing.IsOwnerCert("Open Source Developer Elliot Borst", "Evil CA"), "signing: owner name from another CA rejected");
-            Check(!Signing.IsOwnerCert("Someone Else", "Certum Code Signing 2021 CA"), "signing: other Certum customer rejected");
-            Check(!Signing.IsOwnerCert(null, null), "signing: missing names rejected");
+            const string O = "Open Source Developer Elliot Borst", Org = "Open Source Developer", L = "Wollongong", St = "New South Wales", Co = "AU";
+            const string Iss = "Certum Code Signing 2021 CA", Root = "Certum Trusted Network CA 2";
+            Check(Signing.IsOwnerCert(O, Org, L, St, Co, Iss, Root), "signing: owner cert from Certum accepted");
+            Check(Signing.IsOwnerCert(O, Org, L, St, Co, "Certum Code Signing 2027 CA", "Certum Trusted Network CA 3"), "signing: renewed Certum CA/root still accepted");
+            Check(!Signing.IsOwnerCert(O, Org, "Sydney", St, Co, Iss, Root), "signing: same name, other city (a namesake) rejected");
+            Check(!Signing.IsOwnerCert(O, "Some Company", L, St, Co, Iss, Root), "signing: other organisation rejected");
+            Check(!Signing.IsOwnerCert(O + " ", Org, L, St, Co, Iss, Root), "signing: near-miss CN rejected");
+            Check(!Signing.IsOwnerCert(O, Org, L, St, Co, "Evil CA", Root), "signing: owner identity from another CA rejected");
+            Check(!Signing.IsOwnerCert(O, Org, L, St, Co, Iss, "Evil Root"), "signing: chain to a non-Certum root rejected");
+            Check(!Signing.IsOwnerCert(null, null, null, null, null, null, null), "signing: missing names rejected");
+            Check(Signing.Rdn("CN=Open Source Developer Elliot Borst, O=Open Source Developer, L=Wollongong, S=New South Wales, C=AU", "L") == "Wollongong", "signing: Rdn reads an attribute");
+            Check(Signing.Rdn("CN=x, O=y", "L") == null, "signing: Rdn missing attribute is null");
             string unsignedExe = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".exe");
             File.WriteAllBytes(unsignedExe, new byte[] { 0x4D, 0x5A, 0, 0 });
             string why;

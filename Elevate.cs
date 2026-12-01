@@ -102,7 +102,6 @@ namespace StarMaster {
             finally { if (marshalled) Marshal.DestroyStructure(pFi, typeof(WinTrustFileInfo)); Marshal.FreeHGlobal(pFi); }
         }
     }
-    }
 
     // ===== Admin rights without a UAC prompt on every start (v93) =====
     // CPU temperature (LibreHardwareMonitor -> the PawnIO driver) and FPS (PresentMon's ETW capture) both need

@@ -180,10 +180,11 @@ namespace StarMaster {
                 : Path.GetTempPath();
         }
         public static string LastDownloadError = "";
+        public static bool LastDownloadDefinite;   // the download itself is bad (see Signing): don't retry this release
         public static string BlockedTag;   // a release whose installer failed the signature check (this session)
         // Returns the path of a downloaded installer that is signed by the owner (see Signing), or null.
         public static string DownloadInstaller(string url) {
-            LastDownloadError = "";
+            LastDownloadError = ""; LastDownloadDefinite = false;
             string tmp = null;
             try {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
@@ -191,9 +192,9 @@ namespace StarMaster {
                 tmp = Path.Combine(dir, "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
                 using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
             } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
-            string why;
-            if (Signing.VerifyOwnerSigned(tmp, out why)) return tmp;
-            LastDownloadError = why; try { File.Delete(tmp); } catch { }
+            string why; bool definite;
+            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) return tmp;
+            LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
             return null;
         }
     }
@@ -2167,10 +2168,13 @@ namespace StarMaster {
                 string p = Updater.DownloadInstaller(info.SetupUrl);
                 Dispatcher.BeginInvoke(new Action(delegate {
                     if (p == null && Updater.LastDownloadError.Length > 0) {
-                        // downloaded fine but NOT signed by the owner: never run it, don't send the user to the Releases
-                        // page (it may offer the same file), and don't re-download this release every hour
-                        Updater.BlockedTag = info.Tag;
-                        updating = false; ShowUpdateStatus("Update " + info.Tag + " blocked: " + Updater.LastDownloadError); return;
+                        // downloaded but failed the signature check: never run it and don't send the user to the Releases
+                        // page (it may offer the same file). A definite failure (wrong signer, tampered) blocks this
+                        // release for the session; a network/chain problem is retried at the next hourly check.
+                        updating = false;
+                        if (Updater.LastDownloadDefinite) { Updater.BlockedTag = info.Tag; ShowUpdateStatus("Update " + info.Tag + " blocked: " + Updater.LastDownloadError); }
+                        else ShowUpdateStatus("Update " + info.Tag + " not installed yet: " + Updater.LastDownloadError + " - retrying at the next check");
+                        return;
                     }
                     if (p == null) { updating = false; ShowUpdateStatus("Update download failed - opening the Releases page"); OpenPage(info); return; }
                     // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here);

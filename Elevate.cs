@@ -15,55 +15,64 @@ namespace StarMaster {
     // Setup.exe from GitHub and runs it silently - with StarMaster's elevation when installed - so a release
     // published by a stolen GitHub token would otherwise reach every user within the hour. A download runs only if
     // Windows accepts its signature (valid, chains to a trusted root, revocation checked when reachable) AND the
-    // signer is the owner's certificate: its full identity (CN, O, L, S, C) pinned, issued by a Certum CA, chaining
-    // to Certum's own root. Pinned by identity, not thumbprint, so the Nov 2027 renewal keeps working as long as
-    // the certificate details stay the same; if they change, ship the new values in a release signed BEFORE switching.
+    // signer is the owner's certificate: its full identity (CN, O, L, S, C - each exactly once) pinned, issued by a
+    // Certum CA. Pinned by identity, not thumbprint, so the Nov 2027 renewal keeps working while the details stay the
+    // same; if they change, ship the new values in a release signed with the OLD certificate first.
+    // Accepted risk: if Certum's revocation server is unreachable the file is re-checked WITHOUT revocation (else any
+    // proxy would stall updates forever); that only matters if the owner's cloud-held key were stolen AND revoked
+    // AND the attacker controlled the network.
     public static class Signing {
         public const string OwnerCN = "Open Source Developer Elliot Borst", OwnerO = "Open Source Developer",
             OwnerL = "Wollongong", OwnerS = "New South Wales", OwnerC = "AU";
-        public const string IssuerPrefix = "Certum ", RootPrefix = "Certum Trusted Network CA";
-        const int CryptENoRevocationCheck = unchecked((int)0x80092012), CryptERevocationOffline = unchecked((int)0x80092013);
+        public const string IssuerPrefix = "Certum ";
+        const int CryptENoRevocationCheck = unchecked((int)0x80092012), CryptERevocationOffline = unchecked((int)0x80092013),
+            CertERevocationFailure = unchecked((int)0x800B010E);
+        // WinVerifyTrust results that are a property of the FILE, not of the network: retrying won't change them
+        static readonly int[] DefiniteFailures = {
+            unchecked((int)0x800B0100),   // TRUST_E_NOSIGNATURE
+            unchecked((int)0x80096010),   // TRUST_E_BAD_DIGEST (modified after signing)
+            unchecked((int)0x800B010C),   // CERT_E_REVOKED
+            unchecked((int)0x800B0111),   // TRUST_E_EXPLICIT_DISTRUST
+        };
         // pure, so Tests.cs can cover the pin without a signed file
-        public static bool IsOwnerCert(string cn, string o, string l, string st, string c, string issuerCN, string rootCN) {
+        public static bool IsOwnerCert(string cn, string o, string l, string st, string c, string issuerCN) {
             return cn == OwnerCN && o == OwnerO && l == OwnerL && st == OwnerS && c == OwnerC
-                && issuerCN != null && issuerCN.StartsWith(IssuerPrefix, StringComparison.Ordinal)
-                && rootCN != null && rootCN.StartsWith(RootPrefix, StringComparison.Ordinal);
+                && issuerCN != null && issuerCN.StartsWith(IssuerPrefix, StringComparison.Ordinal);
         }
-        // One attribute of an X.500 name ("CN=a, O=b, L=c") - our values never contain commas or quotes.
-        public static string Rdn(string dn, string key) {
-            if (dn == null) return null;
-            foreach (string part in dn.Split(','))
-            {
-                string t = part.Trim();
-                if (t.StartsWith(key + "=", StringComparison.Ordinal)) return t.Substring(key.Length + 1);
+        // The value of an attribute that appears EXACTLY once in a one-RDN-per-line name (X500DistinguishedName
+        // .Format(true)); null if it's missing or repeated, so a second "L=" can't smuggle in a different value.
+        public static string UniqueRdn(string multiLineDn, string key) {
+            if (multiLineDn == null) return null;
+            string found = null; int count = 0;
+            foreach (string line in multiLineDn.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries)) {
+                string t = line.Trim();
+                if (t.StartsWith(key + "=", StringComparison.Ordinal)) { found = t.Substring(key.Length + 1); count++; }
             }
-            return null;
+            return count == 1 ? found : null;
         }
+        // definite = the file itself is bad (wrong signer, tampered, unsigned, revoked): don't retry this release.
+        // Otherwise (network, chain building, a vanished file) it's worth retrying at the next check.
         // May block on the network (revocation lookups): never call it on the UI thread.
-        public static bool VerifyOwnerSigned(string path, out string reason) {
-            reason = "";
+        public static bool VerifyOwnerSigned(string path, out string reason, out bool definite) {
+            reason = ""; definite = false;
             if (!File.Exists(path)) { reason = "the file is missing"; return false; }
             int rc = VerifyTrust(path, true);
-            if (rc == CryptERevocationOffline || rc == CryptENoRevocationCheck) {
-                // Certum's revocation server unreachable (proxy, captive portal): the signature and signer pin still
-                // decide; only "has the certificate been revoked" is skipped - otherwise updates would stall forever
-                rc = VerifyTrust(path, false);
+            if (rc == CryptERevocationOffline || rc == CryptENoRevocationCheck || rc == CertERevocationFailure) {
+                rc = VerifyTrust(path, false);   // see "Accepted risk" above
                 if (rc == 0) reason = "revocation check skipped (server unreachable)";
             }
-            if (rc != 0) { reason = "Windows rejected its signature (0x" + rc.ToString("X8") + ")"; return false; }
+            if (rc != 0) {
+                reason = "Windows rejected its signature (0x" + rc.ToString("X8") + ")";
+                definite = Array.IndexOf(DefiniteFailures, rc) >= 0;
+                return false;
+            }
             try {
                 X509Certificate2 c = new X509Certificate2(X509Certificate.CreateFromSignedFile(path));
-                string root = null;
-                X509Chain ch = new X509Chain();
-                try {
-                    ch.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;   // WinVerifyTrust did the trust decision
-                    ch.Build(c);
-                    if (ch.ChainElements.Count > 0) root = ch.ChainElements[ch.ChainElements.Count - 1].Certificate.GetNameInfo(X509NameType.SimpleName, false);
-                } finally { ch.Reset(); }
-                string sub = c.Subject;
-                if (IsOwnerCert(c.GetNameInfo(X509NameType.SimpleName, false), Rdn(sub, "O"), Rdn(sub, "L"), Rdn(sub, "S"), Rdn(sub, "C"),
-                                c.GetNameInfo(X509NameType.SimpleName, true), root)) return true;
-                reason = "it is signed by \"" + c.GetNameInfo(X509NameType.SimpleName, false) + "\", not StarMaster's publisher"; return false;
+                string dn = c.SubjectName.Format(true);
+                if (IsOwnerCert(UniqueRdn(dn, "CN"), UniqueRdn(dn, "O"), UniqueRdn(dn, "L"), UniqueRdn(dn, "S"), UniqueRdn(dn, "C"),
+                                c.GetNameInfo(X509NameType.SimpleName, true))) return true;
+                reason = "it is signed by \"" + c.GetNameInfo(X509NameType.SimpleName, false) + "\", not StarMaster's publisher";
+                definite = true; return false;
             } catch (Exception ex) { reason = "couldn't read its signer (" + ex.Message + ")"; return false; }
         }
 

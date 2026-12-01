@@ -102,13 +102,30 @@ namespace StarMaster {
         // True only if the file exists and its SHA-256 equals the pinned hex value (case-insensitive). Shared by every
         // download StarMaster runs with its own (elevated) rights: PawnIO and PresentMon.
         public static bool Sha256Matches(string path, string expectedHex) {
-            if (string.IsNullOrEmpty(expectedHex)) return false;
+            try { using (FileStream fs = File.OpenRead(path)) return Sha256Matches(fs, expectedHex); } catch { return false; }
+        }
+        // Hashes an already-open stream from the start. Used to verify a file THROUGH the same handle that keeps it
+        // locked (FileShare.Read: no writes, deletes or renames), so the bytes checked are the bytes that get run.
+        public static bool Sha256Matches(Stream stream, string expectedHex) {
+            if (stream == null || string.IsNullOrEmpty(expectedHex)) return false;
             try {
-                using (SHA256 h = SHA256.Create()) using (FileStream fs = File.OpenRead(path)) {
-                    string s = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "");
+                stream.Position = 0;
+                using (SHA256 h = SHA256.Create()) {
+                    string s = BitConverter.ToString(h.ComputeHash(stream)).Replace("-", "");
                     return string.Equals(s, expectedHex, StringComparison.OrdinalIgnoreCase);
                 }
             } catch { return false; }
+        }
+        // Opens a file for reading while denying writers, deleters and renamers, and returns the handle only if the
+        // content matches the pinned hash. Hold it until the process started from that file is running.
+        public static FileStream OpenVerified(string path, string expectedHex) {
+            FileStream fs = null;
+            try {
+                fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (Sha256Matches(fs, expectedHex)) return fs;
+            } catch { }
+            if (fs != null) fs.Dispose();
+            return null;
         }
 
         // ---- the elevated half of the one-time setup ----

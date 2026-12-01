@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("100.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("100.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("101.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("101.0.0.0")]
 
 namespace StarMaster {
 
@@ -394,26 +394,41 @@ namespace StarMaster {
             try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(new SecurityIdentifier(WellKnownSidType.BuiltinPerformanceLoggingUsersSid, null)); } catch { return true; }
         }
 
+        // The verified PresentMon.exe stays open (FileShare.Read: no write/delete/rename) from the hash check until
+        // capture stops, so nothing can swap the file between "checked" and "run elevated". pmLock serialises the
+        // ThreadPool callers of Start/Stop (Loaded, the toggle, the self-heal) so they can't race the download.
+        static readonly object pmLock = new object();
+        static FileStream pmHold;
+        static void ReleasePm() { lock (pmLock) { if (pmHold != null) { try { pmHold.Dispose(); } catch { } pmHold = null; } } }
         static bool EnsurePm() {
-            string p = PmPath();
-            if (File.Exists(p)) {
-                if (Elevate.Sha256Matches(p, PmSha256)) return true;
-                // wrong bytes (tampered, truncated or an old build): never run it - delete and fetch the pinned one
-                try { File.Delete(p); } catch { Status = "PresentMon failed its checksum and couldn't be replaced"; return false; }
-            }
-            string tmp = p + ".download";
-            try {
-                Status = "Downloading PresentMon...";
-                Directory.CreateDirectory(Path.GetDirectoryName(p));
-                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(PmUrl, tmp); }
+            lock (pmLock) {
+                if (pmHold != null) return true;   // already verified and held for this capture
+                string p = PmPath();
+                if (File.Exists(p)) {
+                    pmHold = Elevate.OpenVerified(p, PmSha256);
+                    if (pmHold != null) return true;
+                    // wrong bytes (tampered, truncated, old build) or unreadable: never run it. Move it aside (a rename
+                    // works even when a delete is blocked), then fetch the pinned build.
+                    try { File.Move(p, p + ".bad-" + Guid.NewGuid().ToString("N").Substring(0, 8)); }
+                    catch { try { File.Delete(p); } catch { Status = "PresentMon.exe failed its checksum and is in use - restart Windows to clear it"; return false; } }
+                }
+                string tmp = p + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".download";
+                try {
+                    Status = "Downloading PresentMon...";
+                    Directory.CreateDirectory(Path.GetDirectoryName(p));
+                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                    using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(PmUrl, tmp); }
+                } catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "PresentMon download failed: " + ex.Message; return false; }
                 if (!Elevate.Sha256Matches(tmp, PmSha256)) {
                     try { File.Delete(tmp); } catch { }
                     Status = "PresentMon download didn't match its checksum"; return false;
                 }
-                File.Move(tmp, p);   // only a verified file ever becomes PresentMon.exe
+                try { File.Move(tmp, p); }   // only a verified file ever becomes PresentMon.exe
+                catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "Couldn't install PresentMon: " + ex.Message; return false; }
+                pmHold = Elevate.OpenVerified(p, PmSha256);
+                if (pmHold == null) { Status = "PresentMon couldn't be verified after install"; return false; }
                 return true;
-            } catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "PresentMon download failed: " + ex.Message; return false; }
+            }
         }
 
         // PresentMon produces NO stdout when our process has no console (a GUI app), so we run it via `cmd ... > file`
@@ -440,15 +455,22 @@ namespace StarMaster {
             } catch (Exception ex) { Status = "FPS start failed: " + ex.Message; running = false; }
         }
 
-        public static void Stop() { running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); }
+        public static void Stop() { running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); ReleasePm(); }
         // Killing PresentMon leaves its ETW session running, and orphaned sessions eat the graphics providers'
         // limited session slots - enough of them and NO capture (ours or another tool's) gets frames. So end it.
         static void EndSession() {
             try {
-                if (!File.Exists(PmPath())) return;
-                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(PmPath(), "--terminate_existing_session --session_name StarMasterFPS");
-                psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(3000);
+                lock (pmLock) {
+                    // same rule as Start: only the pinned build, verified through a handle held until it's done
+                    bool own = pmHold == null;
+                    FileStream h = own ? Elevate.OpenVerified(PmPath(), PmSha256) : pmHold;
+                    if (h == null) return;   // missing or not our pinned build: never run it elevated
+                    try {
+                        System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(PmPath(), "--terminate_existing_session --session_name StarMasterFPS");
+                        psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                        using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(3000);
+                    } finally { if (own) h.Dispose(); }
+                }
             } catch { }
         }
         // Only OUR copy (matched by path). Now that StarMaster runs elevated it could kill another tool's elevated
@@ -627,8 +649,8 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "100";
-        public const string VersionDate = "2026-11-30";   // bump alongside Version at release time
+        public const string Version = "101";
+        public const string VersionDate = "2026-12-01";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 

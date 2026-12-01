@@ -98,11 +98,15 @@ namespace StarMaster {
             } catch (Exception ex) { LastError = "couldn't download PawnIO (" + ex.Message + ")"; }
             return null;
         }
-        public static bool HashOk(string path) {
+        public static bool HashOk(string path) { return Sha256Matches(path, PawnIoSha256); }
+        // True only if the file exists and its SHA-256 equals the pinned hex value (case-insensitive). Shared by every
+        // download StarMaster runs with its own (elevated) rights: PawnIO and PresentMon.
+        public static bool Sha256Matches(string path, string expectedHex) {
+            if (string.IsNullOrEmpty(expectedHex)) return false;
             try {
                 using (SHA256 h = SHA256.Create()) using (FileStream fs = File.OpenRead(path)) {
                     string s = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "");
-                    return string.Equals(s, PawnIoSha256, StringComparison.OrdinalIgnoreCase);
+                    return string.Equals(s, expectedHex, StringComparison.OrdinalIgnoreCase);
                 }
             } catch { return false; }
         }

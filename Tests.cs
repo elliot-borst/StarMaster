@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace StarMaster {
 
@@ -184,6 +185,18 @@ namespace StarMaster {
             Check(Elevate.ReadHop(hd) == "handover --minimized", "hop: round-trips the arguments");
             Check(Elevate.ReadHop(hd) == "", "hop: read once (file deleted)");
             try { System.IO.Directory.Delete(hd, true); } catch { }
+
+            // Sha256Matches: the pinned-download check used for PawnIO and PresentMon
+            string hf = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".bin");
+            File.WriteAllBytes(hf, System.Text.Encoding.ASCII.GetBytes("abc"));
+            const string AbcSha = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+            Check(Elevate.Sha256Matches(hf, AbcSha), "sha256: matching file accepted");
+            Check(Elevate.Sha256Matches(hf, AbcSha.ToLowerInvariant()), "sha256: hex case ignored");
+            Check(!Elevate.Sha256Matches(hf, "00" + AbcSha.Substring(2)), "sha256: wrong hash rejected");
+            Check(!Elevate.Sha256Matches(hf, ""), "sha256: empty expected hash rejected");
+            File.Delete(hf);
+            Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
+            Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

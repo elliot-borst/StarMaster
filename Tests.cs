@@ -81,6 +81,16 @@ namespace StarMaster {
                 Check(GameSettings.PresetValue(gr, 2) == "1" && GameSettings.PresetValue(gr, 5) == "3" && GameSettings.PresetValue(gr, 1) == "1", "gs: Ground Textures (Low/High only) - Medium preset rounds down to Low, Ultra to High");
                 Check(GameSettings.PresetValue(sh, 5) == "4" && GameSettings.PresetValue(sh, 3) == "3", "gs: Shader Quality caps at Very High");
                 Check(GameSettings.Find("Sharpening").Tab == "Effects", "gs: Sharpening lives on Effects (v99)");
+                // v101: keybinds (actionmaps.xml)
+                string am = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n  <actionmap name=\"player_input_optical_tracking\">\n   <action name=\"hmd_lens_display_toggle\">\n    <rebind input=\"js2_ \"/>\n   </action>\n  </actionmap>\n </ActionProfiles>\n</ActionMaps>";
+                Check(Keybinds.GetKb(am, Keybinds.VisorMap, Keybinds.VisorAction) == null, "kb: no keyboard bind in the file -> null");
+                string am2 = Keybinds.SetKb(am, Keybinds.VisorMap, Keybinds.VisorAction, "left");
+                Check(Keybinds.GetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction) == "left" && (am2.Contains("<rebind input=\"js2_ \" />") || am2.Contains("<rebind input=\"js2_ \"/>")),"kb: SetKb adds kb1_left and keeps the joystick rebind");
+                Check(Keybinds.GetKb(Keybinds.SetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction, "np_5"), Keybinds.VisorMap, Keybinds.VisorAction) == "np_5", "kb: SetKb replaces an existing keyboard bind");
+                Check(Keybinds.GetKb(Keybinds.SetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction, null), Keybinds.VisorMap, Keybinds.VisorAction) == null, "kb: SetKb(null) removes the keyboard bind");
+                string bare = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n </ActionProfiles>\n</ActionMaps>";
+                Check(Keybinds.GetKb(Keybinds.SetKb(bare, Keybinds.VisorMap, Keybinds.VisorAction, "left"), Keybinds.VisorMap, Keybinds.VisorAction) == "left", "kb: SetKb creates the actionmap + action when absent");
+                Check(Keybinds.Label("left") == "Left Arrow" && Keybinds.Label("np_3") == "Numpad 3", "kb: key labels");
                 Check(GameSettings.Find("WindowMode").Default == "0" && GameSettings.Find("VSync").Default == "1" && GameSettings.Find("Upscaling").Default == "0", "gs: verified defaults");
             }
 

@@ -30,6 +30,57 @@ namespace StarMaster {
         public string OnlyIfKey, OnlyIfValue;    // row only shown when another setting has this value
     }
 
+    // v101: keyboard binds in <root>\<channel>\user\client\0\Profiles\default\actionmaps.xml. That file only holds the
+    // player's CHANGES from the game's default binds (the defaults live inside Data.p4k), as
+    // <actionmap name=M><action name=A><rebind input="kb1_left"/></action></actionmap>. A blank input ("js2_ ") means
+    // "unbound on that device". The game rewrites the file on exit, so only write it while the game is closed.
+    public static class Keybinds {
+        public const string Rel = @"user\client\0\Profiles\default\actionmaps.xml";
+        public const string VisorMap = "player_input_optical_tracking", VisorAction = "hmd_lens_display_toggle";
+        public const string VisorDefault = "left";   // the user's pick (2026-12-03)
+        // SC key names (kb1_<name>) and how we show them
+        public static readonly string[] Keys = { "left", "up", "down", "insert", "home", "end", "pgup", "pgdn", "delete",
+            "np_0", "np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9" };
+        public static readonly string[] Labels = { "Left Arrow", "Up Arrow", "Down Arrow", "Insert", "Home", "End", "Page Up", "Page Down", "Delete",
+            "Numpad 0", "Numpad 1", "Numpad 2", "Numpad 3", "Numpad 4", "Numpad 5", "Numpad 6", "Numpad 7", "Numpad 8", "Numpad 9" };
+        public static string Label(string key) { int i = Array.IndexOf(Keys, key); return i >= 0 ? Labels[i] : key; }
+
+        static System.Xml.XmlElement FindAction(System.Xml.XmlDocument doc, string map, string action, bool create) {
+            System.Xml.XmlElement prof = doc.SelectSingleNode("/ActionMaps/ActionProfiles[@profileName='default']") as System.Xml.XmlElement;
+            if (prof == null) prof = doc.SelectSingleNode("/ActionMaps/ActionProfiles") as System.Xml.XmlElement;
+            if (prof == null) return null;
+            System.Xml.XmlElement am = prof.SelectSingleNode("actionmap[@name='" + map + "']") as System.Xml.XmlElement;
+            if (am == null) { if (!create) return null; am = doc.CreateElement("actionmap"); am.SetAttribute("name", map); prof.AppendChild(am); }
+            System.Xml.XmlElement ac = am.SelectSingleNode("action[@name='" + action + "']") as System.Xml.XmlElement;
+            if (ac == null) { if (!create) return null; ac = doc.CreateElement("action"); ac.SetAttribute("name", action); am.AppendChild(ac); }
+            return ac;
+        }
+        static System.Xml.XmlDocument Load(string xml) { System.Xml.XmlDocument d = new System.Xml.XmlDocument { PreserveWhitespace = true }; d.LoadXml(xml); return d; }
+
+        // the keyboard key bound in the file (null = none written there, i.e. the game's default applies)
+        public static string GetKb(string xml, string map, string action) {
+            System.Xml.XmlElement ac = FindAction(Load(xml), map, action, false);
+            if (ac == null) return null;
+            foreach (System.Xml.XmlNode n in ac.SelectNodes("rebind")) {
+                string inp = ((System.Xml.XmlElement)n).GetAttribute("input");
+                if (inp.StartsWith("kb", StringComparison.OrdinalIgnoreCase)) { int u = inp.IndexOf('_'); string k = u >= 0 ? inp.Substring(u + 1).Trim() : ""; return k.Length > 0 ? k : null; }
+            }
+            return null;
+        }
+        // binds (or with key == null, removes) the keyboard key for an action; every other byte of the file is kept
+        public static string SetKb(string xml, string map, string action, string key) {
+            System.Xml.XmlDocument doc = Load(xml);
+            System.Xml.XmlElement ac = FindAction(doc, map, action, key != null);
+            if (ac == null) return xml;
+            System.Xml.XmlElement kb = null;
+            foreach (System.Xml.XmlNode n in ac.SelectNodes("rebind")) if (((System.Xml.XmlElement)n).GetAttribute("input").StartsWith("kb", StringComparison.OrdinalIgnoreCase)) { kb = (System.Xml.XmlElement)n; break; }
+            if (key == null) { if (kb != null) ac.RemoveChild(kb); }
+            else if (kb != null) kb.SetAttribute("input", "kb1_" + key);
+            else { kb = doc.CreateElement("rebind"); kb.SetAttribute("input", "kb1_" + key); ac.AppendChild(kb); }
+            return doc.OuterXml;
+        }
+    }
+
     public static class GameSettings {
         public const string Rel = @"user\client\0\Profiles\default\attributes.xml";
         public static readonly string[] Tabs = { "Display", "Upscaling", "Quality", "Effects" };

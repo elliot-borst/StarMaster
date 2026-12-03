@@ -674,7 +674,7 @@ namespace StarMaster {
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
         public const string Version = "101";
-        public const string VersionDate = "2026-12-01";   // bump alongside Version at release time
+        public const string VersionDate = "2026-12-03";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 

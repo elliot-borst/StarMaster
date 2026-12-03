@@ -76,9 +76,10 @@ namespace StarMaster {
             UIElement cats = CategoryTabs(); main.Children.Add(cats);
             StackPanel subs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 14) };
             foreach (string t in GameSettings.Tabs) subs.Children.Add(SubTab(t));
-            Grid.SetRow(subs, 1); main.Children.Add(subs);
-            Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels);
+            Grid.SetRow(subs, 1); main.Children.Add(subs); gsSubsRow = subs;
+            Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels); gsPanelsGrid = panels;
             foreach (string t in GameSettings.Tabs) { FrameworkElement p = TabPanel(t); gsPanels[t] = p; panels.Children.Add(p); }
+            kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
             gsView.Children.Add(main);
 
             Grid side = new Grid(); Grid.SetColumn(side, 1);
@@ -98,20 +99,105 @@ namespace StarMaster {
             Grid g = new Grid();
             g.Children.Add(new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
+            // live categories (clickable) first, then the ones still to come
+            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
             for (int i = 0; i < cats.Length; i++) {
-                bool on = i == 0;
+                bool live = i < 2; string name = cats[i][1];
                 StackPanel r = new StackPanel { Orientation = Orientation.Horizontal };
-                r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = on ? Ui.Accent : Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-                r.Children.Add(new TextBlock { Text = cats[i][1], Foreground = on ? Ui.Text : Ui.Faint, FontSize = 12.5, FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal, VerticalAlignment = VerticalAlignment.Center });
-                if (!on) r.Children.Add(new Border { BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
+                r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+                r.Children.Add(new TextBlock { Text = name, Foreground = live ? Ui.Dim : Ui.Faint, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
+                if (!live) r.Children.Add(new Border { BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = "LATER", Foreground = Ui.Faint, FontSize = 8.5 } });
-                Border tab = new Border { Padding = new Thickness(16, 10, 16, 10), BorderBrush = on ? (Brush)Ui.Accent : Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2), Child = r };
-                if (!on) tab.ToolTip = "Coming later - Graphics first";
+                Border tab = new Border { Padding = new Thickness(16, 10, 16, 10), BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2), Child = r };
+                if (live) { tab.Cursor = Cursors.Hand; tab.MouseLeftButtonUp += delegate { SelectCategory(name); }; gsCats[name] = tab; }
+                else tab.ToolTip = "Coming later";
                 s.Children.Add(tab);
             }
             g.Children.Add(s);
+            SelectCategory("Graphics");
             return g;
+        }
+        readonly Dictionary<string, Border> gsCats = new Dictionary<string, Border>();
+        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel;
+        void SelectCategory(string name) {
+            foreach (KeyValuePair<string, Border> kv in gsCats) {
+                bool on = kv.Key == name; StackPanel r = (StackPanel)kv.Value.Child;
+                kv.Value.BorderBrush = on ? (Brush)Ui.Accent : Brushes.Transparent;
+                ((TextBlock)r.Children[0]).Foreground = on ? Ui.Accent : Ui.Faint;
+                TextBlock t = (TextBlock)r.Children[1]; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+            }
+            if (gsSubsRow == null) return;   // first call happens while the screen is still being built
+            bool g = name == "Graphics";
+            gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
+            kbPanel.Visibility = g ? Visibility.Collapsed : Visibility.Visible;
+            if (!g) KbRefresh();
+        }
+
+        // ---------- Keybinds (v101): the game's hidden Visor HUD toggle, which has no key by default ----------
+        Dropdown kbKey; TextBlock kbCurrent, kbStatus, kbClash; string kbFound;
+        FrameworkElement KeybindsPanel() {
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
+            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            s.Children.Add(new TextBlock { Text = "Visor HUD toggle", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "In the game: Keybindings › “[Experimental] VR - Visor Toggle On / Off”  ·  " + Keybinds.VisorAction, Foreground = Ui.Faint, FontSize = 10, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "Hides and shows your visor HUD while you play. The game has this action but gives it no key, so most players never find it. Pick a key, bind it here with the game closed, then press it in-game. It's listed with the game's experimental VR controls, so it may only work with a VR headset - try it and see." });
+            Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock { Text = "Key", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            StackPanel ctl = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(ctl, 1);
+            kbKey = new Dropdown(Keybinds.Labels, Keybinds.Label(Keybinds.VisorDefault), 160);
+            kbKey.OnChange = delegate { KbClash(); };
+            ctl.Children.Add(kbKey); ctl.Children.Add(Sp(12));
+            Border bind = Btn("Bind key", Ui.AccentGrad(), Ui.Ink, true, delegate { KbWrite(Keybinds.Keys[Array.IndexOf(Keybinds.Labels, kbKey.Value)]); });
+            bind.Padding = new Thickness(18, 8, 18, 8); ctl.Children.Add(bind); ctl.Children.Add(Sp(8));
+            Border clear = Btn("Remove bind", Ui.Card2, Ui.Text, false, delegate { KbWrite(null); });
+            clear.Padding = new Thickness(14, 8, 14, 8); ctl.Children.Add(clear);
+            row.Children.Add(ctl); s.Children.Add(row);
+            kbCurrent = new TextBlock { Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(150, 12, 0, 0) }; s.Children.Add(kbCurrent);
+            kbClash = new TextBlock { Foreground = Ui.Warn, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(kbClash);
+            kbStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(kbStatus);
+            s.Children.Add(Note("StarMaster writes this bind into your keybinds file (actionmaps.xml) for the channel picked on the right, and keeps a backup first. Your other binds aren't touched. If the game says the key is already used, pick another here or rebind it in the game."));
+            card.Child = s; return card;
+        }
+        string KbPath() { try { return Path.Combine(scRoot.Text.Trim(), gsChannel.Value, Keybinds.Rel); } catch { return null; } }
+        void KbRefresh() {
+            string p = KbPath(); kbFound = null;
+            if (p == null || !File.Exists(p)) { kbCurrent.Text = "No keybinds file for " + gsChannel.Value + " yet - start the game once."; KbClash(); return; }
+            try {
+                kbFound = Keybinds.GetKb(File.ReadAllText(p), Keybinds.VisorMap, Keybinds.VisorAction);
+                kbCurrent.Inlines.Clear();
+                kbCurrent.Inlines.Add(new Run("Currently bound to:  "));
+                kbCurrent.Inlines.Add(new Run(kbFound != null ? Keybinds.Label(kbFound) : "nothing (the game's default)") { Foreground = kbFound != null ? (Brush)Ui.Good : Ui.Text, FontWeight = FontWeights.SemiBold });
+                if (kbFound != null && Array.IndexOf(Keybinds.Keys, kbFound) >= 0) kbKey.SetItems(Keybinds.Labels, Keybinds.Label(kbFound));
+            } catch (Exception ex) { kbCurrent.Text = "Can't read the keybinds file: " + ex.Message; }
+            KbClash();
+        }
+        // StarMaster's own overlay hotkey grabs its key system-wide, so the game would never see the same key
+        void KbClash() {
+            string k = Keybinds.Keys[Math.Max(0, Array.IndexOf(Keybinds.Labels, kbKey.Value))];
+            string[] sc = { "left", "up", "down", "insert", "delete", "home", "end", "pgup", "pgdn" };
+            string[] ov = { "Left", "Up", "Down", "Insert", "Delete", "Home", "End", "PageUp", "PageDown" };
+            int i = Array.IndexOf(sc, k);
+            bool clash = monHotkeyOn && i >= 0 && string.Equals(ov[i], monHotkey, StringComparison.OrdinalIgnoreCase);
+            kbClash.Text = clash ? "StarMaster's overlay show/hide hotkey is also " + Keybinds.Label(k) + ", and it takes the key before the game sees it. Pick another key, or change the overlay hotkey on the Dashboard." : "";
+            kbClash.Visibility = clash ? Visibility.Visible : Visibility.Collapsed;
+        }
+        void KbWrite(string key) {
+            kbStatus.Foreground = Ui.Good; kbStatus.Text = "";
+            if (ScRunning()) { kbStatus.Foreground = Ui.Warn; kbStatus.Text = "Close Star Citizen first - it rewrites the keybinds file when it exits, so a change made now would be lost."; return; }
+            string p = KbPath();
+            if (p == null || !File.Exists(p)) { kbStatus.Foreground = Ui.Warn; kbStatus.Text = "No keybinds file for " + gsChannel.Value + " yet - start the game once, then try again."; return; }
+            try {
+                byte[] raw = File.ReadAllBytes(p);
+                bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
+                string bak = Path.Combine(Path.GetDirectoryName(p), "actionmaps.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml");
+                File.Copy(p, bak, true);
+                File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom));
+                KbRefresh();
+                kbStatus.Text = (key != null ? "✓ Visor HUD toggle bound to " + Keybinds.Label(key) : "✓ Bind removed") + " in " + gsChannel.Value + ". Backup: " + Path.GetFileName(bak);
+            } catch (Exception ex) { kbStatus.Foreground = Ui.DangerFg; kbStatus.Text = "Couldn't save: " + ex.Message; }
         }
 
         Border SubTab(string name) {
@@ -297,6 +383,7 @@ namespace StarMaster {
             gsChannel = new Dropdown(chans, Pick(chans, "LIVE"), 100);
             gsChannel.OnChange = delegate (string v) {
                 bool had = GsChangeCount() > 0; GsLoad();   // switching channel loads that channel's file
+                if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
                 if (had) { gsToast.Foreground = Ui.Warn; gsToast.Text = "Unsaved changes were discarded when switching to " + v + "."; }
             };
             DockPanel.SetDock(gsChannel, Dock.Right); top.Children.Add(gsChannel);

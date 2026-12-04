@@ -9,6 +9,7 @@ namespace StarMaster {
     // and run by build-installer.ps1, which fails the release build on a non-zero exit code.
     static class Tests {
         static int failed = 0, passed = 0;
+        static readonly string NL = Environment.NewLine;   // Merge writes platform line endings
 
         static void Check(bool ok, string name) {
             if (ok) { passed++; return; }
@@ -228,6 +229,30 @@ namespace StarMaster {
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && why.Length > 0, "signing: unsigned file rejected with a reason");
             File.Delete(unsignedExe);
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
+
+            // ---- v102: MergeRaw / ReadRaw + Flight & HUD markers ----
+            Check(CVars.MergeRaw("a = 1\r\nui_markers.scale_3d = 1\r\nb = 2\r\n", "ui_markers.scale_3d", "0.5") == "a = 1" + NL + "ui_markers.scale_3d = 0.5" + NL + "b = 2" + NL, "MergeRaw: replaces in place with a decimal value");
+            Check(CVars.MergeRaw("a = 1\r\nx = 0\r\nb = 2\r\nX = 3\r\n", "x", null) == "a = 1" + NL + "b = 2" + NL, "MergeRaw null: removes every assignment, keeps the rest");
+            Check(CVars.MergeRaw("a = 1\r\n", "x", null) == "a = 1" + NL, "MergeRaw null: absent name is a no-op");
+            Check(CVars.Merge("", "e_x", 1) == "e_x = 1" + NL, "Merge(int) still appends via MergeRaw");
+            Check(CVars.ReadRaw("ui_markers.scale_3d = 1\r\n; ui_markers.scale_3d = 9\r\nUI_Markers.Scale_3d = \"0.5\"\r\n", "ui_markers.scale_3d") == "0.5", "ReadRaw: last assignment wins, comments skipped, quotes stripped");
+            Check(CVars.ReadRaw("a = 1", "b") == null && CVars.ReadRaw(null, "b") == null, "ReadRaw: absent -> null");
+
+            Check(HudMarkers.SizeOf("") == "Game default", "markers: unset -> Game default");
+            Check(HudMarkers.SizeOf("ui_markers.scale_3d = 0") == "Hidden", "markers: 0 -> Hidden");
+            Check(HudMarkers.SizeOf("ui_markers.scale_3d = 0.50") == "Half size", "markers: 0.50 -> Half size");
+            Check(HudMarkers.SizeOf("ui_markers.scale_3d = 2") == "Double size", "markers: 2 -> Double size");
+            Check(HudMarkers.SizeOf("ui_markers.scale_3d = 0.7") == "Custom (0.7)", "markers: unknown value reported as custom");
+            string hm = HudMarkers.Apply("r_x = 1\r\n", "Hidden", true);
+            Check(CVars.ReadRaw(hm, HudMarkers.Enabled) == "1" && CVars.ReadRaw(hm, HudMarkers.Scale) == "0" && CVars.ReadRaw(hm, "r_x") == "1", "markers: Hidden writes enabled_3d 1 + scale_3d 0, keeps other lines");
+            Check(HudMarkers.SizeOf(hm) == "Hidden" && HudMarkers.PartyHidden(hm), "markers: Apply round-trips through SizeOf / PartyHidden");
+            hm = HudMarkers.Apply(hm, "Game default", false);
+            Check(hm == "r_x = 1" + NL, "markers: Game default + party shown removes all four lines");
+            hm = HudMarkers.Apply("ui_markers.scale_3d = 0.7\r\n", "Custom (0.7)", true);
+            Check(CVars.ReadRaw(hm, HudMarkers.Scale) == "0.7" && HudMarkers.PartyHidden(hm), "markers: a custom size is left alone");
+            Check(!HudMarkers.PartyHidden(HudMarkers.PartyFoot + " = 0"), "markers: party hidden needs both distances at 0");
+            Check(HudMarkers.ConsoleLines("Half size", false) == "ui_markers.enabled_3d 1\nui_markers.scale_3d 0.5", "markers: console lines for a size");
+            Check(HudMarkers.ConsoleLines("Game default", true).EndsWith("on_vehicle_partymarker_cull_distance 0"), "markers: console lines include party lines");
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

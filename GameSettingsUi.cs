@@ -80,6 +80,7 @@ namespace StarMaster {
             Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels); gsPanelsGrid = panels;
             foreach (string t in GameSettings.Tabs) { FrameworkElement p = TabPanel(t); gsPanels[t] = p; panels.Children.Add(p); }
             kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
+            hudPanel = FlightHudPanel(); Grid.SetRow(hudPanel, 1); Grid.SetRowSpan(hudPanel, 2); hudPanel.Visibility = Visibility.Collapsed; main.Children.Add(hudPanel);
             gsView.Children.Add(main);
 
             Grid side = new Grid(); Grid.SetColumn(side, 1);
@@ -100,9 +101,9 @@ namespace StarMaster {
             g.Children.Add(new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
             // live categories (clickable) first, then the ones still to come
-            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
+            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "⌖", "Flight & HUD" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "◎", "Head tracking" } };
             for (int i = 0; i < cats.Length; i++) {
-                bool live = i < 2; string name = cats[i][1];
+                bool live = i < 3; string name = cats[i][1];
                 StackPanel r = new StackPanel { Orientation = Orientation.Horizontal };
                 r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
                 r.Children.Add(new TextBlock { Text = name, Foreground = live ? Ui.Dim : Ui.Faint, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
@@ -118,7 +119,7 @@ namespace StarMaster {
             return g;
         }
         readonly Dictionary<string, Border> gsCats = new Dictionary<string, Border>();
-        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel;
+        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, hudPanel;
         void SelectCategory(string name) {
             foreach (KeyValuePair<string, Border> kv in gsCats) {
                 bool on = kv.Key == name; StackPanel r = (StackPanel)kv.Value.Child;
@@ -127,10 +128,12 @@ namespace StarMaster {
                 TextBlock t = (TextBlock)r.Children[1]; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
             if (gsSubsRow == null) return;   // first call happens while the screen is still being built
-            bool g = name == "Graphics";
+            bool g = name == "Graphics", kb = name == "Keybinds", hud = name == "Flight & HUD";
             gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
-            kbPanel.Visibility = g ? Visibility.Collapsed : Visibility.Visible;
-            if (!g) KbRefresh();
+            kbPanel.Visibility = kb ? Visibility.Visible : Visibility.Collapsed;
+            hudPanel.Visibility = hud ? Visibility.Visible : Visibility.Collapsed;
+            if (kb) KbRefresh();
+            if (hud) HudRefresh();
         }
 
         // ---------- Keybinds (v101): the game's hidden Visor HUD toggle, which has no key by default ----------
@@ -141,7 +144,7 @@ namespace StarMaster {
             s.Children.Add(new TextBlock { Text = "Visor HUD toggle", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "In the game: Keybindings › “[Experimental] VR - Visor Toggle On / Off”  ·  " + Keybinds.VisorAction, Foreground = Ui.Faint, FontSize = 10, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "Hides and shows your visor HUD while you play. The game has this action but gives it no key, so most players never find it. Pick a key, bind it here with the game closed, then press it in-game. It's listed with the game's experimental VR controls, so it may only work with a VR headset - try it and see." });
+                Text = "Hides and shows your visor HUD while you play. The game has this action but gives it no key, so most players never find it. Pick a key, bind it here with the game closed, then press it in-game. It's listed with the game's experimental VR controls, but players report it works on a normal screen too. It leaves mission and party markers on screen - hide those on the Flight & HUD tab." });
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock { Text = "Key", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
@@ -198,6 +201,78 @@ namespace StarMaster {
                 KbRefresh();
                 kbStatus.Text = (key != null ? "✓ Visor HUD toggle bound to " + Keybinds.Label(key) : "✓ Bind removed") + " in " + gsChannel.Value + ". Backup: " + Path.GetFileName(bak);
             } catch (Exception ex) { kbStatus.Foreground = Ui.DangerFg; kbStatus.Text = "Couldn't save: " + ex.Message; }
+        }
+
+        // ---------- Flight & HUD (v102): on-screen marker CVars in user.cfg ----------
+        // The Visor HUD toggle (Keybinds) hides the HUD but leaves mission / 3D markers and party markers;
+        // these console settings hide those. NB not verified that the game honours them from user.cfg, so the
+        // panel also shows the same lines for the in-game console.
+        Dropdown hudSize; bool hudParty; Action<bool> hudPartySet; TextBlock hudCurrent, hudStatus; TextBox hudConsole;
+        FrameworkElement FlightHudPanel() {
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
+            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            s.Children.Add(new TextBlock { Text = "On-screen markers", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "user.cfg  ·  " + HudMarkers.Scale + "  ·  " + HudMarkers.PartyFoot + " / on_vehicle_…", Foreground = Ui.Faint, FontSize = 10, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 12), TextTrimming = TextTrimming.CharacterEllipsis });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "Shrink or hide the mission and other 3D markers, and the blue markers on your party members. Hidden markers leave the radar crosses on ships and the combat pipper in place. For a clean screen, use this with the Visor HUD toggle on the Keybinds tab." });
+
+            Grid rows = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            rows.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); rows.ColumnDefinitions.Add(new ColumnDefinition());
+            rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); rows.RowDefinitions.Add(new RowDefinition { Height = new GridLength(14) }); rows.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            rows.Children.Add(new TextBlock { Text = "Mission & 3D markers", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            hudSize = new Dropdown(HudMarkers.SizeLabels, HudMarkers.SizeLabels[0], 160) { HorizontalAlignment = HorizontalAlignment.Left };
+            hudSize.OnChange = delegate { HudConsoleText(); };
+            Grid.SetColumn(hudSize, 1); rows.Children.Add(hudSize);
+            TextBlock pl = new TextBlock { Text = "Hide party markers", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center }; Grid.SetRow(pl, 2); rows.Children.Add(pl);
+            Border pt = Toggle(false, delegate (bool v) { hudParty = v; HudConsoleText(); }, out hudPartySet);
+            pt.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetRow(pt, 2); Grid.SetColumn(pt, 1); rows.Children.Add(pt);
+            s.Children.Add(rows);
+
+            StackPanel act = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(150, 18, 0, 0) };
+            Border save = Btn("Save to user.cfg", Ui.AccentGrad(), Ui.Ink, true, delegate { HudWrite(); });
+            save.Padding = new Thickness(18, 8, 18, 8); act.Children.Add(save); act.Children.Add(Sp(8));
+            Border keys = Btn("Visor HUD toggle ›", Ui.Card2, Ui.Text, false, delegate { SelectCategory("Keybinds"); });
+            keys.Padding = new Thickness(14, 8, 14, 8); act.Children.Add(keys);
+            s.Children.Add(act);
+            hudCurrent = new TextBlock { Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(150, 12, 0, 0), TextWrapping = TextWrapping.Wrap }; s.Children.Add(hudCurrent);
+            hudStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(hudStatus);
+
+            s.Children.Add(new TextBlock { Text = "IF IT DOESN'T TAKE EFFECT", Foreground = Ui.Faint, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 20, 0, 6) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11, LineHeight = 17,
+                Text = "These were found as console commands, and the game may ignore some settings in user.cfg. If the markers don't change, open the console in-game (the ` key) and enter these lines one at a time:" });
+            hudConsole = new TextBox { IsReadOnly = true, FontFamily = Ui.Mono, FontSize = 11, Foreground = Ui.Text, Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(10, 8, 10, 8), Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.NoWrap, CaretBrush = Ui.Text };
+            s.Children.Add(hudConsole);
+            s.Children.Add(Note("StarMaster writes these lines into user.cfg for the channel picked on the right and keeps your other lines. \"Game default\" and an off party switch remove StarMaster's lines again. Takes effect the next time the game starts."));
+            card.Child = s; HudConsoleText(); return card;
+        }
+        string HudPath() { try { return Path.Combine(Path.Combine(scRoot.Text.Trim(), gsChannel.Value), "user.cfg"); } catch { return null; } }
+        void HudConsoleText() { if (hudConsole != null) hudConsole.Text = HudMarkers.ConsoleLines(hudSize.Value, hudParty); }
+        void HudRefresh() {
+            string p = HudPath(); string text = "";
+            try { if (p != null && File.Exists(p)) text = File.ReadAllText(p); }
+            catch (Exception ex) { hudCurrent.Text = "Can't read user.cfg: " + ex.Message; return; }
+            string size = HudMarkers.SizeOf(text); bool party = HudMarkers.PartyHidden(text);
+            List<string> items = new List<string>(HudMarkers.SizeLabels);
+            if (!items.Contains(size)) items.Add(size);   // a hand-written value: show it, leave it alone unless changed
+            hudSize.SetItems(items.ToArray(), size);
+            hudParty = party; hudPartySet(party);
+            hudCurrent.Inlines.Clear();
+            hudCurrent.Inlines.Add(new Run("In " + gsChannel.Value + " user.cfg:  "));
+            hudCurrent.Inlines.Add(new Run(size + (party ? ", party markers hidden" : "")) { Foreground = size == HudMarkers.SizeLabels[0] && !party ? (Brush)Ui.Text : Ui.Good, FontWeight = FontWeights.SemiBold });
+            HudConsoleText();
+        }
+        void HudWrite() {
+            hudStatus.Foreground = Ui.Good; hudStatus.Text = "";
+            if (ScRunning()) { hudStatus.Foreground = Ui.Warn; hudStatus.Text = "Close Star Citizen first - user.cfg is only read when the game starts."; return; }
+            string p = HudPath();
+            if (p == null || !Directory.Exists(Path.GetDirectoryName(p))) { hudStatus.Foreground = Ui.Warn; hudStatus.Text = "Channel folder not found - check the SC folder in the top bar."; return; }
+            try {
+                string text = File.Exists(p) ? File.ReadAllText(p) : "";
+                string updated = HudMarkers.Apply(text, hudSize.Value, hudParty);
+                if (updated != text) File.WriteAllText(p, updated);
+                HudRefresh();
+                hudStatus.Text = "✓ Saved to " + gsChannel.Value + " user.cfg. Start the game to see it.";
+            } catch (Exception ex) { hudStatus.Foreground = Ui.DangerFg; hudStatus.Text = "Couldn't save: " + ex.Message; }
         }
 
         Border SubTab(string name) {
@@ -384,6 +459,7 @@ namespace StarMaster {
             gsChannel.OnChange = delegate (string v) {
                 bool had = GsChangeCount() > 0; GsLoad();   // switching channel loads that channel's file
                 if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
+                if (hudPanel != null && hudPanel.Visibility == Visibility.Visible) HudRefresh();
                 if (had) { gsToast.Foreground = Ui.Warn; gsToast.Text = "Unsaved changes were discarded when switching to " + v + "."; }
             };
             DockPanel.SetDock(gsChannel, Dock.Right); top.Children.Add(gsChannel);

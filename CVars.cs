@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 
 namespace StarMaster {
@@ -83,17 +84,93 @@ namespace StarMaster {
         // (case-insensitive), drops any later duplicates (the file is last-wins, so a stale duplicate
         // below would defeat the write), appends when absent. Every other line is kept as-is; line
         // endings are normalised to the platform's (same format EnsureLanguageLine writes).
-        public static string Merge(string cfgText, string name, int value) {
-            string line = name + " = " + value;
+        public static string Merge(string cfgText, string name, int value) { return MergeRaw(cfgText, name, value.ToString()); }
+        // Same as Merge, for a value that isn't a whole number (e.g. a 0.5 scale). value null = remove
+        // every assignment of name, so the game falls back to its own default.
+        public static string MergeRaw(string cfgText, string name, string value) {
+            string line = value == null ? null : name + " = " + value;
             StringBuilder sb = new StringBuilder(); bool replaced = false;
             string[] lines = Normalize(cfgText == null ? "" : cfgText).Split('\n');
             int last = lines.Length; while (last > 0 && lines[last - 1].Length == 0) last--;   // don't grow trailing blank lines on every merge
             for (int i = 0; i < last; i++) {
                 string key = KeyOf(lines[i]);
-                if (key != null && string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) { if (!replaced) { sb.AppendLine(line); replaced = true; } }
+                if (key != null && string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) { if (!replaced && line != null) sb.AppendLine(line); replaced = true; }
                 else sb.AppendLine(lines[i]);
             }
-            if (!replaced) sb.AppendLine(line);
+            if (!replaced && line != null) sb.AppendLine(line);
+            return sb.ToString();
+        }
+        // The raw value text of a CVar's last assignment (quotes stripped), or null when absent.
+        public static string ReadRaw(string cfgText, string name) {
+            string found = null;
+            if (cfgText == null) return null;
+            foreach (string raw in Normalize(cfgText).Split('\n')) {
+                string key = KeyOf(raw);
+                if (key != null && string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) found = raw.Substring(raw.IndexOf('=') + 1).Trim().Trim('"', '\'');
+            }
+            return found;
+        }
+    }
+
+    // ===== v102: Flight & HUD - on-screen marker CVars (UI-agnostic) =====
+    // Console settings players use to hide mission / 3D markers and party markers. The Visor HUD toggle
+    // (Keybinds tab) hides the HUD but leaves these markers, so the two go together. Written to user.cfg;
+    // NB not verified that the game honours these from user.cfg (they were found as console commands).
+    public static class HudMarkers {
+        public const string Enabled = "ui_markers.enabled_3d";
+        public const string Scale = "ui_markers.scale_3d";
+        public const string PartyFoot = "g_playerGroupManager.on_foot_partymarker_cull_distance";
+        public const string PartyVehicle = "g_playerGroupManager.on_vehicle_partymarker_cull_distance";
+
+        // Marker size choices: label -> ui_markers.scale_3d value (null = not set, the game's default)
+        public static readonly string[] SizeLabels = { "Game default", "Hidden", "Half size", "Normal size", "Double size" };
+        public static readonly string[] SizeValues = { null, "0", "0.5", "1", "2" };
+
+        // The size choice user.cfg currently holds ("Game default" when unset; a hand-written value
+        // that isn't one of ours is reported as "Custom (x)" and left alone unless the user picks another).
+        public static string SizeOf(string cfgText) {
+            string v = CVars.ReadRaw(cfgText, Scale);
+            if (v == null) return SizeLabels[0];
+            double d;
+            if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d))
+                for (int i = 1; i < SizeValues.Length; i++)
+                    if (Math.Abs(double.Parse(SizeValues[i], System.Globalization.CultureInfo.InvariantCulture) - d) < 0.0001) return SizeLabels[i];
+            return "Custom (" + v + ")";
+        }
+        // Party markers count as hidden only when both cull distances are 0.
+        public static bool PartyHidden(string cfgText) {
+            return IsZero(CVars.ReadRaw(cfgText, PartyFoot)) && IsZero(CVars.ReadRaw(cfgText, PartyVehicle));
+        }
+        static bool IsZero(string v) {
+            double d;
+            return v != null && double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out d) && d == 0;
+        }
+
+        // The lines Apply will leave in user.cfg for a choice (null value = line removed). sizeLabel not
+        // in SizeLabels (e.g. "Custom (0.7)") keeps the marker lines as they are.
+        public static string[][] Plan(string sizeLabel, bool hideParty) {
+            List<string[]> p = new List<string[]>();
+            int i = Array.IndexOf(SizeLabels, sizeLabel);
+            if (i >= 0) {
+                p.Add(new string[] { Enabled, SizeValues[i] == null ? null : "1" });
+                p.Add(new string[] { Scale, SizeValues[i] });
+            }
+            p.Add(new string[] { PartyFoot, hideParty ? "0" : null });
+            p.Add(new string[] { PartyVehicle, hideParty ? "0" : null });
+            return p.ToArray();
+        }
+        public static string Apply(string cfgText, string sizeLabel, bool hideParty) {
+            string t = cfgText == null ? "" : cfgText;
+            foreach (string[] kv in Plan(sizeLabel, hideParty)) t = CVars.MergeRaw(t, kv[0], kv[1]);
+            return t;
+        }
+        // Console lines for the same choice, for typing into the game's console if user.cfg isn't honoured.
+        public static string ConsoleLines(string sizeLabel, bool hideParty) {
+            StringBuilder sb = new StringBuilder();
+            int i = Array.IndexOf(SizeLabels, sizeLabel);
+            string scale = i > 0 ? SizeValues[i] : "1";
+            sb.Append(Enabled + " 1\n" + Scale + " " + scale);
+            if (hideParty) sb.Append("\n" + PartyFoot + " 0\n" + PartyVehicle + " 0");
             return sb.ToString();
         }
     }

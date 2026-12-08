@@ -360,11 +360,21 @@ function render(d) {
   }
 }
 
+// v112: keep trying forever. While StarMaster reinstalls itself the server is gone for a few seconds; some browsers
+// (Safari) give up on an EventSource after a failed reconnect, so we re-open it ourselves. Once it's back, the first
+// message carries the new version and the page reloads into the new layout - nothing to quit or tap on the iPad.
+let es = null, retry = null;
 function connect() {
-  const es = new EventSource("/api/stream");
+  if (es) es.close();
+  es = new EventSource("/api/stream");
   es.onmessage = m => { try { render(JSON.parse(m.data)); } catch (e) {} };
-  es.onerror = () => { $("connDot").className = "dot"; $("connText").textContent = "Reconnecting to StarMaster…"; };
+  es.onerror = () => {
+    $("connDot").className = "dot"; $("connText").textContent = "Reconnecting to StarMaster…";
+    if (es.readyState === 2 && !retry) retry = setTimeout(() => { retry = null; connect(); }, 3000);
+  };
 }
+// coming back to the page (iPad woke up, app switched back): make sure the stream is alive
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !demo && (!es || es.readyState === 2)) connect(); });
 
 if (demo) {
   // sample data so the page can be previewed without the game

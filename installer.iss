@@ -66,3 +66,24 @@ Name: "{group}\Uninstall StarMaster"; Filename: "{uninstallexe}"
 ; would not come back after an update). --minimized keeps updates invisible in the
 ; tray; the app shows its window anyway on a true first run (no config.txt yet).
 Filename: "{app}\{#MyAppExe}"; Parameters: "--minimized"; Flags: nowait
+
+[Code]
+// v113: an auto-update passes /SMPID=<StarMaster's process id>. Wait (up to 30 s) for that process to finish exiting
+// before any file is copied - otherwise the still-closing app keeps StarMaster.exe locked, the silent install skips it
+// and relaunches the OLD version (seen live 2026-12-08: v111 -> v112 left v111 in place).
+function OpenProcess(Access: Cardinal; Inherit: Boolean; Pid: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Ms: Cardinal): Cardinal; external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean; external 'CloseHandle@kernel32.dll stdcall';
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Pid: Integer; H: THandle;
+begin
+  Result := '';
+  Pid := StrToIntDef(ExpandConstant('{param:SMPID|0}'), 0);
+  if Pid > 0 then begin
+    H := OpenProcess($00100000, False, Pid);   // SYNCHRONIZE
+    if H <> 0 then begin
+      WaitForSingleObject(H, 30000);
+      CloseHandle(H);
+    end;
+  end;
+end;

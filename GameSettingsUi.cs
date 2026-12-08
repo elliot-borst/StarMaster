@@ -91,6 +91,7 @@ namespace StarMaster {
 
             gsTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(2) };
             gsTimer.Tick += delegate { GsStatus(); };
+            StartVisorAutoBind();
             SelectTab("Display");
             return gsView;
         }
@@ -157,9 +158,69 @@ namespace StarMaster {
             kbCurrent = new TextBlock { Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(150, 12, 0, 0) }; s.Children.Add(kbCurrent);
             kbClash = new TextBlock { Foreground = Ui.Warn, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(kbClash);
             kbStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(kbStatus);
-            s.Children.Add(Note("StarMaster writes this bind into your keybinds file (actionmaps.xml) for the channel picked on the right, and keeps a backup first. Your other binds aren't touched. If the game says the key is already used, pick another here or rebind it in the game."));
+            s.Children.Add(Note("StarMaster sets this to Left Arrow for you once per channel (while the game is closed) if it has no key yet - after that it never changes it again. It writes your keybinds file (actionmaps.xml) for the channel picked on the right and keeps a backup first. Your other binds aren't touched. If the game says the key is already used, pick another here or rebind it in the game."));
+
+            // v102: StarMaster's own overlay show/hide hotkey, the same setting as on the Dashboard's System Monitor card
+            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
+            s.Children.Add(new TextBlock { Text = "Overlay show / hide", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "StarMaster's System Monitor overlay  ·  same setting as on the Dashboard", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "Press this key in the game to show or hide StarMaster's stats overlay. StarMaster takes the key for itself everywhere while it runs, so the game and other apps won't receive it." });
+            Grid hr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
+            hr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); hr.ColumnDefinitions.Add(new ColumnDefinition());
+            hr.Children.Add(new TextBlock { Text = "Key", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            StackPanel hc = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(hc, 1);
+            hc.Children.Add(Toggle(monHotkeyOn, delegate (bool v) { monHotkeyOn = v; HotkeyChanged(); }, out hkKbSet)); hc.Children.Add(Sp(12));
+            hkKbDrop = new Dropdown(HotkeyChoices, monHotkey, 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
+            hkKbDrop.OnChange = delegate (string k) { monHotkey = k; HotkeyChanged(); };
+            hc.Children.Add(hkKbDrop);
+            hr.Children.Add(hc); s.Children.Add(hr);
             card.Child = s; return card;
         }
+        Action<bool> hkDashSet, hkKbSet; Dropdown hkKbDrop;
+        // one handler for both places the overlay hotkey can be changed, so the Dashboard card and this tab always agree
+        void HotkeyChanged() {
+            if (hkDashSet != null) hkDashSet(monHotkeyOn);
+            if (hkKbSet != null) hkKbSet(monHotkeyOn);
+            foreach (Dropdown d in new[] { monHotkeyDrop, hkKbDrop }) if (d != null) { d.SetItems(HotkeyChoices, monHotkey); d.IsEnabled = monHotkeyOn; d.Opacity = monHotkeyOn ? 1.0 : 0.4; }
+            ApplyHotkey(); SaveConfig();
+            if (kbClash != null) KbClash();
+        }
+        // ---------- v102: give every player the Visor HUD toggle on Left Arrow, once per channel, before they play ----------
+        // Runs at launch and every minute while the game is CLOSED (the game rewrites actionmaps.xml when it exits, so a
+        // write while it runs would be lost). Only when that action has no keyboard key yet, and only once per channel
+        // (`visor_auto` in config) - if the player later removes or changes it, StarMaster never puts it back.
+        bool migrHotkeyRight; string visorAutoDone = "";
+        DispatcherTimer visorAutoTimer;
+        void StartVisorAutoBind() {
+            visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
+            visorAutoTimer.Tick += delegate { VisorAutoBind(); };
+            visorAutoTimer.Start();
+            Loaded += delegate { VisorAutoBind(); };
+        }
+        void VisorAutoBind() {
+            try {
+                if (scRoot == null || ScRunning()) return;
+                if (monHotkeyOn && string.Equals(monHotkey, "Left", StringComparison.OrdinalIgnoreCase)) return;   // StarMaster would swallow the key
+                string root = scRoot.Text.Trim(); bool changed = false;
+                List<string> done = new List<string>(visorAutoDone.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                foreach (string ch in BackupOps.DetectChannels(root)) {
+                    if (done.Contains(ch)) continue;
+                    string p = Path.Combine(root, ch, Keybinds.Rel);
+                    if (!File.Exists(p)) continue;   // the game hasn't made this channel's keybinds file yet - try again later
+                    byte[] raw = File.ReadAllBytes(p);
+                    bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                    string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
+                    if (Keybinds.GetKb(text, Keybinds.VisorMap, Keybinds.VisorAction) == null) {
+                        File.Copy(p, Path.Combine(Path.GetDirectoryName(p), "actionmaps.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml"), true);
+                        File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, Keybinds.VisorDefault), new UTF8Encoding(bom));
+                    }
+                    done.Add(ch); changed = true;
+                }
+                if (changed) { visorAutoDone = string.Join(",", done.ToArray()); SaveConfig(); if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh(); }
+            } catch { }   // a locked or unreadable file just means: try again next minute
+        }
+
         string KbPath() { try { return Path.Combine(scRoot.Text.Trim(), gsChannel.Value, Keybinds.Rel); } catch { return null; } }
         void KbRefresh() {
             string p = KbPath(); kbFound = null;

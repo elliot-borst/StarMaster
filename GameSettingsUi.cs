@@ -177,8 +177,8 @@ namespace StarMaster {
             hr.Children.Add(new TextBlock { Text = "Key", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             StackPanel hc = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(hc, 1);
             hc.Children.Add(Toggle(monHotkeyOn, delegate (bool v) { monHotkeyOn = v; HotkeyChanged(); }, out hkKbSet)); hc.Children.Add(Sp(12));
-            hkKbDrop = new Dropdown(HotkeyChoices, monHotkey, 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
-            hkKbDrop.OnChange = delegate (string k) { monHotkey = k; HotkeyChanged(); };
+            hkKbDrop = new Dropdown(HotkeyChoices, HkLabel(monHotkey), 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
+            hkKbDrop.OnChange = delegate (string k) { monHotkey = HkKey(k); HotkeyChanged(); };
             hc.Children.Add(hkKbDrop);
             hr.Children.Add(hc); s.Children.Add(hr);
             card.Child = s; return card;
@@ -317,7 +317,7 @@ namespace StarMaster {
         void HotkeyChanged() {
             if (hkDashSet != null) hkDashSet(monHotkeyOn);
             if (hkKbSet != null) hkKbSet(monHotkeyOn);
-            foreach (Dropdown d in new[] { monHotkeyDrop, hkKbDrop }) if (d != null) { d.SetItems(HotkeyChoices, monHotkey); d.IsEnabled = monHotkeyOn; d.Opacity = monHotkeyOn ? 1.0 : 0.4; }
+            foreach (Dropdown d in new[] { monHotkeyDrop, hkKbDrop }) if (d != null) { d.SetItems(HotkeyChoices, HkLabel(monHotkey)); d.IsEnabled = monHotkeyOn; d.Opacity = monHotkeyOn ? 1.0 : 0.4; }
             ApplyHotkey(); SaveConfig();
             if (kbClash != null) KbClash();
         }

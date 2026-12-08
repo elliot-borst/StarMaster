@@ -93,6 +93,7 @@ namespace StarMaster {
             gsTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(2) };
             gsTimer.Tick += delegate { GsStatus(); };
             StartVisorAutoBind();
+            Loaded += delegate { TelRefresh(); };   // sets the top-bar telemetry switch from the real files
             SelectTab("Display");
             return gsView;
         }
@@ -181,7 +182,7 @@ namespace StarMaster {
             card.Child = s; return card;
         }
         // ---------- Telemetry (v103): the game's local telemetry service, used by live HUD / second-screen tools ----------
-        Action<bool> telSet; TextBlock telCfgLine, telEnvLine, telStatus; Border telCfgDot, telEnvDot;
+        Action<bool> telSet, telHeaderSet; TextBlock telCfgLine, telEnvLine, telStatus; Border telCfgDot, telEnvDot;
         FrameworkElement TelemetryPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
             StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
@@ -192,7 +193,7 @@ namespace StarMaster {
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock { Text = "Telemetry", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Border t = Toggle(false, delegate (bool v) { TelWrite(v); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(t, 1);
+            Border t = Toggle(false, delegate (bool v) { TelWrite(v, false); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
             lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
@@ -204,6 +205,7 @@ namespace StarMaster {
         }
         string[] TelChannels() { try { return BackupOps.DetectChannels(scRoot.Text.Trim()); } catch { return new string[0]; } }
         void TelRefresh() {
+            if (scRoot == null) return;
             string root = scRoot.Text.Trim(); List<string> on = new List<string>(), off = new List<string>();
             foreach (string ch in TelChannels()) {
                 string p = Path.Combine(root, ch, "user.cfg"); string text = "";
@@ -211,15 +213,22 @@ namespace StarMaster {
                 (Telemetry.CfgOn(text) ? on : off).Add(ch);
             }
             bool env = Telemetry.EnvOn(), cfgAll = on.Count > 0 && off.Count == 0;
+            if (telHeaderSet != null) telHeaderSet(cfgAll && env);
+            if (telCfgDot == null) return;
             telCfgDot.Background = cfgAll ? Ui.Good : (on.Count > 0 ? Ui.Warn : Ui.Faint);
             telCfgLine.Text = "user.cfg: " + (on.Count + off.Count == 0 ? "no channels found" : (on.Count > 0 ? "on for " + string.Join(", ", on.ToArray()) : "off") + (on.Count > 0 && off.Count > 0 ? "  ·  off for " + string.Join(", ", off.ToArray()) : ""));
             telEnvDot.Background = env ? Ui.Good : Ui.Faint;
             telEnvLine.Text = "Windows setting (" + Telemetry.EnvVar + "): " + (env ? "on" : "off");
             telSet(cfgAll && env);
         }
-        void TelWrite(bool on) {
+        void TelWrite(bool on, bool fromHeader) {
             telStatus.Foreground = Ui.Good; telStatus.Text = "";
-            if (ScRunning()) { telStatus.Foreground = Ui.Warn; telStatus.Text = "Close Star Citizen first - it only reads these settings when it starts."; TelRefresh(); return; }
+            if (ScRunning()) {
+                const string busy = "Close Star Citizen first - it only reads these settings when it starts.";
+                telStatus.Foreground = Ui.Warn; telStatus.Text = busy; TelRefresh();
+                if (fromHeader) ShowAlert("Game telemetry", busy);
+                return;
+            }
             string root = scRoot.Text.Trim(); int n = 0; string err = null;
             foreach (string ch in TelChannels()) {
                 try {
@@ -232,6 +241,8 @@ namespace StarMaster {
             TelRefresh();
             if (err != null) { telStatus.Foreground = Ui.DangerFg; telStatus.Text = "Couldn't change everything - " + err; }
             else telStatus.Text = "✓ Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.";
+            if (fromHeader) ShowAlert("Game telemetry " + (on ? "on" : "off"), err != null ? "Couldn't change everything - " + err
+                : "Done for " + n + (n == 1 ? " channel" : " channels") + ". Fully quit the RSI Launcher (from the tray too) and start it again so the game picks it up.");
         }
 
         Action<bool> hkDashSet, hkKbSet; Dropdown hkKbDrop;

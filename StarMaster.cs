@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("103.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("103.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("104.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("104.0.0.0")]
 
 namespace StarMaster {
 
@@ -673,7 +673,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "103";
+        public const string Version = "104";
         public const string VersionDate = "2026-12-09";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -976,6 +976,11 @@ namespace StarMaster {
             lpRow.Children.Add(LaunchToggleRow(startMinimized, "Start minimised", delegate (bool v) { startMinimized = v; }));
             StackPanel sww = LaunchToggleRow(StartWithWindowsOn(), "Start with Windows", delegate (bool v) { SetStartWithWindows(v); });
             sww.Margin = new Thickness(18, 0, 0, 0); lpRow.Children.Add(sww);
+            // v104: the game-telemetry switch on the main page too (same setting as Game Settings > Telemetry, kept in sync)
+            StackPanel tel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 0, 0, 0), ToolTip = "Star Citizen's local telemetry service - live flight data for HUDs and second screens. Details: Game Settings > Telemetry." };
+            tel.Children.Add(Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet));
+            tel.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Dim, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            lpRow.Children.Add(tel);
             lp.Child = lpRow; DockPanel.SetDock(lp, Dock.Left); d.Children.Add(lp);
             // shared SC-folder field (used by Backup + StarStrings; was duplicated in both cards)
             Border scSec = HeaderPill(); scSec.Margin = new Thickness(12, 0, 0, 0); scSec.Padding = new Thickness(14, 0, 6, 0);

@@ -311,6 +311,8 @@ namespace StarMaster {
         static void Handle(TcpClient c) {
             using (c) {
                 try {
+                    // the firewall rule is unscoped (a scoped one still triggers Windows' prompt), so the scope lives here
+                    if (!LocalPeer(((IPEndPoint)c.Client.RemoteEndPoint).Address)) return;
                     c.NoDelay = true; c.ReceiveTimeout = 5000;
                     NetworkStream s = c.GetStream();
                     string req = ReadHead(s); if (req == null) return;
@@ -408,19 +410,35 @@ namespace StarMaster {
         }
         // let the port through Windows Firewall from the home network and Tailscale only (needs admin)
         public static void AllowFirewall() {
-            // One program-based allow rule. Windows prompts "allow this app?" when a program listens and no rule
-            // names that program (a port-only rule doesn't count); dismissing the prompt adds "StarMaster" BLOCK
-            // rules, which beat any allow. So: drop every rule for our exe + the old port rule, add one, idempotent.
-            try {
-                string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
-                Run("netsh", "advfirewall firewall delete rule name=all program=\"" + exe + "\"");
-                Run("netsh", "advfirewall firewall delete rule name=\"StarMaster Second Screen\"");
-                Run("netsh", "advfirewall firewall add rule name=\"StarMaster Second Screen\" dir=in action=allow program=\"" + exe + "\" protocol=TCP localport=" + Port + " remoteip=localsubnet,100.64.0.0/10 profile=any enable=yes");
-            } catch { }
+            try { AllowFirewall(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName); } catch { }
         }
-        static void Run(string exe, string args) {
-            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(exe, args) { UseShellExecute = false, CreateNoWindow = true };
-            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(5000);
+        public const string RuleName = "StarMaster Second Screen";
+        // One unscoped, program-based allow rule (v114/v115). Windows asks "allow this app?" when a program listens
+        // and no rule permits it at listen time - a port-only rule doesn't count, and neither does a remote-IP-scoped
+        // one (no remote address exists yet when you listen). Dismissing the prompt adds "StarMaster" BLOCK rules,
+        // which beat any allow. netsh's deletes silently never took effect here and the COM API's Remove fails on the duplicate-named
+        // rules, so this uses the NetSecurity cmdlets (delete by unique rule ID; proven on the owner's PC). Needs admin.
+        // Remove our old rules + any rule for our exe, add one.
+        public static void AllowFirewall(string exe) {
+            string q = exe.Replace("'", "''");
+            string ps =
+                "$exe='" + q + "'\n" +
+                "$old = @(Get-NetFirewallRule -DisplayName '" + RuleName + "' -ErrorAction SilentlyContinue) + @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -eq $exe } | Get-NetFirewallRule)\n" +
+                "$old | Sort-Object Name -Unique | Remove-NetFirewallRule -ErrorAction SilentlyContinue\n" +
+                "New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen (StarMaster itself refuses anything but this PC, the local network and Tailscale)' -Direction Inbound -Action Allow -Program $exe -Protocol TCP -LocalPort " + Port + " -Profile Any | Out-Null\n";
+            string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(sys, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(ps))) { UseShellExecute = false, CreateNoWindow = true };
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(30000);
+        }
+        // loopback, private LAN (RFC 1918), link-local and Tailscale/CGNAT (100.64.0.0/10)
+        public static bool LocalPeer(IPAddress a) {
+            if (a.IsIPv4MappedToIPv6) a = a.MapToIPv4();
+            if (IPAddress.IsLoopback(a)) return true;
+            if (a.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6) return a.IsIPv6LinkLocal || (a.GetAddressBytes()[0] & 0xFE) == 0xFC;
+            byte[] b = a.GetAddressBytes();
+            return b[0] == 10 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127);
         }
         public static string NewCode() { byte[] r = new byte[4]; using (System.Security.Cryptography.RandomNumberGenerator g = System.Security.Cryptography.RandomNumberGenerator.Create()) g.GetBytes(r); return ((BitConverter.ToUInt32(r, 0) % 900000) + 100000).ToString(); }
     }

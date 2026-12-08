@@ -105,6 +105,11 @@ namespace StarMaster {
                 StringBuilder js = new StringBuilder(); Dictionary<string, object> jo = new Dictionary<string, object>(); jo["a"] = "x\"<"; jo["n"] = 1.5; jo["big"] = 3.4e38; jo["b"] = true;
                 TelemetrySchema.Json(js, jo);
                 Check(js.ToString() == "{\"a\":\"x\\\"\\u003c\",\"n\":1.5,\"big\":null,\"b\":true}", "live: JSON escapes quotes/<, writes huge floats as null");
+                // v115: the second screen only serves loopback / LAN / Tailscale peers
+                string[] okIps = { "127.0.0.1", "10.1.2.3", "172.16.0.1", "172.31.255.1", "192.168.1.20", "169.254.3.4", "100.64.0.1", "100.75.142.31", "100.127.255.255", "::1", "fe80::1", "fd7a:115c:a1e0::1", "::ffff:192.168.1.5" };
+                string[] badIps = { "8.8.8.8", "172.32.0.1", "172.15.0.1", "100.63.0.1", "100.128.0.1", "192.169.0.1", "2001:4860::8888", "::ffff:8.8.8.8" };
+                foreach (string ip in okIps) Check(SecondScreen.LocalPeer(System.Net.IPAddress.Parse(ip)), "screen: " + ip + " is allowed");
+                foreach (string ip in badIps) Check(!SecondScreen.LocalPeer(System.Net.IPAddress.Parse(ip)), "screen: " + ip + " is refused");
 
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";

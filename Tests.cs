@@ -91,6 +91,14 @@ namespace StarMaster {
                 string bare = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n </ActionProfiles>\n</ActionMaps>";
                 Check(Keybinds.GetKb(Keybinds.SetKb(bare, Keybinds.VisorMap, Keybinds.VisorAction, "left"), Keybinds.VisorMap, Keybinds.VisorAction) == "left", "kb: SetKb creates the actionmap + action when absent");
                 Check(Keybinds.Label("left") == "Left Arrow" && Keybinds.Label("np_3") == "Numpad 3", "kb: key labels");
+                // v103: telemetry CVars (dotted names) in user.cfg
+                string cfg = "g_language = english\r\n";
+                Check(!Telemetry.CfgOn(cfg), "tel: absent CVars = off");
+                string on = Telemetry.SetCfg(cfg, true);
+                Check(Telemetry.CfgOn(on) && on.Contains("grpc.client.server.enabled = 1") && on.Contains("server.game.telemetry.enabled = 1") && on.Contains("g_language = english"), "tel: SetCfg(true) writes both CVars, keeps other lines");
+                string off = Telemetry.SetCfg(on, false);
+                Check(!Telemetry.CfgOn(off) && off.Contains("grpc.client.server.enabled = 0"), "tel: SetCfg(false) switches both to 0");
+                Check(!Telemetry.CfgOn("grpc.client.server.enabled = 1\n"), "tel: only one of the two CVars = off");
                 Check(GameSettings.Find("WindowMode").Default == "0" && GameSettings.Find("VSync").Default == "1" && GameSettings.Find("Upscaling").Default == "0", "gs: verified defaults");
             }
 

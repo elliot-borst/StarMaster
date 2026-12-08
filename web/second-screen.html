@@ -99,6 +99,26 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .hero .unit { color: var(--dim); font-size: .9rem; }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
+/* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
+   Temperature / Environment / Status, then Performance / Events / Controls. Its own finer column grid so both
+   rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
+#footView { grid-template-columns: repeat(60, minmax(0, 1fr)); }
+#footView .vital { grid-column: span 12; } #footView .mid { grid-column: span 20; }
+#footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+#footView .vital .hero b { font-size: 4.2rem; }
+@media (orientation: portrait) {
+  #footView { grid-template-columns: repeat(30, minmax(0, 1fr)); }
+  #footView .vital { grid-column: span 6; } #footView .mid { grid-column: span 10; }
+  #footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+  #footView .vital .hero b { font-size: 3.2rem; }
+}
+/* phone: the five vitals stay equal, three per row (the 6th slot is Temperature) */
+@media (orientation: portrait) and (max-width: 600px) {
+  #footView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
+  #footView .vital, #footView #fTempCard { grid-column: span 2; } #footView .mid { grid-column: span 3; }
+  #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 3; }
+  #footView .vital .hero b { font-size: 2.6rem; }
+}
 </style>
 </head>
 <body>
@@ -111,31 +131,32 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
-  <section class="card span2 health" id="fHealthCard"><h2>Health <span class="sub" id="fState"></span></h2>
+  <!-- v117: the five vitals are equal boxes across the top row (user request) -->
+  <section class="card vital" id="fHealthCard"><h2>Health <span class="sub" id="fState"></span></h2>
     <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div></div>
   </section>
-  <section class="card" id="fOxyCard"><h2>Oxygen</h2>
+  <section class="card vital"><h2>Hunger</h2>
+    <div class="hero fill"><b id="fHunger">--</b><div class="bar tall" id="fbHunger"><i></i></div></div>
+  </section>
+  <section class="card vital"><h2>Thirst</h2>
+    <div class="hero fill"><b id="fThirst">--</b><div class="bar tall" id="fbThirst"><i></i></div></div>
+  </section>
+  <section class="card vital" id="fOxyCard"><h2>Oxygen</h2>
     <div class="hero fill"><b id="fOxy">--</b><div class="bar tall" id="fbOxy"><i></i></div></div>
   </section>
-  <section class="card"><h2>Temperature</h2>
-    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fBody">--</b><span>body °C</span></div><div><b id="fOut">--</b><span>outside °C</span></div></div>
-  </section>
-  <section class="card"><h2>Food &amp; water</h2>
-    <div class="rows fill">
-      <div class="row"><span>Hunger</span><div class="bar" id="fbHunger"><i></i></div><span class="v" id="fHunger">--</span></div>
-      <div class="row"><span>Thirst</span><div class="bar" id="fbThirst"><i></i></div><span class="v" id="fThirst">--</span></div>
-    </div>
-  </section>
-  <section class="card"><h2>Heart rate</h2>
+  <section class="card vital"><h2>Heart rate</h2>
     <div class="hero fill"><b id="fHeart">--</b><span class="unit">bpm</span></div>
   </section>
-  <section class="card"><h2>Environment</h2>
+  <section class="card mid" id="fTempCard"><h2>Temperature</h2>
+    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fBody">--</b><span>body °C</span></div><div><b id="fOut">--</b><span>outside °C</span></div></div>
+  </section>
+  <section class="card mid"><h2>Environment</h2>
     <div class="big fill" style="grid-template-columns:1fr 1fr"><div><b id="fAir">--</b><span>air</span></div><div><b id="fRad">--</b><span>radiation</span></div><div><b id="fGrav">--</b><span>gravity g</span></div><div><b id="fPress">--</b><span>pressure</span></div></div>
   </section>
-  <section class="card"><h2>Status</h2>
+  <section class="card mid"><h2>Status</h2>
     <div class="big fill" style="grid-template-columns:1fr"><div><b id="fLoco">--</b><span>where</span></div><div><b id="fUec">--</b><span>aUEC</span></div></div>
   </section>
-  <section class="card span2 perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
+  <section class="card perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
     <div class="big fill" style="grid-template-columns:repeat(6,minmax(0,1fr))">
       <div><b data-p="fps">--</b><span>FPS</span></div>
       <div><b data-p="cpu">--</b><span data-p="cpuName">CPU %</span></div>
@@ -149,8 +170,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
       <div class="row"><span>VRAM</span><div class="bar" data-p="bVram"><i></i></div><span class="v" data-p="vVram">--</span></div>
     </div>
   </section>
-  <section class="card"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
-  <section class="card"><h2>Controls <span class="sub">coming next</span></h2>
+  <section class="card side"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
+  <section class="card side"><h2>Controls <span class="sub">coming next</span></h2>
     <div class="controls fill" style="grid-template-columns:1fr 1fr"><button disabled>Visor HUD</button><button disabled>Helmet light</button><button disabled>Flashlight</button><button disabled>Medpen</button></div>
   </section>
 </main>
@@ -350,8 +371,8 @@ function render(d) {
     $("fState").textContent = last === 6 ? "downed" : last === 2 ? "dead" : (LOCO[as2.locomotion || 0] || "");
     $("fBody").textContent = num(g(v, "body_temperature.current"), 1); $("fOut").textContent = num(env.external_temperature, 0);
     const hu = frac(v.hunger), th = frac(v.thirst);
-    setBar("fbHunger", hu); $("fHunger").textContent = hu == null ? "--" : Math.round(hu * 100) + "%";
-    setBar("fbThirst", th); $("fThirst").textContent = th == null ? "--" : Math.round(th * 100) + "%";
+    setBar("fbHunger", hu); $("fHunger").textContent = hu == null ? "--" : Math.round(hu * 100) + "%"; $("fbHunger").className = "bar tall" + (hu != null && hu < 0.25 ? " bad" : "");
+    setBar("fbThirst", th); $("fThirst").textContent = th == null ? "--" : Math.round(th * 100) + "%"; $("fbThirst").className = "bar tall" + (th != null && th < 0.25 ? " bad" : "");
     $("fHeart").textContent = num(v.heart_rate, 0);
     $("fAir").textContent = d.actor ? (env.breathable_atmosphere ? "OK" : "None") : "--"; $("fRad").textContent = num(env.ambient_radiation_rate || 0, 1);
     $("fGrav").textContent = num(v.gravity || 0, 2); $("fPress").textContent = num(v.pressure || 0, 2);

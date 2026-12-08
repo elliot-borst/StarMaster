@@ -62,7 +62,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
 .lamp.flash { animation: flash 1s steps(2, start) infinite; }
 @keyframes flash { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .lamp.flash { animation: none; } .bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
 .chip.on { color: var(--good); border-color: #2c4a35; background: #12201a; }
@@ -91,14 +91,41 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .trio { flex: none; display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--dim); white-space: nowrap; }
 .trio b { font: 650 1.05rem var(--mono); color: var(--text); }
 #cLamps .lamp { font-size: 1.05rem; }
-#cFlight .chips { flex: none; }
+#cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
+#cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
+.chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .hidden { display: none !important; }
 .hero { display: flex; flex-direction: column; justify-content: center; gap: .6rem; }
 .hero b { font: 700 4.2rem/1 var(--mono); font-variant-numeric: tabular-nums; }
 .health .hero b { font-size: 6rem; }
 .hero .unit { color: var(--dim); font-size: .9rem; }
+.pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
+.pgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .3rem .55rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; align-content: center; column-gap: .4rem; row-gap: .3rem; overflow: hidden; }
+.pgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }  /* label + number wrap onto two lines in a narrow card */
+.pgrid b { font: 650 1.25rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.pgrid .bar { flex: 1 0 100%; background: var(--card2); }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
+/* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
+   Temperature / Environment / Status, then Performance / Events / Controls. Its own finer column grid so both
+   rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
+#footView { grid-template-columns: repeat(60, minmax(0, 1fr)); }
+#footView .vital { grid-column: span 12; } #footView .mid { grid-column: span 20; }
+#footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+#footView .vital .hero b { font-size: 4.2rem; }
+@media (orientation: portrait) {
+  #footView { grid-template-columns: repeat(30, minmax(0, 1fr)); }
+  #footView .vital { grid-column: span 6; } #footView .mid { grid-column: span 10; }
+  #footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+  #footView .vital .hero b { font-size: 3.2rem; }
+}
+/* phone: the five vitals stay equal, three per row (the 6th slot is Temperature) */
+@media (orientation: portrait) and (max-width: 600px) {
+  #footView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
+  #footView .vital, #footView #fTempCard { grid-column: span 2; } #footView .mid { grid-column: span 3; }
+  #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 3; }
+  #footView .vital .hero b { font-size: 2.6rem; }
+}
 </style>
 </head>
 <body>
@@ -111,46 +138,46 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
-  <section class="card span2 health" id="fHealthCard"><h2>Health <span class="sub" id="fState"></span></h2>
+  <!-- v117: the five vitals are equal boxes across the top row (user request) -->
+  <section class="card vital" id="fHealthCard"><h2>Health <span class="sub" id="fState"></span></h2>
     <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div></div>
   </section>
-  <section class="card" id="fOxyCard"><h2>Oxygen</h2>
+  <section class="card vital"><h2>Hunger</h2>
+    <div class="hero fill"><b id="fHunger">--</b><div class="bar tall" id="fbHunger"><i></i></div></div>
+  </section>
+  <section class="card vital"><h2>Thirst</h2>
+    <div class="hero fill"><b id="fThirst">--</b><div class="bar tall" id="fbThirst"><i></i></div></div>
+  </section>
+  <section class="card vital" id="fOxyCard"><h2>Oxygen</h2>
     <div class="hero fill"><b id="fOxy">--</b><div class="bar tall" id="fbOxy"><i></i></div></div>
   </section>
-  <section class="card"><h2>Temperature</h2>
-    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fBody">--</b><span>body °C</span></div><div><b id="fOut">--</b><span>outside °C</span></div></div>
-  </section>
-  <section class="card"><h2>Food &amp; water</h2>
-    <div class="rows fill">
-      <div class="row"><span>Hunger</span><div class="bar" id="fbHunger"><i></i></div><span class="v" id="fHunger">--</span></div>
-      <div class="row"><span>Thirst</span><div class="bar" id="fbThirst"><i></i></div><span class="v" id="fThirst">--</span></div>
-    </div>
-  </section>
-  <section class="card"><h2>Heart rate</h2>
+  <section class="card vital"><h2>Heart rate</h2>
     <div class="hero fill"><b id="fHeart">--</b><span class="unit">bpm</span></div>
   </section>
-  <section class="card"><h2>Environment</h2>
+  <section class="card mid" id="fTempCard"><h2>Temperature</h2>
+    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fBody">--</b><span>body °C</span></div><div><b id="fOut">--</b><span>outside °C</span></div></div>
+  </section>
+  <section class="card mid"><h2>Environment</h2>
     <div class="big fill" style="grid-template-columns:1fr 1fr"><div><b id="fAir">--</b><span>air</span></div><div><b id="fRad">--</b><span>radiation</span></div><div><b id="fGrav">--</b><span>gravity g</span></div><div><b id="fPress">--</b><span>pressure</span></div></div>
   </section>
-  <section class="card"><h2>Status</h2>
+  <section class="card mid"><h2>Status</h2>
     <div class="big fill" style="grid-template-columns:1fr"><div><b id="fLoco">--</b><span>where</span></div><div><b id="fUec">--</b><span>aUEC</span></div></div>
   </section>
-  <section class="card span2 perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
-    <div class="big fill" style="grid-template-columns:repeat(6,minmax(0,1fr))">
-      <div><b data-p="fps">--</b><span>FPS</span></div>
-      <div><b data-p="cpu">--</b><span data-p="cpuName">CPU %</span></div>
-      <div><b data-p="gpu">--</b><span data-p="gpuName">GPU %</span></div>
-      <div><b data-p="cpuT">--</b><span>CPU °C</span></div>
-      <div><b data-p="gpuT">--</b><span>GPU °C</span></div>
-      <div><b data-p="watts">--</b><span>CPU + GPU W</span></div>
-    </div>
-    <div class="rows" style="grid-template-columns:1fr 1fr;column-gap:1rem">
-      <div class="row"><span>RAM</span><div class="bar" data-p="bRam"><i></i></div><span class="v" data-p="vRam">--</span></div>
-      <div class="row"><span>VRAM</span><div class="bar" data-p="bVram"><i></i></div><span class="v" data-p="vVram">--</span></div>
+  <section class="card perf"><h2>Performance <span class="sub" data-p="names">from StarMaster</span></h2>
+    <div class="pgrid fill">
+      <div><span>FPS</span><b data-p="fps">--</b><div class="bar" data-p="bFps"><i></i></div></div>
+      <div><span>RAM</span><b data-p="vRam">--</b><div class="bar" data-p="bRam"><i></i></div></div>
+      <div><span>VRAM</span><b data-p="vVram">--</b><div class="bar" data-p="bVram"><i></i></div></div>
+      <div><span>CPU %</span><b data-p="cpu">--</b><div class="bar" data-p="bCpu"><i></i></div></div>
+      <div><span>CPU °C</span><b data-p="cpuT">--</b><div class="bar" data-p="bCpuT"><i></i></div></div>
+      <div><span>CPU W</span><b data-p="cpuW">--</b><div class="bar" data-p="bCpuW"><i></i></div></div>
+      <div><span>GPU %</span><b data-p="gpu">--</b><div class="bar" data-p="bGpu"><i></i></div></div>
+      <div><span>GPU °C</span><b data-p="gpuT">--</b><div class="bar" data-p="bGpuT"><i></i></div></div>
+      <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
-  <section class="card"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
-  <section class="card"><h2>Controls <span class="sub">coming next</span></h2>
+  <section class="card side"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
+  <section class="card side"><h2>Controls <span class="sub">coming next</span></h2>
     <div class="controls fill" style="grid-template-columns:1fr 1fr"><button disabled>Visor HUD</button><button disabled>Helmet light</button><button disabled>Flashlight</button><button disabled>Medpen</button></div>
   </section>
 </main>
@@ -201,18 +228,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     <div class="cm big"><div><b id="decoy">--</b><span>decoys</span></div><div><b id="noise">--</b><span>noise</span></div></div>
   </section>
 
-  <section class="card perf" id="cPerf"><h2>Performance <span class="sub">from StarMaster</span></h2>
-    <div class="big fill">
-      <div><b data-p="fps">--</b><span>FPS</span></div>
-      <div><b data-p="cpu">--</b><span data-p="cpuName">CPU %</span></div>
-      <div><b data-p="gpu">--</b><span data-p="gpuName">GPU %</span></div>
-      <div><b data-p="cpuT">--</b><span>CPU °C</span></div>
-      <div><b data-p="gpuT">--</b><span>GPU °C</span></div>
-      <div><b data-p="watts">--</b><span>CPU + GPU W</span></div>
-    </div>
-    <div class="rows">
-      <div class="row"><span>RAM</span><div class="bar" data-p="bRam"><i></i></div><span class="v" data-p="vRam">--</span></div>
-      <div class="row"><span>VRAM</span><div class="bar" data-p="bVram"><i></i></div><span class="v" data-p="vVram">--</span></div>
+  <section class="card perf" id="cPerf"><h2>Performance <span class="sub" data-p="names">from StarMaster</span></h2>
+    <div class="pgrid fill">
+      <div><span>FPS</span><b data-p="fps">--</b><div class="bar" data-p="bFps"><i></i></div></div>
+      <div><span>RAM</span><b data-p="vRam">--</b><div class="bar" data-p="bRam"><i></i></div></div>
+      <div><span>VRAM</span><b data-p="vVram">--</b><div class="bar" data-p="bVram"><i></i></div></div>
+      <div><span>CPU %</span><b data-p="cpu">--</b><div class="bar" data-p="bCpu"><i></i></div></div>
+      <div><span>CPU °C</span><b data-p="cpuT">--</b><div class="bar" data-p="bCpuT"><i></i></div></div>
+      <div><span>CPU W</span><b data-p="cpuW">--</b><div class="bar" data-p="bCpuW"><i></i></div></div>
+      <div><span>GPU %</span><b data-p="gpu">--</b><div class="bar" data-p="bGpu"><i></i></div></div>
+      <div><span>GPU °C</span><b data-p="gpuT">--</b><div class="bar" data-p="bGpuT"><i></i></div></div>
+      <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
 
@@ -234,6 +260,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 {
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
+const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers" };
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
 const POWER = [["powerplants","Power plant"],["engines","Engines"],["weapons","Weapons"],["shield_generators","Shield gen"],["shield_emitters","Shield emit"],["coolers","Coolers"],["life_support","Life support"],["sensors","Sensors"],["gravity_generators","Gravity gen"]];
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise"],["ifcs_proximity_assist","Prox assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity comp"],["ifcs_wind_compensation","Wind comp"]];
@@ -273,25 +300,30 @@ function render(d) {
     $("atmo").textContent = num(ins.atmospheric_density || 0, 2);
     $("flightState").textContent = fs.is_landed ? "landed" : "flying";
     setBar("bH", ins.hydrogen_fuel); $("vH").textContent = pct(ins.hydrogen_fuel || 0);
-    setBar("bQ", ins.quantum_fuel); $("vQ").textContent = pct(ins.quantum_fuel || 0);
+    // v117: the game often sends no quantum fuel at all (seen live: Galaxy at 99% in game, field absent) -> "--", not 0%
+    setBar("bQ", ins.quantum_fuel); $("vQ").textContent = pct(ins.quantum_fuel); $("vQ").title = ins.quantum_fuel == null ? "The game is not sending quantum fuel" : "";
     const bo = ins.boost || {}; setBar("bB", bo.reserves); $("vB").textContent = pct(bo.reserves || 0);
     $("bB").className = "bar tall" + (bo.critical ? " bad" : "");
     $("boostNote").textContent = bo.engaged ? "boost engaged" : "";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
-    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); e.className = "lamp " + lampClass(an[k] || 0); e.textContent = l; lamps.appendChild(e); });
-    const pw = st.power || {}, power = $("power"); power.textContent = "";
+    const pw = st.power || {};
+    // v117: enum from the game: 1 NOMINAL, 2 OFF (lamp unlit), 3/4 minor flash/on, 5/6 major flash/on. The game reports the
+    // COOL lamp as OFF while the coolers are powered, so a lamp that is merely unlit follows its system's power state.
+    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); let s = an[k] || 0; if (s === 2 && LAMP_POWER[k] && pw[LAMP_POWER[k]]) s = 1; e.className = "lamp " + lampClass(s); e.textContent = l; lamps.appendChild(e); });
+    const power = $("power"); power.textContent = "";
     POWER.forEach(([k, l]) => power.appendChild(chip(l, pw[k] ? "on" : "off")));
     const sc = $("shipChips"); sc.textContent = "";
     sc.appendChild(chip(fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
-    if (fs.gear) sc.appendChild(chip("Gear " + DEPLOY[fs.gear], fs.gear === 3 ? "on" : "ready"));
-    if (fs.vtol) sc.appendChild(chip("VTOL " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
+    // v117: landing gear down (or coming down) while airborne -> red, flashing
+    if (fs.gear) sc.appendChild(chip("Landing gear " + DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
+    if (fs.vtol) sc.appendChild(chip("VTOL thrusters " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
     sc.appendChild(chip("Lights " + (st.lights_enabled ? "on" : "off"), st.lights_enabled ? "on" : ""));
     // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
     const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
-    sc.appendChild(chip("LAMP " + (lampOn ? "on" : "off"), lampOn ? "on" : "", "Light amplification"));
+    sc.appendChild(chip("Light amplification " + (lampOn ? "on" : "off"), lampOn ? "on" : ""));
     const dr = st.doors || {};
     if (dr.open_state) sc.appendChild(chip("Doors " + (dr.open_state === 1 ? "open" : "closed"), dr.open_state === 2 ? "on" : "ready"));
-    if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Locked" : "Unlocked", dr.lock_state === 2 ? "on" : "ready"));
+    if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Doors locked" : "Doors unlocked", dr.lock_state === 2 ? "on" : "ready"));
     const se = g(st, "flight.settings") || {}, as = $("assists"); as.textContent = "";
     ASSISTS.forEach(([k, l]) => { const a = se[k] || {}; as.appendChild(chip(l, a.active ? "on" : a.enabled ? "ready" : "off", a.active ? "on" : a.enabled ? "available, off" : "not available")); });
   } else {
@@ -326,12 +358,20 @@ function render(d) {
   const PB = (k, f) => document.querySelectorAll('[data-p="' + k + '"] i').forEach(e => e.style.width = Math.max(0, Math.min(1, f || 0)) * 100 + "%");
   document.querySelectorAll(".perf").forEach(e => e.classList.toggle("dim", !p));
   if (p) {
-    P("fps", p.fps >= 0 ? p.fps : "--"); P("cpu", num(p.cpu, 0)); P("gpu", num(p.gpu, 0));
-    P("cpuT", p.cpuTemp >= 0 ? p.cpuTemp : "--"); P("gpuT", p.gpuTemp > 0 ? p.gpuTemp : "--");
-    const watts = (p.cpuW > 0 ? p.cpuW : 0) + (p.gpuW > 0 ? p.gpuW : 0); P("watts", watts > 0 ? watts : "--");
-    P("cpuName", (p.cpuName || "CPU") + " %"); P("gpuName", (p.gpuName || "GPU") + " %");
-    PB("bRam", p.ramTotal ? p.ramUsed / p.ramTotal : 0); P("vRam", p.ramTotal ? num(p.ramUsed, 0) + "/" + num(p.ramTotal, 0) : "--");
-    PB("bVram", p.vramTotal ? p.vramUsed / p.vramTotal : 0); P("vVram", p.vramTotal ? num(p.vramUsed, 0) + "/" + num(p.vramTotal, 0) : "--");
+    // v118: every stat = number + bar. Bar scales: FPS 0-144, temps 0-100 °C, CPU 0-200 W, GPU 0-600 W.
+    const B = (k, f, warn, bad) => { PB(k, f); document.querySelectorAll('[data-p="' + k + '"]').forEach(e => e.className = "bar" + (bad ? " bad" : warn ? " warn" : "")); };
+    const ok = v => v != null && isFinite(v) && v >= 0;
+    P("fps", ok(p.fps) && p.fps > 0 ? Math.round(p.fps) : "--"); B("bFps", p.fps / 144, p.fps > 0 && p.fps < 60, p.fps > 0 && p.fps < 30);
+    P("cpu", num(p.cpu, 0)); B("bCpu", p.cpu / 100, p.cpu >= 85, p.cpu >= 95);
+    P("gpu", num(p.gpu, 0)); B("bGpu", p.gpu / 100, p.gpu >= 85, p.gpu >= 95);
+    P("cpuT", p.cpuTemp > 0 ? Math.round(p.cpuTemp) : "--"); B("bCpuT", p.cpuTemp / 100, p.cpuTemp >= 80, p.cpuTemp >= 90);
+    P("gpuT", p.gpuTemp > 0 ? Math.round(p.gpuTemp) : "--"); B("bGpuT", p.gpuTemp / 100, p.gpuTemp >= 80, p.gpuTemp >= 90);
+    P("cpuW", p.cpuW > 0 ? Math.round(p.cpuW) : "--"); B("bCpuW", p.cpuW / 200);
+    P("gpuW", p.gpuW > 0 ? Math.round(p.gpuW) : "--"); B("bGpuW", p.gpuW / 600);
+    const rf = p.ramTotal ? p.ramUsed / p.ramTotal : 0, vf = p.vramTotal ? p.vramUsed / p.vramTotal : 0;
+    P("vRam", p.ramTotal ? num(p.ramUsed, 0) + "/" + num(p.ramTotal, 0) : "--"); B("bRam", rf, rf >= .85, rf >= .95);
+    P("vVram", p.vramTotal ? num(p.vramUsed, 0) + "/" + num(p.vramTotal, 0) : "--"); B("bVram", vf, vf >= .85, vf >= .95);
+    P("names", [p.cpuName, p.gpuName].filter(Boolean).join(" · ") || "from StarMaster");
   }
   const ev = d.events || [];
   if (ev.length) ["events", "fEvents"].forEach(id => { const el = $(id); el.textContent = ""; ev.slice(-4).reverse().forEach(e => { const r = document.createElement("div"); const t = document.createElement("time"); t.textContent = new Date(e.at).toLocaleTimeString(); r.appendChild(t); r.appendChild(document.createTextNode(EVENTS[e.type || 0] || "Event")); el.appendChild(r); }); });
@@ -350,8 +390,8 @@ function render(d) {
     $("fState").textContent = last === 6 ? "downed" : last === 2 ? "dead" : (LOCO[as2.locomotion || 0] || "");
     $("fBody").textContent = num(g(v, "body_temperature.current"), 1); $("fOut").textContent = num(env.external_temperature, 0);
     const hu = frac(v.hunger), th = frac(v.thirst);
-    setBar("fbHunger", hu); $("fHunger").textContent = hu == null ? "--" : Math.round(hu * 100) + "%";
-    setBar("fbThirst", th); $("fThirst").textContent = th == null ? "--" : Math.round(th * 100) + "%";
+    setBar("fbHunger", hu); $("fHunger").textContent = hu == null ? "--" : Math.round(hu * 100) + "%"; $("fbHunger").className = "bar tall" + (hu != null && hu < 0.25 ? " bad" : "");
+    setBar("fbThirst", th); $("fThirst").textContent = th == null ? "--" : Math.round(th * 100) + "%"; $("fbThirst").className = "bar tall" + (th != null && th < 0.25 ? " bad" : "");
     $("fHeart").textContent = num(v.heart_rate, 0);
     $("fAir").textContent = d.actor ? (env.breathable_atmosphere ? "OK" : "None") : "--"; $("fRad").textContent = num(env.ambient_radiation_rate || 0, 1);
     $("fGrav").textContent = num(v.gravity || 0, 2); $("fPress").textContent = num(v.pressure || 0, 2);
@@ -382,7 +422,7 @@ if (demo) {
   setInterval(() => { t += 0.2; const o = ({ connected: true, status: "Live (demo)", time: new Date().toLocaleTimeString(),
     vehicle: { state: { name: "ANVL_Hornet_F7CM_Mk2_973048174189", class_name: "ANVL_Hornet_F7CM_Mk2", type: 1, lights_enabled: true,
       annunciators: { pwr: 1, wpn: 1, thr: 1, shld: 4, cool: 2, qdrv: 2, radr: 1, prox: 1, hit: 1, misl: (Math.floor(t) % 6 < 2) ? 5 : 1 },
-      flight: { state: { is_landed: false, gear: 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
+      flight: { state: { is_landed: false, gear: (Math.floor(t) % 8 < 4) ? 3 : 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_9730" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },

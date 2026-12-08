@@ -151,7 +151,10 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 @media (orientation: portrait) and (max-width: 600px) { #cPilot .gauge.main .gl b { font-size: 2rem; } #cPilot .bar.tall { height: .8rem; } #cPilot .minis { gap: .15rem; } #cPilot .minis .row { padding: 0 .35rem; } }
 .trio { flex: none; display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--dim); white-space: nowrap; }
 .trio b { font: 650 1.05rem var(--mono); color: var(--text); }
-#cLamps .lamp { font-size: 1.05rem; }
+#cLamps .lamp { font-size: 1.05rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .4rem; }
+#cLamps .lamp em { font: 700 .62rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; display: flex; align-items: center; gap: .3rem; opacity: .9; }
+#cLamps .lamp em:empty { display: none; }
+#cLamps .lamp em::before { content: ""; width: .55rem; height: .55rem; border-radius: 50%; background: currentColor; flex: none; }
 /* v128: power = 3x3 system tiles, a light + ON / OFF word each, off tiles dark (no strike-through) */
 .psys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
 /* v135 (owner): ONE status-tile style everywhere - name centred, then a light + state word centred underneath */
@@ -373,6 +376,7 @@ const pct = v => v == null ? "--" : Math.round(v * 100) + "%";
 const setBar = (id, frac) => { $(id).querySelector("i").style.width = Math.max(0, Math.min(1, frac || 0)) * 100 + "%"; };
 const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
 // game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
+const LAMP_NAME = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Radar", prox: "Proximity", hit: "Hit", misl: "Missile lock" };
 const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers", radr: "sensors" };
 const lampClass = s => s === 1 || s === 2 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
@@ -459,8 +463,11 @@ function render(d) {
     // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all
     const lpw = st.power;
     LAMPS.forEach(([k, l]) => { const e = document.createElement("div"), sv = an[k] || 0, sys = LAMP_POWER[k];
-      const off = lpw && sys && !lpw[sys] && sv < 3; e.className = "lamp " + (off ? "" : lampClass(sv)); e.textContent = l;
-      if (off) e.title = "switched off"; lamps.appendChild(e); });
+      const off = lpw && sys && !lpw[sys] && sv < 3; e.className = "lamp " + (off ? "" : lampClass(sv));
+      // v136: a status word under each lamp. The game only sends a level per lamp (no reason): 1 OK, 2 off, 3/4 minor, 5/6 major
+      const word = off ? "Offline" : sv >= 5 ? "Critical" : sv >= 3 ? "Warning" : sv ? (sys ? "Online" : "OK") : "";
+      const b = document.createElement("b"); b.textContent = l; const m = document.createElement("em"); m.textContent = word;
+      e.appendChild(b); e.appendChild(m); e.title = LAMP_NAME[k] + ": " + (word || "no data"); lamps.appendChild(e); });
     const power = $("power"); power.textContent = "";
     POWER.forEach(([ks, l]) => { const on = powerOn(pw, ks), e = document.createElement("div"); e.className = on ? "on" : "";
       const m = document.createElement("em"); m.textContent = on ? "ON" : "OFF"; const b = document.createElement("b"); b.textContent = l;

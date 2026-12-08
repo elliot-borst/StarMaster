@@ -127,17 +127,24 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
 .controls button { font: 600 .85rem var(--ui); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .2rem .4rem; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background .15s, border-color .15s; }
 .controls button:active { background: var(--line2); }
-/* v130: each button = name + the key it presses (keycap) + the live state when the game sends one */
-.controls button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; align-items: start; column-gap: .4rem; text-align: left; padding: .35rem .55rem; }
-.controls button b { font-size: .95rem; font-weight: 600; line-height: 1.15; min-width: 0; align-self: start; }
-.controls button kbd { font: 600 .7rem var(--mono); color: var(--dim); background: var(--inset); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: .35rem; padding: .1rem .35rem; white-space: nowrap; align-self: start; }
+/* v142 (owner): each button = icon + name, light + state word under it (centred, like the Power / Status tiles), keycap at the bottom */
+.controls button { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: center; align-content: center; justify-items: center; align-items: center; column-gap: .35rem; row-gap: .2rem; text-align: center; padding: .25rem .4rem; min-width: 0; overflow: hidden; }
+.controls button em { grid-column: 1 / -1; grid-row: 2; } .controls button kbd { grid-column: 1 / -1; grid-row: 3; }
+/* on foot the buttons are big: icon on top */
+#footView .controls button { grid-template-columns: minmax(0, auto); row-gap: .4rem; } #footView .controls button .ic { display: inline-grid; font-size: 2.4rem; }
+#footView .controls button b { grid-column: 1; grid-row: 2; font-size: 1.05rem; } #footView .controls button em { grid-row: 3; } #footView .controls button kbd { grid-row: 4; }
+.controls button .ic { grid-column: 1; grid-row: 1; font-size: 1.2rem; color: var(--dim); transition: color .15s; }
+.controls button b { grid-column: 2; grid-row: 1; font-size: .95rem; font-weight: 600; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.controls button em { font: 700 .66rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--faint); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: .3rem; max-width: 100%; }
+.controls button em:empty { display: none; }
+.controls button em::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--line2); flex: none; }
+.controls button kbd { font: 600 .68rem var(--mono); color: var(--dim); background: var(--inset); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: .35rem; padding: .05rem .4rem; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.controls button kbd:empty { display: none; }
 .controls button kbd.none { color: var(--warn); border-color: var(--warn); }
-.controls button em { grid-column: 1 / -1; font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--dim); min-height: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: .35rem; }
-.controls button em:not(:empty)::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
-.controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); } .controls button.alert em::before { background: var(--bad); }
-.controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em { color: var(--good); }
-.controls button.alert em { color: var(--bad); }
-@media (orientation: portrait) and (max-width: 600px) { .controls button b { font-size: .78rem; } .controls button kbd { font-size: .6rem; } .controls button em { font-size: .62rem; } .controls button { padding: .2rem .35rem; } }
+.controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em, .controls button.on .ic { color: var(--good); }
+.controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
+.controls button.alert { border-color: var(--bad); } .controls button.alert em, .controls button.alert .ic { color: var(--bad); } .controls button.alert em::before { background: var(--bad); }
+@media (orientation: portrait) and (max-width: 600px) { .controls button { gap: .1rem; padding: .15rem .25rem; } .controls button { grid-template-columns: minmax(0, auto); } .controls button .ic { display: none; } .controls button b { grid-column: 1; font-size: .74rem; } .controls button kbd { font-size: .56rem; } .controls button em { font-size: .52rem; } .controls button em::before { width: .45rem; height: .45rem; } }
 .controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
 .controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
 .ctlMsg.bad { color: var(--bad); }
@@ -457,8 +464,19 @@ const ICONS = {
   decoy: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="2" fill="currentColor"/><path d="M9.5 8a5.5 5.5 0 0 1 0 8M13 5a10 10 0 0 1 0 14M16.5 2.5a14 14 0 0 1 0 19"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 4 5v6.2c0 5 3.4 9.4 8 10.8 4.6-1.4 8-5.8 8-10.8V5z"/></svg>',
+  lgear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M8 3h8"/><circle cx="12" cy="16" r="5"/><circle cx="12" cy="16" r="1.5" fill="currentColor"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>',
+  door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6.5 21V4l8-1.5V21M14.5 5H18v16"/><circle cx="12" cy="12.5" r="1" fill="currentColor"/></svg>',
+  mode: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h15l-3.5-3.5M20 16H5l3.5 3.5"/></svg>',
+  eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  hud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.5V5h3.5M16.5 5H20v3.5M20 15.5V19h-3.5M7.5 19H4v-3.5M8.5 12h7M12 8.5v7"/></svg>',
+  torch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-1.5 5h-7zM8.5 8h7v12a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM12 12v3"/></svg>',
+  helmet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 17a8.5 8.5 0 0 1 17 0v3h-17zM3.5 14H14a2.5 2.5 0 0 0 2.5-2.5V8.5"/></svg>',
   missile: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.5 3.5c-3.6.2-6.6 1.6-9 4l-4.2 4.3-3.1-.4L2.5 13l3.8 1.6-.9.9 3.1 3.1.9-.9L11 21.5l1.6-1.7-.4-3.1 4.3-4.2c2.4-2.4 3.8-5.4 4-9z"/></svg>'
 };
+// v142: an icon on every Controls button
+const ACT_IC = { gear: "lgear", lights: "bulb", doors: "door", mode: "mode", lamp: "eye", visor: "hud", decoy: "decoy", noise: "noise", flashlight: "torch", helmet: "helmet" };
+document.querySelectorAll(".controls button[data-act]").forEach(b => { const ic = ACT_IC[b.dataset.act]; if (ic) { const i = document.createElement("i"); i.className = "ic"; i.dataset.ic = ic; b.prepend(i); } });
 document.querySelectorAll(".ic[data-ic]").forEach(e => e.innerHTML = ICONS[e.dataset.ic] || "");
 const LAMP_NAME = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Radar", prox: "Proximity", hit: "Hit", misl: "Missile lock" };
 const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers", radr: "sensors" };

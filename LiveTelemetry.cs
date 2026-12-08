@@ -237,6 +237,7 @@ namespace StarMaster {
                     Frame(s, 0, 0x1, 1, new byte[5]);                  // DATA: empty TelemetryStreamRequest, END_STREAM
                     s.Flush();
                 }
+                if (!Live(g)) return;
                 LiveState.Status = "Connected to the game";
                 byte[] hdr = new byte[9]; byte[] payload = new byte[16384 * 4];
                 MemoryStream acc = new MemoryStream(); long consumed = 0;
@@ -250,6 +251,7 @@ namespace StarMaster {
                         int off = 0, n = len;
                         if ((flags & 0x8) != 0) { int pad = payload[0]; off = 1; n = len - 1 - pad; }
                         acc.Write(payload, off, n); consumed += len;
+                        if (!Live(g)) return;   // stopped (or restarted) while blocked in a read: drop the frame
                         Drain(acc);
                         if (consumed > (8 << 20)) { lock (wlock) { Frame(s, 8, 0, 0, U32((int)consumed)); Frame(s, 8, 0, 1, U32((int)consumed)); s.Flush(); } consumed = 0; }
                         if ((flags & 0x1) != 0) throw new IOException("the game ended the stream");

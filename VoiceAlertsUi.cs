@@ -25,8 +25,8 @@ namespace StarMaster {
         // config.txt: voice_on=1, voice_master=100, voice_vol=pull_up:120,terrain:80, voice_mute=hit,systems
         void VoiceConfig(string k, string v) {
             if (k == "voice_on") voiceOn = v == "1";
-            else if (k == "voice_master") { int m; if (int.TryParse(v, out m)) voiceMaster = Math.Max(0, Math.Min(200, m)); }
-            else if (k == "voice_vol") foreach (string p in v.Split(',')) { string[] kv = p.Split(':'); int x; if (kv.Length == 2 && int.TryParse(kv[1], out x)) voiceVols[kv[0].Trim()] = Math.Max(0, Math.Min(200, x)); }
+            else if (k == "voice_master") { int m; if (int.TryParse(v, out m)) voiceMaster = Round10(m); }
+            else if (k == "voice_vol") foreach (string p in v.Split(',')) { string[] kv = p.Split(':'); int x; if (kv.Length == 2 && int.TryParse(kv[1], out x)) voiceVols[kv[0].Trim()] = Round10(x); }
             else if (k == "voice_mute") foreach (string p in v.Split(',')) if (p.Trim().Length > 0) voiceMutes.Add(p.Trim());
         }
         void VoiceSaveConfig(StringBuilder sb) {
@@ -35,6 +35,8 @@ namespace StarMaster {
             sb.AppendLine("voice_vol=" + string.Join(",", voiceVols.Where(kv => kv.Value != 100).Select(kv => kv.Key + ":" + kv.Value)));
             sb.AppendLine("voice_mute=" + string.Join(",", voiceMutes));
         }
+
+        static int Round10(int v) { return Math.Max(0, Math.Min(200, (v + 5) / 10 * 10)); }   // the sliders move in 10 % steps
 
         void VoiceInit() {
             try { VoiceHost.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "voice")); } catch (Exception e) { VoiceHost.LastError = e.Message; return; }
@@ -77,7 +79,7 @@ namespace StarMaster {
             sw.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             Border t = Toggle(voiceOn, delegate (bool v) { voiceOn = v; VoiceApply(true); SaveConfig(); }, out voiceSet); Grid.SetColumn(t, 1); sw.Children.Add(t);
             TextBlock ml = new TextBlock { Text = "Master volume", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(ml, 3); sw.Children.Add(ml);
-            voiceMasterSlider = new MonSlider(voiceMaster / 2, 5, delegate (int pct) { voiceMaster = pct * 2; VoiceHost.Audio.Master = voiceMaster / 100.0; voiceMasterPct.Text = voiceMaster + " %"; SaveConfig(); }, 160);
+            voiceMasterSlider = new MonSlider(voiceMaster / 2, 5, delegate (int pct) { voiceMaster = pct * 2; if (VoiceHost.Audio != null) VoiceHost.Audio.Master = voiceMaster / 100.0; voiceMasterPct.Text = voiceMaster + " %"; SaveConfig(); }, 160);
             voiceMasterSlider.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(voiceMasterSlider, 4); sw.Children.Add(voiceMasterSlider);
             voiceMasterPct = new TextBlock { Text = voiceMaster + " %", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Width = 50, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(voiceMasterPct, 5); sw.Children.Add(voiceMasterPct);
             l.Children.Add(sw);
@@ -187,7 +189,7 @@ namespace StarMaster {
             if (err != null) { voiceDot2.Background = Ui.Crit; voiceLine2.Text = err; }
             else if (voiceOn && active.Count > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Now: " + string.Join(", ", active.Select(n => AlertLabels[n])); }
             else if (voiceOn && groundOff != null && live) { voiceDot2.Background = Ui.Faint; voiceLine2.Text = "Ground warnings off: " + groundOff; }
-            else if (VoiceHost.Audio != null && VoiceHost.Audio.MissingFiles.Count > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Missing sound files (a beep plays instead): " + string.Join(", ", VoiceHost.Audio.MissingFiles); }
+            else if (VoiceHost.Audio != null && VoiceHost.Audio.MissingFiles.Length > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Missing sound files (a beep plays instead): " + string.Join(", ", VoiceHost.Audio.MissingFiles); }
             else { voiceDot2.Background = Ui.Faint; voiceLine2.Text = voiceOn ? "No alerts right now" : "Switch on to hear the callouts in game"; }
         }
     }

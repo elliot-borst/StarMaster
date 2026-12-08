@@ -22,7 +22,8 @@ namespace StarMaster {
         float[] loopClip; int loopPos; float[] voiceClip; int voicePos; double testGain = -1;
         Thread thread; volatile bool run;
         public volatile string LastError;
-        public readonly HashSet<string> MissingFiles = new HashSet<string>();
+        readonly HashSet<string> missing = new HashSet<string>();
+        public string[] MissingFiles { get { lock (clips) return new List<string>(missing).ToArray(); } }   // a copy: the UI reads it while the telemetry thread adds
         static readonly Stopwatch clock = Stopwatch.StartNew();
         public static double Now { get { return clock.Elapsed.TotalSeconds; } }
 
@@ -60,7 +61,7 @@ namespace StarMaster {
                 string path = Path.Combine(Folder, file.Replace('/', Path.DirectorySeparatorChar));
                 try { c = File.Exists(path) ? Decode(File.ReadAllBytes(path), Rate) : null; } catch { c = null; }
                 if (c == null) {   // missing or unreadable: a beep instead (sound.py make_beep)
-                    MissingFiles.Add(file);
+                    missing.Add(file);
                     if (beep == null) beep = Decode(MakeBeep(1000, 0.35, 22050), Rate);
                     c = beep;
                 }
@@ -227,13 +228,13 @@ namespace StarMaster {
         static VGameState state; static VEngine engine; static ShipClasses ships; static List<KeyValuePair<string, string>> weaponNames;
         public static VoiceAudio Audio;
         public static readonly List<VAlert> Catalog = VAlerts.Catalog();
-        static volatile bool on; static double lastFrame = -1;
+        static volatile bool on; static double lastFrame = -1; static int tickGen;
         public static volatile string LastError;
 
         public static void Init(string folder) {
-            Audio = new VoiceAudio(folder);
             ships = ShipClasses.Standard(ShipClasses.LoadDb(Path.Combine(folder, "ships.txt")));
             weaponNames = ShipClasses.LoadWeapons(Path.Combine(folder, "weapons.txt"));
+            Audio = new VoiceAudio(folder);   // last: Audio != null means everything loaded
         }
         public static bool On { get { return on; } }
         public static void SetOn(bool v) {
@@ -245,7 +246,8 @@ namespace StarMaster {
                     state = new VGameState(ShipClasses.WingGuns, weaponNames) { ProtoZeros = true };
                     engine = new VEngine(Audio, ships, Catalog);
                     lastFrame = -1;
-                    new Thread(Ticker) { IsBackground = true, Name = "StarMaster voice alerts" }.Start();
+                    int g = ++tickGen;   // a fast off/on must not leave the old ticker running beside the new one
+                    new Thread(delegate () { Ticker(g); }) { IsBackground = true, Name = "StarMaster voice alerts" }.Start();
                 } else { state = null; engine = null; Audio.Stop(); }
             }
         }
@@ -257,11 +259,11 @@ namespace StarMaster {
                 try { state.Update(m, t); engine.Tick(state, t); lastFrame = t; } catch (Exception e) { LastError = e.GetType().Name + ": " + e.Message; }
             }
         }
-        static void Ticker() {
+        static void Ticker(int g) {
             while (on) {
                 Thread.Sleep(50);
                 lock (gate) {
-                    if (engine == null) return;
+                    if (engine == null || g != tickGen) return;
                     double t = VoiceAudio.Now;
                     try { state.Tick(t); engine.Tick(state, t); } catch (Exception e) { LastError = e.GetType().Name + ": " + e.Message; }
                 }

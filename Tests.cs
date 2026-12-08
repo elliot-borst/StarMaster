@@ -121,6 +121,12 @@ namespace StarMaster {
                 Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
                 Check(RemoteKeys.Pretty("ralt+l") == "R Alt + L", "keys pretty: modifier + letter");
                 Check(RemoteKeys.Pretty("np_4") == "Num 4" && RemoteKeys.Pretty("pgup") == "Page Up" && RemoteKeys.Pretty("f5") == "F5", "keys pretty: numpad, page up, F-key");
+                {
+                    var nm = ItemNames.Parse("item_NameESPR_BallisticCannon_S4=Deadbolt IV Cannon\r\nitem_NameESPR_BallisticCannon_S4_short=Deadbolt-4\r\nitem_NameFOO,P=Foo Gun\r\nvehicle_NameX=Ship\r\n");
+                    Check(ItemNames.ClassOf("ESPR_BallisticCannon_S4_974832380122") == "ESPR_BallisticCannon_S4" && ItemNames.ClassOf("ESPR_BallisticCannon_S4") == "ESPR_BallisticCannon_S4", "item names: instance id stripped, size kept");
+                    Check(ItemNames.Find(nm, "ESPR_BallisticCannon_S4_974832380122") == "Deadbolt IV Cannon" && ItemNames.Find(nm, "foo_123456") == "Foo Gun" && ItemNames.Find(nm, "ESPR_BallisticCannon_S4_short") == "Deadbolt-4", "item names: lookup by instance name, ,P suffix, case-insensitive");
+                    Check(ItemNames.Find(nm, "X") == null && !nm.ContainsKey("X"), "item names: only item_Name lines");
+                }
                 Check(RemoteKeys.Pretty("insert") == "Insert" && RemoteKeys.Pretty("") == "" && RemoteKeys.Pretty(null) == "", "keys pretty: word key, unbound");
                 string amx = "<ActionMaps><ActionProfiles profileName=\"default\"><actionmap name=\"spaceship_movement\"><action name=\"v_toggle_landing_system\"><rebind input=\"js1_button3\"/><rebind input=\"kb1_g\"/></action></actionmap><actionmap name=\"spaceship_general\"><action name=\"v_toggle_all_doors\"><rebind input=\"kb1_ \"/></action></actionmap></ActionProfiles></ActionMaps>";
                 Check(RemoteKeys.KeyFor(gear, amx) == "g", "keys: the player's keyboard rebind wins, joystick rebinds ignored");

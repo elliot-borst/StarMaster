@@ -250,10 +250,43 @@ namespace StarMaster {
             return null;
         }
         // v130: the key each Controls button presses, for the page to show (running game's channel, else <SC folder>\LIVE)
-        string ScreenKeys() {
+        // the running game's channel folder (LIVE / HOTFIX), else <SC folder>\LIVE
+        string ScreenDir() {
             string dir = null;
             try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) dir = Path.GetDirectoryName(Path.GetDirectoryName(ps[0].MainModule.FileName)); } catch { }
             if (dir == null) { try { string root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
+            return dir;
+        }
+        static readonly object namesLock = new object(); static string namesPath; static DateTime namesStamp; static Dictionary<string, string> namesMap;
+        string ScreenNames(string q) {
+            Dictionary<string, string> map = null;
+            try {
+                string dir = ScreenDir();
+                string f = dir == null ? null : Path.Combine(dir, @"data\Localization\english\global.ini");
+                if (f != null && File.Exists(f)) {
+                    DateTime t = File.GetLastWriteTimeUtc(f);
+                    lock (namesLock) {
+                        if (namesMap == null || namesPath != f || namesStamp != t) { namesMap = ItemNames.Parse(File.ReadAllText(f)); namesPath = f; namesStamp = t; }
+                        map = namesMap;
+                    }
+                }
+            } catch { }
+            System.Text.StringBuilder sb = new System.Text.StringBuilder("{");
+            int n = 0;
+            foreach (string part in q.Split(',')) {
+                if (++n > 64) break;
+                string name = map == null ? null : ItemNames.Find(map, part);
+                if (name == null) continue;
+                if (sb.Length > 1) sb.Append(',');
+                string shortName = ItemNames.Find(map, ItemNames.ClassOf(part) + "_short");
+                TelemetrySchema.Json(sb, ItemNames.ClassOf(part)); sb.Append(":{\"n\":"); TelemetrySchema.Json(sb, name);
+                if (shortName != null) { sb.Append(",\"s\":"); TelemetrySchema.Json(sb, shortName); }
+                sb.Append('}');
+            }
+            return sb.Append('}').ToString();
+        }
+        string ScreenKeys() {
+            string dir = ScreenDir();
             string xml = null; try { if (dir != null) xml = File.ReadAllText(Path.Combine(dir, Keybinds.Rel)); } catch { }
             System.Text.StringBuilder sb = new System.Text.StringBuilder("{");
             foreach (RemoteAction a in RemoteKeys.Catalog) {

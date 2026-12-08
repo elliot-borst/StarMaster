@@ -112,7 +112,7 @@ namespace StarMaster {
                 foreach (string ip in badIps) Check(!SecondScreen.LocalPeer(System.Net.IPAddress.Parse(ip)), "screen: " + ip + " is refused");
 
                 // v119: Controls buttons - key names, rebinds, allowed Host headers
-                Func<string, string> pk = delegate (string k) { byte[] b = RemoteKeys.Parse(k); if (b == null) return "null"; string o = ""; foreach (byte x in b) o += (o.Length > 0 ? "," : "") + x.ToString("X2"); return o; };
+                Func<string, string> pk = delegate (string k) { byte[] b = RemoteKeys.Parse(k); if (b == null) return "null"; string o = ""; foreach (byte kb in b) o += (o.Length > 0 ? "," : "") + kb.ToString("X2"); return o; };
                 Check(pk("n") == "4E" && pk("h") == "48" && pk("4") == "34", "keys: letters and digits");
                 Check(pk("ralt+l") == "A5,4C" && pk("lalt+x") == "A4,58" && pk("lshift+rctrl+f5") == "A0,A3,74", "keys: modifiers come first");
                 Check(pk("left") == "25" && pk("np_4") == "64" && pk("f12") == "7B" && pk("pgdn") == "22", "keys: arrows, numpad, F keys, nav keys");

@@ -277,7 +277,7 @@ namespace StarMaster {
     }
 
     // The web server the second screen / iPad opens: GET / (the page), /api/state (JSON), /api/stream (live, Server-Sent
-    // Events). Every /api call needs the pairing code (?k=...). Raw TcpListener - no HttpListener URL ACLs needed.
+    // Events). Reachable from the home network + Tailscale only (firewall rule). Raw TcpListener - no HttpListener URL ACLs needed.
     public static class SecondScreen {
         public static int Port = 8420;
         public static IPAddress BindAddress = IPAddress.Any;   // tests bind to loopback
@@ -319,7 +319,7 @@ namespace StarMaster {
                     if (path == "/" || path == "/index.html") { Send(s, 200, "text/html; charset=utf-8", Page); return; }
                     if (path == "/favicon.ico") { Send(s, 204, "text/plain", ""); return; }
                     if (!path.StartsWith("/api/")) { Send(s, 404, "text/plain", "not found"); return; }
-                    if (Code.Length == 0 || Param(query, "k") != Code) { Send(s, 401, "application/json", "{\"error\":\"pairing code needed\"}"); return; }
+                    // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
                     if (path == "/api/state") { Send(s, 200, "application/json", LiveState.Json()); return; }
                     if (path == "/api/stream") { Stream(s); return; }
                     Send(s, 404, "text/plain", "not found");

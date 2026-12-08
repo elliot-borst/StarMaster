@@ -220,6 +220,9 @@ function render(d) {
     if (fs.gear) sc.appendChild(chip("Gear " + DEPLOY[fs.gear], fs.gear === 3 ? "on" : "ready"));
     if (fs.vtol) sc.appendChild(chip("VTOL " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
     sc.appendChild(chip("Lights " + (st.lights_enabled ? "on" : "off"), st.lights_enabled ? "on" : ""));
+    // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
+    const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
+    sc.appendChild(chip("LAMP " + (lampOn ? "on" : "off"), lampOn ? "on" : "", "Light amplification"));
     const dr = st.doors || {};
     if (dr.open_state) sc.appendChild(chip("Doors " + (dr.open_state === 1 ? "open" : "closed"), dr.open_state === 2 ? "on" : "ready"));
     if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Locked" : "Unlocked", dr.lock_state === 2 ? "on" : "ready"));

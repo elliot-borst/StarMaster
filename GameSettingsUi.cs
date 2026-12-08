@@ -80,6 +80,7 @@ namespace StarMaster {
             Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels); gsPanelsGrid = panels;
             foreach (string t in GameSettings.Tabs) { FrameworkElement p = TabPanel(t); gsPanels[t] = p; panels.Children.Add(p); }
             kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
+            telPanel = TelemetryPanel(); Grid.SetRow(telPanel, 1); Grid.SetRowSpan(telPanel, 2); telPanel.Visibility = Visibility.Collapsed; main.Children.Add(telPanel);
             gsView.Children.Add(main);
 
             Grid side = new Grid(); Grid.SetColumn(side, 1);
@@ -101,9 +102,9 @@ namespace StarMaster {
             g.Children.Add(new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
             // live categories (clickable) first, then the ones still to come
-            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
+            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "⇄", "Telemetry" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
             for (int i = 0; i < cats.Length; i++) {
-                bool live = i < 2; string name = cats[i][1];
+                bool live = i < 3; string name = cats[i][1];
                 StackPanel r = new StackPanel { Orientation = Orientation.Horizontal };
                 r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
                 r.Children.Add(new TextBlock { Text = name, Foreground = live ? Ui.Dim : Ui.Faint, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
@@ -119,7 +120,7 @@ namespace StarMaster {
             return g;
         }
         readonly Dictionary<string, Border> gsCats = new Dictionary<string, Border>();
-        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel;
+        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, telPanel;
         void SelectCategory(string name) {
             foreach (KeyValuePair<string, Border> kv in gsCats) {
                 bool on = kv.Key == name; StackPanel r = (StackPanel)kv.Value.Child;
@@ -130,8 +131,10 @@ namespace StarMaster {
             if (gsSubsRow == null) return;   // first call happens while the screen is still being built
             bool g = name == "Graphics";
             gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
-            kbPanel.Visibility = g ? Visibility.Collapsed : Visibility.Visible;
-            if (!g) KbRefresh();
+            kbPanel.Visibility = name == "Keybinds" ? Visibility.Visible : Visibility.Collapsed;
+            telPanel.Visibility = name == "Telemetry" ? Visibility.Visible : Visibility.Collapsed;
+            if (name == "Keybinds") KbRefresh();
+            if (name == "Telemetry") TelRefresh();
         }
 
         // ---------- Keybinds (v101): the game's hidden Visor HUD toggle, which has no key by default ----------
@@ -177,6 +180,60 @@ namespace StarMaster {
             hr.Children.Add(hc); s.Children.Add(hr);
             card.Child = s; return card;
         }
+        // ---------- Telemetry (v103): the game's local telemetry service, used by live HUD / second-screen tools ----------
+        Action<bool> telSet; TextBlock telCfgLine, telEnvLine, telStatus; Border telCfgDot, telEnvDot;
+        FrameworkElement TelemetryPanel() {
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
+            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  off by default", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "Lets the game share live flight information (speed, fuel, gear, lights, health and more) with apps on this PC, such as live HUDs and second screens. It doesn't touch the game itself. Turning it on sets two lines in user.cfg for every channel, plus a Windows setting for your account." });
+            Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.Children.Add(new TextBlock { Text = "Telemetry", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            Border t = Toggle(false, delegate (bool v) { TelWrite(v); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(t, 1);
+            row.Children.Add(t); s.Children.Add(row);
+            StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
+            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
+            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); ((TextBlock)telEnvLine).MaxWidth = 560;
+            s.Children.Add(lines);
+            telStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
+            s.Children.Add(Note("After switching it on or off, fully quit the RSI Launcher (from the tray too) and start it again - the game only picks up the Windows setting from a freshly started launcher. Can't be changed while the game is running."));
+            card.Child = s; return card;
+        }
+        string[] TelChannels() { try { return BackupOps.DetectChannels(scRoot.Text.Trim()); } catch { return new string[0]; } }
+        void TelRefresh() {
+            string root = scRoot.Text.Trim(); List<string> on = new List<string>(), off = new List<string>();
+            foreach (string ch in TelChannels()) {
+                string p = Path.Combine(root, ch, "user.cfg"); string text = "";
+                try { if (File.Exists(p)) text = File.ReadAllText(p); } catch { }
+                (Telemetry.CfgOn(text) ? on : off).Add(ch);
+            }
+            bool env = Telemetry.EnvOn(), cfgAll = on.Count > 0 && off.Count == 0;
+            telCfgDot.Background = cfgAll ? Ui.Good : (on.Count > 0 ? Ui.Warn : Ui.Faint);
+            telCfgLine.Text = "user.cfg: " + (on.Count + off.Count == 0 ? "no channels found" : (on.Count > 0 ? "on for " + string.Join(", ", on.ToArray()) : "off") + (on.Count > 0 && off.Count > 0 ? "  ·  off for " + string.Join(", ", off.ToArray()) : ""));
+            telEnvDot.Background = env ? Ui.Good : Ui.Faint;
+            telEnvLine.Text = "Windows setting (" + Telemetry.EnvVar + "): " + (env ? "on" : "off");
+            telSet(cfgAll && env);
+        }
+        void TelWrite(bool on) {
+            telStatus.Foreground = Ui.Good; telStatus.Text = "";
+            if (ScRunning()) { telStatus.Foreground = Ui.Warn; telStatus.Text = "Close Star Citizen first - it only reads these settings when it starts."; TelRefresh(); return; }
+            string root = scRoot.Text.Trim(); int n = 0; string err = null;
+            foreach (string ch in TelChannels()) {
+                try {
+                    string p = Path.Combine(root, ch, "user.cfg");
+                    string text = File.Exists(p) ? File.ReadAllText(p) : "";
+                    File.WriteAllText(p, Telemetry.SetCfg(text, on)); n++;
+                } catch (Exception ex) { err = ch + ": " + ex.Message; }
+            }
+            try { Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
+            TelRefresh();
+            if (err != null) { telStatus.Foreground = Ui.DangerFg; telStatus.Text = "Couldn't change everything - " + err; }
+            else telStatus.Text = "✓ Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.";
+        }
+
         Action<bool> hkDashSet, hkKbSet; Dropdown hkKbDrop;
         // one handler for both places the overlay hotkey can be changed, so the Dashboard card and this tab always agree
         void HotkeyChanged() {

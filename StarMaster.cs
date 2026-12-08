@@ -711,7 +711,7 @@ namespace StarMaster {
         // overlay show/hide global hotkey (RegisterHotKey - works while SC has focus; no injection, EAC-safe)
         bool monHotkeyOn = true; string monHotkey = "Right";
         Dropdown monHotkeyDrop; Action<bool> setOverlayToggleVisual;   // setter keeps the "Show Overlay" switch in sync when the hotkey flips it
-        IntPtr hotkeyHwnd = IntPtr.Zero; bool hotkeyRegistered = false;
+        IntPtr hotkeyHwnd = IntPtr.Zero;
         const int HotkeyId = 0xB001;
         // HotkeyKeys = the stored names (config + Vk.Map); HotkeyChoices = what the dropdowns show (v117: "Right Arrow",
         // worded like the Visor HUD key picker so the two keybinds read the same)
@@ -1491,7 +1491,7 @@ namespace StarMaster {
             if (nCode >= 0 && want != 0) {
                 int vk = Marshal.ReadInt32(lParam), flags = Marshal.ReadInt32(lParam, 8), m = wParam.ToInt32();
                 if (vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
-                    bool mods = (GetAsyncKeyState(0x10) | GetAsyncKeyState(0x11) | GetAsyncKeyState(0x12) | GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) < 0;
+                    bool mods = GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;   // Shift / Ctrl / Alt / Win held (high bit set = negative)
                     if (m == 0x100 || m == 0x104) {   // key down
                         if (!mods) { if (!hookDown) { hookDown = true; Dispatcher.BeginInvoke(new Action(ToggleOverlayHotkey)); } return new IntPtr(1); }
                     } else if (m == 0x101 || m == 0x105) {   // key up

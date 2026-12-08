@@ -184,7 +184,7 @@
 - 2026-06-28: **v22** — Wipe Visor + Auto Accept are now **locked built-in defaults** for all users: `LoadConfig` back-fills any missing default on every launch (matched by label via `DefaultCmds()`) instead of only seeding when the config was empty, so users upgrading from a pre-v4 config (Wipe Visor only) now get Auto Accept. Locked rows have no ✕ delete button (lock glyph + tooltip) and a read-only label; key/interval/modifiers/enabled remain editable. `Cmd.Locked` flag is derived at load (not persisted).
 
 ## Backlog / ideas
-Multiple per-window keystroke profiles; back up the VoiceAttack profile; **sign `StarMaster-Setup.exe`** (kills SmartScreen warning). *Done: v2 updater + dark UI + high-DPI; v3 StarStrings + single window + scan codes; v4 Auto Accept + tray; v5 resizable; v6 WPF Aurora dashboard rewrite; v56 hands-off silent auto-update; v72 per-monitor-V2 DPI (no more blurry-at-boot).*
+Multiple per-window keystroke profiles. *Dropped (2026-12-08): back up the VoiceAttack profile - VoiceAttack 2 keeps its own dated backups in `%APPDATA%\VoiceAttack2\Backup` and the profile has not changed since 2026-06.* *Done: v96 code-signed installer; v2 updater + dark UI + high-DPI; v3 StarStrings + single window + scan codes; v4 Auto Accept + tray; v5 resizable; v6 WPF Aurora dashboard rewrite; v56 hands-off silent auto-update; v72 per-monitor-V2 DPI (no more blurry-at-boot).*
 
 > This file is the app's handoff doc — a fresh Claude Code session opened in this folder has everything it needs to continue.
 ## GitHub issues: assign the owner

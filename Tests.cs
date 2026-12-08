@@ -124,6 +124,11 @@ namespace StarMaster {
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("lights"), amx) == "l", "keys: an action not in the file keeps its default");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("doors"), amx) == "", "keys: a cleared bind stays unbound");
                 Check(RemoteKeys.KeyFor(gear, "<not xml") == "n", "keys: a broken file falls back to the default");
+                // v120: doors auto-bind - both action maps, the player's blank joystick rebinds kept, Doors button then resolves
+                string dm = "<ActionMaps><ActionProfiles profileName=\"default\"><actionmap name=\"spaceship_general\"><action name=\"v_toggle_all_doors\"><rebind input=\"js2_ \"/></action></actionmap><actionmap name=\"vehicle_general\"><action name=\"v_toggle_all_doors\"><rebind input=\"js2_ \"/></action></actionmap></ActionProfiles></ActionMaps>";
+                foreach (string[] db in Keybinds.DoorsBinds) { Check(Keybinds.GetKb(dm, db[0], db[1]) == null, "doors: unbound in " + db[0]); dm = Keybinds.SetKb(dm, db[0], db[1], db[2]); }
+                Check(Keybinds.GetKb(dm, "spaceship_general", "v_toggle_all_doors") == "insert" && Keybinds.GetKb(dm, "vehicle_general", "v_toggle_all_doors") == "insert" && dm.Split(new[] { "js2_ " }, StringSplitOptions.None).Length == 3, "doors: Insert in both maps, joystick rebinds kept");
+                Check(RemoteKeys.KeyFor(RemoteKeys.Find("doors"), dm) == "insert" && RemoteKeys.Parse("insert") != null, "doors: the Doors button presses Insert after the auto-bind");
                 foreach (RemoteAction ra in RemoteKeys.Catalog) Check(ra.Default.Length == 0 || RemoteKeys.Parse(ra.Default) != null, "keys: default for " + ra.Id + " parses");
                 Check(SecondScreen.AllowedHost("192.168.86.20:8420", null) && SecondScreen.AllowedHost("[fd7a:115c::1]:8420", null) && SecondScreen.AllowedHost("localhost:8420", null) && SecondScreen.AllowedHost("astralhorizon", null), "host: IPs and single-label names are allowed");
                 Check(SecondScreen.AllowedHost("astralhorizon.daggertooth-bebop.ts.net:8420", "astralhorizon.daggertooth-bebop.ts.net"), "host: this PC's MagicDNS name is allowed");

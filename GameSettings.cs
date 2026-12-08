@@ -38,6 +38,9 @@ namespace StarMaster {
         public const string Rel = @"user\client\0\Profiles\default\actionmaps.xml";
         public const string VisorMap = "player_input_optical_tracking", VisorAction = "hmd_lens_display_toggle";
         public const string VisorDefault = "left";   // the user's pick (2026-12-03)
+        // v120: "Toggle all doors" has no default key; Insert is unbound everywhere in the game's defaultProfile.xml.
+        // The action lives in two action maps (ships, ground vehicles) - bind both.
+        public static readonly string[][] DoorsBinds = { new[] { "spaceship_general", "v_toggle_all_doors", "insert" }, new[] { "vehicle_general", "v_toggle_all_doors", "insert" } };
         // SC key names (kb1_<name>) and how we show them
         public static readonly string[] Keys = { "left", "up", "down", "insert", "home", "end", "pgup", "pgdn", "delete",
             "np_0", "np_1", "np_2", "np_3", "np_4", "np_5", "np_6", "np_7", "np_8", "np_9" };

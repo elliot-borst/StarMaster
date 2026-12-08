@@ -62,7 +62,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
 .lamp.flash { animation: flash 1s steps(2, start) infinite; }
 @keyframes flash { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert { animation: none; } .bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert, .big > div.low { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
 .chip.on { color: var(--good); border-color: #2c4a35; background: #12201a; }
@@ -76,7 +76,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .empty { color: var(--faint); font-size: .85rem; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
-.controls button { font: 600 .85rem var(--ui); color: var(--faint); background: var(--inset); border: 1px dashed var(--line2); border-radius: .6rem; }
+.controls button { font: 600 .85rem var(--ui); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .2rem .4rem; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background .15s, border-color .15s; }
+.controls button:active { background: var(--line2); }
+.controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
+.controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
+.ctlMsg.bad { color: var(--bad); }
 .note { flex: none; font-size: .75rem; color: var(--faint); margin: 0; line-height: 1.35; }
 .dim { opacity: .4; }
 .gauges { display: flex; flex-direction: column; justify-content: space-evenly; gap: .5rem; }
@@ -90,6 +94,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 #cLamps .lamp { font-size: 1.05rem; }
 #cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
 #cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
+.big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .hidden { display: none !important; }
 .hero { display: flex; flex-direction: column; justify-content: center; gap: .6rem; }
@@ -173,8 +179,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
       <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
-  <section class="card side"><h2>Controls <span class="sub">coming next</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button disabled>Visor HUD</button><button disabled>Helmet light</button><button disabled>Flashlight</button><button disabled>Medpen</button></div>
+  <section class="card side"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="controls fill" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))"><button data-act="visor">Visor HUD</button><button data-act="flashlight">Flashlight</button><button data-act="helmet">Helmet on / off</button></div>
   </section>
 </main>
 
@@ -240,14 +246,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
     <div class="big fill" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+      <div id="sHealthBox"><b id="sHealth">--</b><span>health</span></div>
+      <div id="sHungerBox"><b id="sHunger">--</b><span>hunger</span></div>
+      <div id="sThirstBox"><b id="sThirst">--</b><span>thirst</span></div>
       <div><b id="grav">--</b><span>gravity g</span></div>
       <div><b id="air">--</b><span>air</span></div>
       <div><b id="rad">--</b><span>radiation</span></div>
     </div>
   </section>
 
-  <section class="card" id="cControls"><h2>Controls <span class="sub">coming next</span></h2>
-    <div class="controls fill"><button disabled>Gear</button><button disabled>Lights</button><button disabled>Doors</button><button disabled>Quantum</button><button disabled>Visor HUD</button><button disabled>Decoy</button></div>
+  <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear">Landing gear</button><button data-act="lights">Lights</button><button data-act="doors">Doors</button><button data-act="mode">NAV / SCM mode</button><button data-act="lamp">Light amplification</button><button data-act="visor">Visor HUD</button><button data-act="decoy">Decoy</button><button data-act="noise">Noise</button></div>
   </section>
 </main>
 
@@ -269,6 +278,22 @@ const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").rep
 // game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
 const lampClass = s => s === 1 || s === 2 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
+
+// v119: Controls buttons -> StarMaster presses the bound key in the game (only while the game is the active window)
+let ctlTimer = 0;
+function ctlNote(btn, ok, msg) {
+  btn.classList.remove("sent", "fail"); void btn.offsetWidth; btn.classList.add(ok ? "sent" : "fail");
+  setTimeout(() => btn.classList.remove("sent", "fail"), 700);
+  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + btn.textContent : msg; e.classList.toggle("bad", !ok); });
+  clearTimeout(ctlTimer); ctlTimer = setTimeout(() => document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = "presses your key in the game"; e.classList.remove("bad"); }), ok ? 1500 : 5000);
+}
+document.addEventListener("click", ev => {
+  const btn = ev.target.closest(".controls button[data-act]"); if (!btn) return;
+  if (/demo/.test(location.search)) { ctlNote(btn, true); return; }
+  fetch("/api/press?id=" + encodeURIComponent(btn.dataset.act), { method: "POST", headers: { "X-StarMaster": "press" } })
+    .then(r => r.json()).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
+    .catch(() => ctlNote(btn, false, "StarMaster isn't reachable"));
+});
 
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
@@ -340,6 +365,11 @@ function render(d) {
   const v = actor.vitals || {}, env = actor.environment || {}, as2 = actor.state || {};
   const gauge = (id, vid, gg) => { const f = gg && gg.max ? (gg.current || 0) / gg.max : null; setBar(id, f); $(vid).textContent = f == null ? "--" : Math.round(f * 100) + "%"; };
   gauge("bHealth", "vHealth", v.health); gauge("bOxy", "vOxy", v.oxygen); gauge("bHunger", "vHunger", v.hunger); gauge("bThirst", "vThirst", v.thirst);
+  // v119: health / hunger / thirst in the ship Status card, red + flashing under 25% (owner)
+  [["sHealth", v.health], ["sHunger", v.hunger], ["sThirst", v.thirst]].forEach(([id, gg]) => {
+    const f = gg && gg.max ? (gg.current || 0) / gg.max : null;
+    $(id).textContent = f == null ? "--" : Math.round(f * 100) + "%"; $(id + "Box").classList.toggle("low", f != null && f < 0.25);
+  });
   $("heart").textContent = num(v.heart_rate, 0); $("body").textContent = num(g(v, "body_temperature.current"), 1);
   $("grav").textContent = num(v.gravity || 0, 2); $("extT").textContent = num(env.external_temperature, 0);
   $("air").textContent = d.actor ? (env.breathable_atmosphere ? "OK" : "None") : "--"; $("rad").textContent = num(env.ambient_radiation_rate || 0, 1);
@@ -417,7 +447,7 @@ if (demo) {
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_9730" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
-    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 84, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
+    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);
 } else connect();

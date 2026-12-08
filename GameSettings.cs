@@ -226,4 +226,79 @@ namespace StarMaster {
             return bak;
         }
     }
+
+    // v119: the second screen's Controls buttons. Each one is a game action; the key comes from the player's
+    // actionmaps.xml (their rebinds) or, if they never rebound it, the game's default. Defaults + action-map names were
+    // read from Data\Libs\Config\defaultProfile.xml inside LIVE's Data.p4k (4.x, 2026-12-08).
+    public class RemoteAction {
+        public string Id, Label, Map, Action, Default; public int HoldMs;
+        public RemoteAction(string id, string label, string map, string action, string def, int holdMs) { Id = id; Label = label; Map = map; Action = action; Default = def; HoldMs = holdMs; }
+    }
+    public static class RemoteKeys {
+        // tap = released within 0.25 s, press = on press, delayed_press = held > 0.25 s (the game's ActivationModes)
+        public static readonly RemoteAction[] Catalog = {
+            new RemoteAction("gear", "Landing gear", "spaceship_movement", "v_toggle_landing_system", "n", 80),          // tap
+            new RemoteAction("lights", "Lights", "lights_controller", "v_lights", "l", 80),                               // press
+            new RemoteAction("doors", "Doors", "spaceship_general", "v_toggle_all_doors", "", 80),                        // press, no default key
+            new RemoteAction("mode", "NAV / SCM mode", "spaceship_movement", "v_master_mode_cycle_long", "b", 500),       // delayed_press
+            new RemoteAction("lamp", "Light amplification", "seat_general", "v_light_amplification_toggle", "ralt+l", 80), // tap
+            new RemoteAction("decoy", "Decoy", "spaceship_defensive", "v_weapon_countermeasure_decoy_launch", "h", 80),   // short press = one decoy
+            new RemoteAction("noise", "Noise", "spaceship_defensive", "v_weapon_countermeasure_noise_launch", "j", 80),   // press
+            new RemoteAction("visor", "Visor HUD", Keybinds.VisorMap, Keybinds.VisorAction, "", 80),                     // press, no default key
+            new RemoteAction("flashlight", "Flashlight", "player", "toggle_flashlight", "t", 80),                         // press
+            new RemoteAction("helmet", "Helmet on / off", "player", "toggleEquipHelmet", "ralt+h", 80),                    // tap
+        };
+        public static RemoteAction Find(string id) { foreach (RemoteAction a in Catalog) if (a.Id == id) return a; return null; }
+
+        // the key the game will react to: the player's rebind if any ("" = they cleared it), else the default
+        public static string KeyFor(RemoteAction a, string actionmapsXml) {
+            if (!string.IsNullOrEmpty(actionmapsXml)) {
+                try {
+                    System.Xml.XmlDocument d = new System.Xml.XmlDocument(); d.LoadXml(actionmapsXml);
+                    System.Xml.XmlElement prof = d.SelectSingleNode("/ActionMaps/ActionProfiles[@profileName='default']") as System.Xml.XmlElement;
+                    if (prof == null) prof = d.SelectSingleNode("/ActionMaps/ActionProfiles") as System.Xml.XmlElement;
+                    System.Xml.XmlElement ac = prof == null ? null : prof.SelectSingleNode("actionmap[@name='" + a.Map + "']/action[@name='" + a.Action + "']") as System.Xml.XmlElement;
+                    if (ac != null) foreach (System.Xml.XmlNode n in ac.SelectNodes("rebind")) {
+                        string inp = ((System.Xml.XmlElement)n).GetAttribute("input");
+                        if (inp.StartsWith("kb", StringComparison.OrdinalIgnoreCase)) { int u = inp.IndexOf('_'); return u >= 0 ? inp.Substring(u + 1).Trim() : ""; }
+                    }
+                } catch { }
+            }
+            return a.Default;
+        }
+
+        // a Star Citizen key name ("n", "ralt+l", "lalt+x", "left", "np_4", "f5") -> virtual keys: modifiers..., key.
+        // null = nothing we can press (unbound, a mouse button, an unknown name)
+        public static byte[] Parse(string sc) {
+            if (string.IsNullOrEmpty(sc)) return null;
+            string[] parts = sc.Trim().ToLowerInvariant().Split('+');
+            List<byte> keys = new List<byte>();
+            for (int i = 0; i < parts.Length; i++) {
+                string k = parts[i].Trim(); byte v = 0;
+                switch (k) {
+                    case "lalt": v = 0xA4; break; case "ralt": v = 0xA5; break;
+                    case "lshift": v = 0xA0; break; case "rshift": v = 0xA1; break;
+                    case "lctrl": v = 0xA2; break; case "rctrl": v = 0xA3; break;
+                    case "left": v = 0x25; break; case "up": v = 0x26; break; case "right": v = 0x27; break; case "down": v = 0x28; break;
+                    case "insert": v = 0x2D; break; case "delete": v = 0x2E; break; case "home": v = 0x24; break; case "end": v = 0x23; break;
+                    case "pgup": v = 0x21; break; case "pgdn": v = 0x22; break;
+                    case "space": v = 0x20; break; case "enter": v = 0x0D; break; case "tab": v = 0x09; break; case "backspace": v = 0x08; break;
+                    case "minus": v = 0xBD; break; case "equals": v = 0xBB; break; case "comma": v = 0xBC; break; case "period": v = 0xBE; break;
+                    case "slash": v = 0xBF; break; case "semicolon": v = 0xBA; break; case "apostrophe": v = 0xDE; break; case "backslash": v = 0xDC; break;
+                    case "lbracket": v = 0xDB; break; case "rbracket": v = 0xDD; break; case "grave": v = 0xC0; break;
+                    case "np_multiply": v = 0x6A; break; case "np_add": v = 0x6B; break; case "np_subtract": v = 0x6D; break; case "np_period": v = 0x6E; break; case "np_divide": v = 0x6F; break;
+                    default:
+                        if (k.Length == 1 && ((k[0] >= 'a' && k[0] <= 'z') || (k[0] >= '0' && k[0] <= '9'))) v = (byte)char.ToUpperInvariant(k[0]);
+                        else if (k.StartsWith("np_") && k.Length == 4 && char.IsDigit(k[3])) v = (byte)(0x60 + (k[3] - '0'));
+                        else if (k.Length >= 2 && k.Length <= 3 && k[0] == 'f') { int f; if (int.TryParse(k.Substring(1), out f) && f >= 1 && f <= 12) v = (byte)(0x6F + f); }
+                        break;
+                }
+                if (v == 0) return null;
+                keys.Add(v);
+            }
+            // the last part is the key; everything before it must be a modifier
+            for (int i = 0; i < keys.Count - 1; i++) if (keys[i] < 0xA0 || keys[i] > 0xA5) return null;
+            return keys.ToArray();
+        }
+    }
 }

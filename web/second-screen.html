@@ -78,6 +78,13 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .chip.ready { color: var(--text); border-color: var(--line2); background: var(--card2); }
 .chip.off { text-decoration: line-through; }
 /* v123: weapons grouped by type - one full-width row per type, a status light per gun */
+/* v131: small stat cells instead of the big N/M ready (owner): fire mode, missiles (when the game sends any), decoys, noise */
+.wstats { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; }
+.wstats > div { background: var(--inset); border: 1px solid var(--line); border-radius: .55rem; padding: .25rem .5rem; min-width: 0; }
+.wstats > div[hidden] { display: none; } .wstats > div:first-child { grid-column: span 2; }
+.wstats span { display: block; font-size: .68rem; color: var(--dim); white-space: nowrap; }
+.wstats b { display: block; font: 650 1.05rem/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wstats b.low { color: var(--bad); }
 .wtop { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .wtop p { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
 .wtop b { font: 650 2rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -307,8 +314,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   <section class="card ship-only" id="cPower"><h2>Power <span class="sub" id="powerSub"></span></h2><div class="psys fill" id="power"></div></section>
   <section class="card ship-only" id="cAssist"><h2>Flight assists <span class="sub" id="assistSub"></span></h2><div class="psys fill" id="assists"></div></section>
 
-  <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
-    <div class="wtop"><p><b id="wReady">--</b><span>ready</span></p><p><b id="decoy">--</b><span>decoys</span><b id="noise">--</b><span>noise</span></p></div>
+  <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub"><span id="wReady"></span> <span id="preset"></span></span></h2>
+    <div class="wstats"><div><span>Fire mode</span><b id="wFire">--</b></div><div id="wMislBox" hidden><span>Missiles</span><b id="wMisl">--</b></div><div><span>Decoys</span><b id="decoy">--</b></div><div><span>Noise</span><b id="noise">--</b></div></div>
     <div class="weapons fill" id="weapons"></div>
   </section>
 
@@ -472,8 +479,12 @@ function render(d) {
   const w = d.weapons || {}, wl = $("weapons"); wl.textContent = "";
   $("preset").textContent = w.preset_name || "";
   // v124: one row per weapon - size (from the name's "S4"), name, state; two columns when one won't fit
-  const wsAll = w.weapons || [], nReady = wsAll.filter(x => x.ready_to_fire).length;
-  $("wReady").textContent = wsAll.length ? nReady + "/" + wsAll.length : "--";
+  // v131: missiles (if the game ever lists them - seen live: a Hornet in gun mode lists only its cannons) get their own cell
+  const isMsl = x => /missile|torpedo|\bmsl\b|^misl/i.test(nice(x.name || ""));
+  const wsAll = (w.weapons || []).filter(x => !isMsl(x)), msl = (w.weapons || []).filter(isMsl), nReady = wsAll.filter(x => x.ready_to_fire).length;
+  $("wReady").textContent = wsAll.length ? nReady + "/" + wsAll.length + " ready" + (w.preset_name ? " \u00b7" : "") : "";
+  $("wFire").textContent = d.weapons ? ((w.settings || {}).staggered_fire ? "Staggered" : "Linked") : "--";
+  $("wMislBox").hidden = !msl.length; $("wMisl").textContent = msl.filter(x => x.ready_to_fire).length + "/" + msl.length;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), rowsFit = Math.max(1, Math.floor((wl.clientHeight + 0.35 * rem) / (1.8 * rem)));
   const cols = wsAll.length > rowsFit ? 2 : 1; wl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))"; wl.classList.toggle("two", cols === 2);
   wsAll.forEach(x => { const r = document.createElement("div"); r.className = "weapon";
@@ -483,15 +494,15 @@ function render(d) {
     const st = document.createElement("span"); st.className = "st " + (x.ready_to_fire ? "ready" : x.is_powered ? "pw" : ""); st.textContent = x.ready_to_fire ? "ready" : x.is_powered ? "powered" : "off"; r.appendChild(st);
     wl.appendChild(r); });
   const groups = { length: Math.ceil(wsAll.length / cols) };   // rows needed, for the fit check below
-  if (!(w.weapons || []).length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No weapons reported."; wl.appendChild(e); }
+  if (!wsAll.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No weapons reported."; wl.appendChild(e); }
   else if (groups.length * 1.6 * rem > wl.clientHeight + 1) {   // no room for every type's row: show a count instead (the page never scrolls)
-    const ws = w.weapons, ready = ws.filter(x => x.ready_to_fire).length; wl.textContent = "";
+    const ws = wsAll, ready = nReady; wl.textContent = "";
     const e = document.createElement("div"); e.className = "big"; e.style.gridTemplateColumns = "1fr 1fr";
     e.innerHTML = '<div><b></b><span>weapons</span></div><div><b></b><span>ready</span></div>';
     e.querySelectorAll("b")[0].textContent = ws.length; e.querySelectorAll("b")[1].textContent = ready; wl.appendChild(e);
   }
   let dec = "--", noi = "--"; (w.countermeasures || []).forEach(c => { if (c.type === 1) dec = c.amount || 0; if (c.type === 2) noi = c.amount || 0; });
-  $("decoy").textContent = dec; $("noise").textContent = noi;
+  $("decoy").textContent = dec; $("noise").textContent = noi; $("decoy").classList.toggle("low", dec === 0); $("noise").classList.toggle("low", noi === 0);
   // v130: live state under each Controls button (only what the game sends: no state for visor, flashlight, NAV/SCM, helmet)
   { const cs = g(d, "vehicle.state") || {}, cf = g(cs, "flight.state") || {}, cd = cs.doors || {}, has = !!d.vehicle;
     const camp = !!(g(cs, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
@@ -596,7 +607,7 @@ if (demo) {
       flight: { state: { is_landed: false, gear: (Math.floor(t) % 8 < 4) ? 3 : 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6, output: 0.8 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
-    weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
+    weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })).concat([1,2,3,4].map(i => ({ name: "TALN_Marksman_Missile_S3_88213356090" + i, is_powered: true, ready_to_fire: i < 4 }))), settings: { staggered_fire: true }, countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
     actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);

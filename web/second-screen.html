@@ -105,6 +105,24 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .ctlMsg.bad { color: var(--bad); }
 .note { flex: none; font-size: .75rem; color: var(--faint); margin: 0; line-height: 1.35; }
 .dim { opacity: .4; }
+/* v126: fuel = two tanks that fill from the bottom + a boost row */
+.fuel { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto; gap: .5rem; }
+.tank { position: relative; overflow: hidden; background: var(--inset); border: 1px solid var(--line); border-radius: .7rem; padding: .5rem .7rem; display: grid; grid-template-rows: auto 1fr auto; }
+.tank > i { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(0deg, color-mix(in srgb, var(--accent2) 55%, transparent), color-mix(in srgb, var(--accent) 30%, transparent)); border-top: 2px solid var(--accent); transition: height .4s; }
+.tank.warn > i { background: color-mix(in srgb, var(--warn) 35%, transparent); border-top-color: var(--warn); }
+.tank.bad > i { background: color-mix(in srgb, var(--bad) 45%, transparent); border-top-color: var(--bad); }
+.tank.bad { animation: flash 1s steps(2, start) infinite; border-color: var(--bad); }
+.tank > * { position: relative; }
+.tank span { font-size: .9rem; color: var(--text); }
+.tank b { font: 700 2.6rem/1 var(--mono); font-variant-numeric: tabular-nums; align-self: center; white-space: nowrap; }
+.tank em, .boost em { font-style: normal; font-size: .78rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tank.warn em { color: var(--warn); } .tank.bad em { color: #fff; }
+.boost { grid-column: 1 / -1; background: var(--inset); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem .55rem; }
+.boost .gl { display: flex; align-items: baseline; gap: .6rem; margin-bottom: .35rem; }
+.boost .gl span { font-size: .9rem; } .boost .gl em { flex: 1; } .boost .gl b { font: 700 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; }
+.boost .bar { background: var(--card2); }
+.boost em.on { color: var(--accent); } .boost em.bad { color: var(--bad); }
+@media (prefers-reduced-motion: reduce) { .tank.bad { animation: none; } .tank > i { transition: none; } }
 .gauges { display: flex; flex-direction: column; justify-content: space-evenly; gap: .5rem; }
 .gauge .gl { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-bottom: .3rem; }
 .gauge .gl span { color: var(--dim); font-size: .95rem; }
@@ -236,11 +254,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     <div class="chips" id="shipChips"></div>
   </section>
 
-  <section class="card ship-only" id="cFuel"><h2>Fuel &amp; boost <span class="sub" id="boostNote"></span></h2>
-    <div class="gauges fill">
-      <div class="gauge"><div class="gl"><span>Hydrogen</span><b id="vH">--</b></div><div class="bar tall" id="bH"><i></i></div></div>
-      <div class="gauge"><div class="gl"><span>Quantum</span><b id="vQ">--</b></div><div class="bar tall" id="bQ"><i></i></div></div>
-      <div class="gauge"><div class="gl"><span>Boost</span><b id="vB">--</b></div><div class="bar tall" id="bB"><i></i></div></div>
+  <section class="card ship-only" id="cFuel"><h2>Fuel &amp; boost</h2>
+    <div class="fuel fill">
+      <div class="tank" id="tH"><i></i><span>Hydrogen</span><b id="vH">--</b><em id="nH"></em></div>
+      <div class="tank" id="tQ"><i></i><span>Quantum</span><b id="vQ">--</b><em id="nQ"></em></div>
+      <div class="boost"><div class="gl"><span>Boost</span><em id="nB"></em><b id="vB">--</b></div><div class="bar tall" id="bB"><i></i></div></div>
     </div>
   </section>
 
@@ -366,12 +384,17 @@ function render(d) {
     const ad = ins.atmospheric_density || 0;
     $("atmo").textContent = num(ad, 2); $("atmoNote").textContent = ad < 0.01 ? "vacuum" : ad < 0.5 ? "thin" : "dense";
     $("flightState").textContent = fs.is_landed ? "landed" : "flying";
-    setBar("bH", ins.hydrogen_fuel); $("vH").textContent = pct(ins.hydrogen_fuel || 0);
+    // v126: tanks fill from the bottom; yellow under 25 %, red + flashing under 10 %
     // v117: the game often sends no quantum fuel at all (seen live: Galaxy at 99% in game, field absent) -> "--", not 0%
-    setBar("bQ", ins.quantum_fuel); $("vQ").textContent = pct(ins.quantum_fuel); $("vQ").title = ins.quantum_fuel == null ? "The game is not sending quantum fuel" : "";
-    const bo = ins.boost || {}; setBar("bB", bo.reserves); $("vB").textContent = pct(bo.reserves || 0);
-    $("bB").className = "bar tall" + (bo.critical ? " bad" : "");
-    $("boostNote").textContent = bo.engaged ? "boost engaged" : "";
+    const tank = (k, f) => { const t = $("t" + k), c = f == null ? 1 : Math.max(0, Math.min(1, f));
+      t.querySelector("i").style.height = (f == null ? 0 : c * 100) + "%"; $("v" + k).textContent = pct(f);
+      t.className = "tank" + (f == null ? "" : c < 0.1 ? " bad" : c < 0.25 ? " warn" : "");
+      $("n" + k).textContent = f == null ? "not sent by the game" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : ""; };
+    tank("H", ins.hydrogen_fuel || 0); tank("Q", ins.quantum_fuel);
+    const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
+    $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
+    $("nB").className = bo.engaged ? "on" : bo.critical ? "bad" : "";
+    $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
     const pw = st.power || {};
     LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); e.className = "lamp " + lampClass(an[k] || 0); e.textContent = l; lamps.appendChild(e); });
@@ -510,7 +533,7 @@ if (demo) {
     vehicle: { state: { name: "ANVL_Hornet_F7CM_Mk2_973048174189", class_name: "ANVL_Hornet_F7CM_Mk2", type: 1, lights_enabled: true,
       annunciators: { pwr: 1, wpn: 1, thr: 1, shld: 4, cool: 2, qdrv: 2, radr: 1, prox: 1, hit: 1, misl: (Math.floor(t) % 6 < 2) ? 5 : 1 },
       flight: { state: { is_landed: false, gear: (Math.floor(t) % 8 < 4) ? 3 : 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
-        instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
+        instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6, output: 0.8 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
     actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },

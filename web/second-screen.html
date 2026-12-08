@@ -76,7 +76,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .empty { color: var(--faint); font-size: .85rem; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
-.controls button { font: 600 .85rem var(--ui); color: var(--faint); background: var(--inset); border: 1px dashed var(--line2); border-radius: .6rem; }
+.controls button { font: 600 .85rem var(--ui); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .2rem .4rem; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background .15s, border-color .15s; }
+.controls button:active { background: var(--line2); }
+.controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
+.controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
+.ctlMsg.bad { color: var(--bad); }
 .note { flex: none; font-size: .75rem; color: var(--faint); margin: 0; line-height: 1.35; }
 .dim { opacity: .4; }
 .gauges { display: flex; flex-direction: column; justify-content: space-evenly; gap: .5rem; }
@@ -173,8 +177,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
       <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
-  <section class="card side"><h2>Controls <span class="sub">coming next</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button disabled>Visor HUD</button><button disabled>Helmet light</button><button disabled>Flashlight</button><button disabled>Medpen</button></div>
+  <section class="card side"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="controls fill" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))"><button data-act="visor">Visor HUD</button><button data-act="flashlight">Flashlight</button><button data-act="helmet">Helmet on / off</button></div>
   </section>
 </main>
 
@@ -246,8 +250,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     </div>
   </section>
 
-  <section class="card" id="cControls"><h2>Controls <span class="sub">coming next</span></h2>
-    <div class="controls fill"><button disabled>Gear</button><button disabled>Lights</button><button disabled>Doors</button><button disabled>Quantum</button><button disabled>Visor HUD</button><button disabled>Decoy</button></div>
+  <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear">Landing gear</button><button data-act="lights">Lights</button><button data-act="doors">Doors</button><button data-act="mode">NAV / SCM mode</button><button data-act="lamp">Light amplification</button><button data-act="visor">Visor HUD</button><button data-act="decoy">Decoy</button><button data-act="noise">Noise</button></div>
   </section>
 </main>
 
@@ -269,6 +273,22 @@ const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").rep
 // game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
 const lampClass = s => s === 1 || s === 2 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
+
+// v119: Controls buttons -> StarMaster presses the bound key in the game (only while the game is the active window)
+let ctlTimer = 0;
+function ctlNote(btn, ok, msg) {
+  btn.classList.remove("sent", "fail"); void btn.offsetWidth; btn.classList.add(ok ? "sent" : "fail");
+  setTimeout(() => btn.classList.remove("sent", "fail"), 700);
+  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + btn.textContent : msg; e.classList.toggle("bad", !ok); });
+  clearTimeout(ctlTimer); ctlTimer = setTimeout(() => document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = "presses your key in the game"; e.classList.remove("bad"); }), ok ? 1500 : 5000);
+}
+document.addEventListener("click", ev => {
+  const btn = ev.target.closest(".controls button[data-act]"); if (!btn) return;
+  if (/demo/.test(location.search)) { ctlNote(btn, true); return; }
+  fetch("/api/press?id=" + encodeURIComponent(btn.dataset.act), { method: "POST", headers: { "X-StarMaster": "press" } })
+    .then(r => r.json()).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
+    .catch(() => ctlNote(btn, false, "StarMaster isn't reachable"));
+});
 
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {

@@ -228,6 +228,27 @@ namespace StarMaster {
 
         // ---------- second screen (v106) ----------
         bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr;
+        // v119: a Controls button on the second screen (runs on the web server's worker thread). Presses the action's key
+        // only while Star Citizen is the active window; the key is the player's own bind from that game's actionmaps.xml.
+        // Returns null when pressed, else a short reason the page shows.
+        static readonly object pressLock = new object();
+        string ScreenPress(string id) {
+            RemoteAction a = RemoteKeys.Find(id);
+            if (a == null) return "Unknown button";
+            if (Native.ActiveProcessName() != "StarCitizen") return "Star Citizen isn't the active window";
+            string dir = null;
+            try { dir = Path.GetDirectoryName(Path.GetDirectoryName(System.Diagnostics.Process.GetProcessById(Native.ActivePid()).MainModule.FileName)); } catch { }   // <channel>\Bin64\StarCitizen.exe
+            if (dir == null) { string root = null; try { root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
+            string xml = null; try { if (dir != null) xml = File.ReadAllText(Path.Combine(dir, Keybinds.Rel)); } catch { }
+            string key = RemoteKeys.KeyFor(a, xml); byte[] k = RemoteKeys.Parse(key);
+            if (k == null) return string.IsNullOrEmpty(key) ? a.Label + " has no key in the game - bind one in Star Citizen's keybindings" : a.Label + " is bound to " + key + ", which StarMaster can't press";
+            byte[] mods = new byte[k.Length - 1]; Array.Copy(k, mods, mods.Length);
+            lock (pressLock) {
+                if (Native.ActiveProcessName() != "StarCitizen") return "Star Citizen isn't the active window";
+                Native.Press(mods, k[k.Length - 1], a.HoldMs);
+            }
+            return null;
+        }
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
             SecondScreen.Version = Version;

@@ -111,6 +111,24 @@ namespace StarMaster {
                 foreach (string ip in okIps) Check(SecondScreen.LocalPeer(System.Net.IPAddress.Parse(ip)), "screen: " + ip + " is allowed");
                 foreach (string ip in badIps) Check(!SecondScreen.LocalPeer(System.Net.IPAddress.Parse(ip)), "screen: " + ip + " is refused");
 
+                // v119: Controls buttons - key names, rebinds, allowed Host headers
+                Func<string, string> pk = delegate (string k) { byte[] b = RemoteKeys.Parse(k); if (b == null) return "null"; string o = ""; foreach (byte x in b) o += (o.Length > 0 ? "," : "") + x.ToString("X2"); return o; };
+                Check(pk("n") == "4E" && pk("h") == "48" && pk("4") == "34", "keys: letters and digits");
+                Check(pk("ralt+l") == "A5,4C" && pk("lalt+x") == "A4,58" && pk("lshift+rctrl+f5") == "A0,A3,74", "keys: modifiers come first");
+                Check(pk("left") == "25" && pk("np_4") == "64" && pk("f12") == "7B" && pk("pgdn") == "22", "keys: arrows, numpad, F keys, nav keys");
+                Check(pk("") == "null" && pk(" ") == "null" && pk("mouse1") == "null" && pk("x+n") == "null" && pk("f13") == "null", "keys: unbound / mouse / bad combos -> null");
+                RemoteAction gear = RemoteKeys.Find("gear");
+                Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
+                string amx = "<ActionMaps><ActionProfiles profileName=\"default\"><actionmap name=\"spaceship_movement\"><action name=\"v_toggle_landing_system\"><rebind input=\"js1_button3\"/><rebind input=\"kb1_g\"/></action></actionmap><actionmap name=\"spaceship_general\"><action name=\"v_toggle_all_doors\"><rebind input=\"kb1_ \"/></action></actionmap></ActionProfiles></ActionMaps>";
+                Check(RemoteKeys.KeyFor(gear, amx) == "g", "keys: the player's keyboard rebind wins, joystick rebinds ignored");
+                Check(RemoteKeys.KeyFor(RemoteKeys.Find("lights"), amx) == "l", "keys: an action not in the file keeps its default");
+                Check(RemoteKeys.KeyFor(RemoteKeys.Find("doors"), amx) == "", "keys: a cleared bind stays unbound");
+                Check(RemoteKeys.KeyFor(gear, "<not xml") == "n", "keys: a broken file falls back to the default");
+                foreach (RemoteAction ra in RemoteKeys.Catalog) Check(ra.Default.Length == 0 || RemoteKeys.Parse(ra.Default) != null, "keys: default for " + ra.Id + " parses");
+                Check(SecondScreen.AllowedHost("192.168.86.20:8420", null) && SecondScreen.AllowedHost("[fd7a:115c::1]:8420", null) && SecondScreen.AllowedHost("localhost:8420", null) && SecondScreen.AllowedHost("astralhorizon", null), "host: IPs and single-label names are allowed");
+                Check(SecondScreen.AllowedHost("astralhorizon.daggertooth-bebop.ts.net:8420", "astralhorizon.daggertooth-bebop.ts.net"), "host: this PC's MagicDNS name is allowed");
+                Check(!SecondScreen.AllowedHost("evil.example.com:8420", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("other.daggertooth-bebop.ts.net", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("", null) && !SecondScreen.AllowedHost("x.ts.net", null), "host: other names are refused (DNS rebinding)");
+
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";
                 Check(!Telemetry.CfgOn(cfg), "tel: absent CVars = off");

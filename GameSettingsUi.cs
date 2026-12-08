@@ -357,11 +357,18 @@ namespace StarMaster {
         void VisorAutoBind() {
             if (scRoot == null || ScRunning()) return;
             // Visor HUD -> Left Arrow (v102); skipped while StarMaster's own overlay hotkey is Left (it would swallow the key)
+            string visor = visorAutoDone, doors = doorsAutoDone;
             if (!(monHotkeyOn && string.Equals(monHotkey, "Left", StringComparison.OrdinalIgnoreCase)))
-                visorAutoDone = AutoBindOnce(visorAutoDone, new[] { new[] { Keybinds.VisorMap, Keybinds.VisorAction, Keybinds.VisorDefault } });
+                visor = AutoBindOnce(visor, new[] { new[] { Keybinds.VisorMap, Keybinds.VisorAction, Keybinds.VisorDefault } });
             // v120: Toggle all doors -> Insert (no default key in the game; Insert has no default bind anywhere), ships + ground vehicles
             if (!(monHotkeyOn && string.Equals(monHotkey, "Insert", StringComparison.OrdinalIgnoreCase)))
-                doorsAutoDone = AutoBindOnce(doorsAutoDone, Keybinds.DoorsBinds);
+                doors = AutoBindOnce(doors, Keybinds.DoorsBinds);
+            // v121: store the new lists BEFORE saving (v120 saved first, so doors_auto stayed empty and a key the player
+            // later cleared would have been bound again)
+            if (visor != visorAutoDone || doors != doorsAutoDone) {
+                visorAutoDone = visor; doorsAutoDone = doors; SaveConfig();
+                if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
+            }
         }
         // gives each action its key in every channel's actionmaps.xml, ONCE per channel (done = "LIVE,HOTFIX"), and only
         // where the player has no keyboard key for it yet - a key they later change or clear is never overridden
@@ -383,7 +390,7 @@ namespace StarMaster {
                     }
                     done.Add(ch); changed = true;
                 }
-                if (changed) { doneList = string.Join(",", done.ToArray()); SaveConfig(); if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh(); }
+                if (changed) doneList = string.Join(",", done.ToArray());   // the caller stores + saves it
             } catch { }   // a locked or unreadable file just means: try again next minute
             return doneList;
         }

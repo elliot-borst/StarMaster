@@ -712,7 +712,12 @@ namespace StarMaster {
         Dropdown monHotkeyDrop; Action<bool> setOverlayToggleVisual;   // setter keeps the "Show Overlay" switch in sync when the hotkey flips it
         IntPtr hotkeyHwnd = IntPtr.Zero; bool hotkeyRegistered = false;
         const int HotkeyId = 0xB001;
-        static readonly string[] HotkeyChoices = { "Right", "Left", "Up", "Down", "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "ScrollLock", "Pause", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
+        // HotkeyKeys = the stored names (config + Vk.Map); HotkeyChoices = what the dropdowns show (v117: "Right Arrow",
+        // worded like the Visor HUD key picker so the two keybinds read the same)
+        static readonly string[] HotkeyKeys = { "Right", "Left", "Up", "Down", "Insert", "Delete", "Home", "End", "PageUp", "PageDown", "ScrollLock", "Pause", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
+        static readonly string[] HotkeyChoices = { "Right Arrow", "Left Arrow", "Up Arrow", "Down Arrow", "Insert", "Delete", "Home", "End", "Page Up", "Page Down", "Scroll Lock", "Pause", "F6", "F7", "F8", "F9", "F10", "F11", "F12" };
+        static string HkLabel(string key) { for (int i = 0; i < HotkeyKeys.Length; i++) if (string.Equals(HotkeyKeys[i], key, StringComparison.OrdinalIgnoreCase)) return HotkeyChoices[i]; return key; }
+        static string HkKey(string label) { int i = Array.IndexOf(HotkeyChoices, label); return i >= 0 ? HotkeyKeys[i] : label; }
         // starstrings
         Dropdown ssChannel; TextBlock ssInstalled, ssLatest, ssStatus, ssRunNote; Border ssDot, ssUpdateBtn, ssBadgePill; TextBlock ssUpdateLbl; bool ssBtnEnabled = true;
         StarStrings.Info ssLatestInfo; string ssInstalledBuild = "", ssRootCfg = "", ssChannelCfg = "";
@@ -1245,8 +1250,8 @@ namespace StarMaster {
             body.Children.Add(hk);
             StackPanel hkr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
             hkr.Children.Add(new TextBlock { Text = "Hotkey", Width = 64, Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-            monHotkeyDrop = new Dropdown(HotkeyChoices, monHotkey, 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
-            monHotkeyDrop.OnChange = delegate (string k) { monHotkey = k; HotkeyChanged(); };
+            monHotkeyDrop = new Dropdown(HotkeyChoices, HkLabel(monHotkey), 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
+            monHotkeyDrop.OnChange = delegate (string k) { monHotkey = HkKey(k); HotkeyChanged(); };
             hkr.Children.Add(monHotkeyDrop);
             body.Children.Add(hkr);
             StackPanel lk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };

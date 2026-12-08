@@ -292,6 +292,7 @@ namespace StarMaster {
         static HttpListener listener; static volatile bool run; static int clients; static int lastHit;
         public static volatile string Error;
         public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
+        public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
         public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
         public static int Clients { get { return clients; } }
@@ -334,6 +335,7 @@ namespace StarMaster {
                     Action a = UpdateRequested; if (a != null) a();
                     Send(c, 200, "application/json", "{\"checking\":true}"); return;
                 }
+                if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
                 if (path == "/api/stream") { Stream(c); return; }
                 Send(c, 404, "text/plain", "not found");

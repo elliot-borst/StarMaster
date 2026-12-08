@@ -249,6 +249,21 @@ namespace StarMaster {
             }
             return null;
         }
+        // v130: the key each Controls button presses, for the page to show (running game's channel, else <SC folder>\LIVE)
+        string ScreenKeys() {
+            string dir = null;
+            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) dir = Path.GetDirectoryName(Path.GetDirectoryName(ps[0].MainModule.FileName)); } catch { }
+            if (dir == null) { try { string root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
+            string xml = null; try { if (dir != null) xml = File.ReadAllText(Path.Combine(dir, Keybinds.Rel)); } catch { }
+            System.Text.StringBuilder sb = new System.Text.StringBuilder("{");
+            foreach (RemoteAction a in RemoteKeys.Catalog) {
+                string key = RemoteKeys.KeyFor(a, xml);
+                if (sb.Length > 1) sb.Append(',');
+                TelemetrySchema.Json(sb, a.Id); sb.Append(":{\"k\":"); TelemetrySchema.Json(sb, RemoteKeys.Pretty(key));
+                sb.Append(",\"ok\":").Append(RemoteKeys.Parse(key) != null ? "true" : "false").Append('}');
+            }
+            return sb.Append('}').ToString();
+        }
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
             SecondScreen.Version = Version;

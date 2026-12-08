@@ -119,6 +119,9 @@ namespace StarMaster {
                 Check(pk("") == "null" && pk(" ") == "null" && pk("mouse1") == "null" && pk("x+n") == "null" && pk("f13") == "null", "keys: unbound / mouse / bad combos -> null");
                 RemoteAction gear = RemoteKeys.Find("gear");
                 Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
+                Check(RemoteKeys.Pretty("ralt+l") == "R Alt + L", "keys pretty: modifier + letter");
+                Check(RemoteKeys.Pretty("np_4") == "Num 4" && RemoteKeys.Pretty("pgup") == "Page Up" && RemoteKeys.Pretty("f5") == "F5", "keys pretty: numpad, page up, F-key");
+                Check(RemoteKeys.Pretty("insert") == "Insert" && RemoteKeys.Pretty("") == "" && RemoteKeys.Pretty(null) == "", "keys pretty: word key, unbound");
                 string amx = "<ActionMaps><ActionProfiles profileName=\"default\"><actionmap name=\"spaceship_movement\"><action name=\"v_toggle_landing_system\"><rebind input=\"js1_button3\"/><rebind input=\"kb1_g\"/></action></actionmap><actionmap name=\"spaceship_general\"><action name=\"v_toggle_all_doors\"><rebind input=\"kb1_ \"/></action></actionmap></ActionProfiles></ActionMaps>";
                 Check(RemoteKeys.KeyFor(gear, amx) == "g", "keys: the player's keyboard rebind wins, joystick rebinds ignored");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("lights"), amx) == "l", "keys: an action not in the file keeps its default");

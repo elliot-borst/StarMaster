@@ -100,6 +100,15 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
 .controls button { font: 600 .85rem var(--ui); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .2rem .4rem; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: background .15s, border-color .15s; }
 .controls button:active { background: var(--line2); }
+/* v130: each button = name + the key it presses (keycap) + the live state when the game sends one */
+.controls button { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: 1fr auto; align-items: start; column-gap: .4rem; text-align: left; padding: .35rem .55rem; }
+.controls button b { font-size: .95rem; font-weight: 600; line-height: 1.15; min-width: 0; align-self: start; }
+.controls button kbd { font: 600 .7rem var(--mono); color: var(--dim); background: var(--inset); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: .35rem; padding: .1rem .35rem; white-space: nowrap; align-self: start; }
+.controls button kbd.none { color: var(--warn); border-color: var(--warn); }
+.controls button em { grid-column: 1 / -1; font-style: normal; font-size: .75rem; color: var(--dim); min-height: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em { color: var(--good); }
+.controls button.alert em { color: var(--bad); }
+@media (orientation: portrait) and (max-width: 600px) { .controls button b { font-size: .78rem; } .controls button kbd { font-size: .6rem; } .controls button em { font-size: .62rem; } .controls button { padding: .2rem .35rem; } }
 .controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
 .controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
 .ctlMsg.bad { color: var(--bad); }
@@ -253,7 +262,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     </div>
   </section>
   <section class="card side"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
-    <div class="controls fill" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))"><button data-act="visor">Visor HUD</button><button data-act="flashlight">Flashlight</button><button data-act="helmet">Helmet on / off</button></div>
+    <div class="controls fill" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))"><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="flashlight"><b>Flashlight</b><kbd></kbd><em></em></button><button data-act="helmet"><b>Helmet</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
 
@@ -327,7 +336,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   </section>
 
   <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear">Landing gear</button><button data-act="lights">Lights</button><button data-act="doors">Doors</button><button data-act="mode">NAV / SCM mode</button><button data-act="lamp">Light amplification</button><button data-act="visor">Visor HUD</button><button data-act="decoy">Decoy</button><button data-act="noise">Noise</button></div>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing gear</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
 
@@ -359,7 +368,7 @@ let ctlTimer = 0;
 function ctlNote(btn, ok, msg) {
   btn.classList.remove("sent", "fail"); void btn.offsetWidth; btn.classList.add(ok ? "sent" : "fail");
   setTimeout(() => btn.classList.remove("sent", "fail"), 700);
-  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + btn.textContent : msg; e.classList.toggle("bad", !ok); });
+  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + btn.querySelector("b").textContent : msg; e.classList.toggle("bad", !ok); });
   clearTimeout(ctlTimer); ctlTimer = setTimeout(() => document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = "presses your key in the game"; e.classList.remove("bad"); }), ok ? 1500 : 5000);
 }
 document.addEventListener("click", ev => {
@@ -369,6 +378,16 @@ document.addEventListener("click", ev => {
     .then(r => r.json()).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
     .catch(() => ctlNote(btn, false, "StarMaster isn't reachable"));
 });
+
+// v130: which key each button presses (from the player's keybinds), refreshed every 30 s
+function showKeys(k) { document.querySelectorAll(".controls button[data-act]").forEach(b => { const x = k[b.dataset.act], kb = b.querySelector("kbd");
+  if (!x) { kb.textContent = ""; kb.className = ""; return; } kb.textContent = x.k || "no key"; kb.className = x.ok ? "" : "none";
+  kb.title = x.ok ? "presses " + x.k : x.k ? x.k + " can't be pressed by StarMaster" : "bind a key in Star Citizen's keybindings"; }); }
+function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
+  fetch("/api/keys").then(r => r.json()).then(showKeys).catch(() => {}); }
+loadKeys(); setInterval(loadKeys, 30000);
+function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {
+  b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }
 
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
@@ -473,6 +492,15 @@ function render(d) {
   }
   let dec = "--", noi = "--"; (w.countermeasures || []).forEach(c => { if (c.type === 1) dec = c.amount || 0; if (c.type === 2) noi = c.amount || 0; });
   $("decoy").textContent = dec; $("noise").textContent = noi;
+  // v130: live state under each Controls button (only what the game sends: no state for visor, flashlight, NAV/SCM, helmet)
+  { const cs = g(d, "vehicle.state") || {}, cf = g(cs, "flight.state") || {}, cd = cs.doors || {}, has = !!d.vehicle;
+    const camp = !!(g(cs, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
+    ctlState("gear", has && cf.gear ? DEPLOY[cf.gear] : "", !cf.is_landed && (cf.gear === 2 || cf.gear === 3) ? "alert" : cf.gear === 3 ? "on" : "");
+    ctlState("lights", has ? (cs.lights_enabled ? "on" : "off") : "", cs.lights_enabled ? "on" : "");
+    ctlState("doors", has && (cd.open_state || cd.lock_state) ? [cd.open_state ? (cd.open_state === 1 ? "open" : "closed") : "", cd.lock_state ? (cd.lock_state === 2 ? "locked" : "unlocked") : ""].filter(Boolean).join(" \u00b7 ") : "", "");
+    ctlState("lamp", has ? (camp ? "on" : "off") : "", camp ? "on" : "");
+    ctlState("decoy", has && dec !== "--" ? dec + " left" : "", has && dec === 0 ? "alert" : "");
+    ctlState("noise", has && noi !== "--" ? noi + " left" : "", has && noi === 0 ? "alert" : ""); }
   const v = actor.vitals || {}, env = actor.environment || {}, as2 = actor.state || {};
   const gauge = (id, vid, gg) => { const f = gg && gg.max ? (gg.current || 0) / gg.max : null; setBar(id, f); $(vid).textContent = f == null ? "--" : Math.round(f * 100) + "%"; };
   gauge("bHealth", "vHealth", v.health); gauge("bOxy", "vOxy", v.oxygen); gauge("bHunger", "vHunger", v.hunger); gauge("bThirst", "vThirst", v.thirst);

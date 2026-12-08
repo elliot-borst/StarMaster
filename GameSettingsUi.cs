@@ -346,7 +346,7 @@ namespace StarMaster {
         // Runs at launch and every minute while the game is CLOSED (the game rewrites actionmaps.xml when it exits, so a
         // write while it runs would be lost). Only when that action has no keyboard key yet, and only once per channel
         // (`visor_auto` in config) - if the player later removes or changes it, StarMaster never puts it back.
-        bool migrHotkeyRight; string visorAutoDone = "";
+        bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "";
         DispatcherTimer visorAutoTimer;
         void StartVisorAutoBind() {
             visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
@@ -355,26 +355,37 @@ namespace StarMaster {
             Loaded += delegate { VisorAutoBind(); };
         }
         void VisorAutoBind() {
+            if (scRoot == null || ScRunning()) return;
+            // Visor HUD -> Left Arrow (v102); skipped while StarMaster's own overlay hotkey is Left (it would swallow the key)
+            if (!(monHotkeyOn && string.Equals(monHotkey, "Left", StringComparison.OrdinalIgnoreCase)))
+                visorAutoDone = AutoBindOnce(visorAutoDone, new[] { new[] { Keybinds.VisorMap, Keybinds.VisorAction, Keybinds.VisorDefault } });
+            // v120: Toggle all doors -> Insert (no default key in the game; Insert has no default bind anywhere), ships + ground vehicles
+            if (!(monHotkeyOn && string.Equals(monHotkey, "Insert", StringComparison.OrdinalIgnoreCase)))
+                doorsAutoDone = AutoBindOnce(doorsAutoDone, Keybinds.DoorsBinds);
+        }
+        // gives each action its key in every channel's actionmaps.xml, ONCE per channel (done = "LIVE,HOTFIX"), and only
+        // where the player has no keyboard key for it yet - a key they later change or clear is never overridden
+        string AutoBindOnce(string doneList, string[][] binds) {
             try {
-                if (scRoot == null || ScRunning()) return;
-                if (monHotkeyOn && string.Equals(monHotkey, "Left", StringComparison.OrdinalIgnoreCase)) return;   // StarMaster would swallow the key
                 string root = scRoot.Text.Trim(); bool changed = false;
-                List<string> done = new List<string>(visorAutoDone.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                List<string> done = new List<string>(doneList.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
                 foreach (string ch in BackupOps.DetectChannels(root)) {
                     if (done.Contains(ch)) continue;
                     string p = Path.Combine(root, ch, Keybinds.Rel);
                     if (!File.Exists(p)) continue;   // the game hasn't made this channel's keybinds file yet - try again later
                     byte[] raw = File.ReadAllBytes(p);
                     bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
-                    string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
-                    if (Keybinds.GetKb(text, Keybinds.VisorMap, Keybinds.VisorAction) == null) {
+                    string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0)), was = text;
+                    foreach (string[] b in binds) if (Keybinds.GetKb(text, b[0], b[1]) == null) text = Keybinds.SetKb(text, b[0], b[1], b[2]);
+                    if (text != was) {
                         File.Copy(p, Path.Combine(Path.GetDirectoryName(p), "actionmaps.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml"), true);
-                        File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, Keybinds.VisorDefault), new UTF8Encoding(bom));
+                        File.WriteAllText(p, text, new UTF8Encoding(bom));
                     }
                     done.Add(ch); changed = true;
                 }
-                if (changed) { visorAutoDone = string.Join(",", done.ToArray()); SaveConfig(); if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh(); }
+                if (changed) { doneList = string.Join(",", done.ToArray()); SaveConfig(); if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh(); }
             } catch { }   // a locked or unreadable file just means: try again next minute
+            return doneList;
         }
 
         string KbPath() { try { return Path.Combine(scRoot.Text.Trim(), gsChannel.Value, Keybinds.Rel); } catch { return null; } }

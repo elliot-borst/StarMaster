@@ -38,6 +38,9 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 @media (orientation: portrait) and (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); } #clock { display: none; } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: .9rem; padding: .6rem .75rem .7rem; overflow: hidden; display: flex; flex-direction: column; gap: .5rem; }
 .card.span2 { grid-column: span 2; }
+/* v139 (owner): landscape ship view order - Fuel | Flight (wide) | Health, Power | Lamps (wide) | Assists, Performance | Weapons | Status | Controls.
+   Portrait / phone keep the source order (their column counts differ). */
+@media (orientation: landscape) { #cFuel { order: 1; } #cFlight { order: 2; } #cPilot { order: 3; } #cPower { order: 4; } #cLamps { order: 5; } #cAssist { order: 6; } #cPerf { order: 7; } #cWeapons { order: 8; } #cEvents { order: 9; } #cControls { order: 10; } }
 .card h2 { flex: none; margin: 0; font-size: .72rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .card h2 .sub { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; }
 .fill { flex: 1; min-height: 0; overflow: hidden; }

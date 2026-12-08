@@ -62,7 +62,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
 .lamp.flash { animation: flash 1s steps(2, start) infinite; }
 @keyframes flash { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .lamp.flash { animation: none; } .bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
 .chip.on { color: var(--good); border-color: #2c4a35; background: #12201a; }
@@ -91,7 +91,9 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .trio { flex: none; display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--dim); white-space: nowrap; }
 .trio b { font: 650 1.05rem var(--mono); color: var(--text); }
 #cLamps .lamp { font-size: 1.05rem; }
-#cFlight .chips { flex: none; }
+#cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
+#cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
+.chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .hidden { display: none !important; }
 .hero { display: flex; flex-direction: column; justify-content: center; gap: .6rem; }
 .hero b { font: 700 4.2rem/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -258,6 +260,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 {
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
+const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers" };
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
 const POWER = [["powerplants","Power plant"],["engines","Engines"],["weapons","Weapons"],["shield_generators","Shield gen"],["shield_emitters","Shield emit"],["coolers","Coolers"],["life_support","Life support"],["sensors","Sensors"],["gravity_generators","Gravity gen"]];
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise"],["ifcs_proximity_assist","Prox assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity comp"],["ifcs_wind_compensation","Wind comp"]];
@@ -297,25 +300,30 @@ function render(d) {
     $("atmo").textContent = num(ins.atmospheric_density || 0, 2);
     $("flightState").textContent = fs.is_landed ? "landed" : "flying";
     setBar("bH", ins.hydrogen_fuel); $("vH").textContent = pct(ins.hydrogen_fuel || 0);
-    setBar("bQ", ins.quantum_fuel); $("vQ").textContent = pct(ins.quantum_fuel || 0);
+    // v117: the game often sends no quantum fuel at all (seen live: Galaxy at 99% in game, field absent) -> "--", not 0%
+    setBar("bQ", ins.quantum_fuel); $("vQ").textContent = pct(ins.quantum_fuel); $("vQ").title = ins.quantum_fuel == null ? "The game is not sending quantum fuel" : "";
     const bo = ins.boost || {}; setBar("bB", bo.reserves); $("vB").textContent = pct(bo.reserves || 0);
     $("bB").className = "bar tall" + (bo.critical ? " bad" : "");
     $("boostNote").textContent = bo.engaged ? "boost engaged" : "";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
-    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); e.className = "lamp " + lampClass(an[k] || 0); e.textContent = l; lamps.appendChild(e); });
-    const pw = st.power || {}, power = $("power"); power.textContent = "";
+    const pw = st.power || {};
+    // v117: enum from the game: 1 NOMINAL, 2 OFF (lamp unlit), 3/4 minor flash/on, 5/6 major flash/on. The game reports the
+    // COOL lamp as OFF while the coolers are powered, so a lamp that is merely unlit follows its system's power state.
+    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); let s = an[k] || 0; if (s === 2 && LAMP_POWER[k] && pw[LAMP_POWER[k]]) s = 1; e.className = "lamp " + lampClass(s); e.textContent = l; lamps.appendChild(e); });
+    const power = $("power"); power.textContent = "";
     POWER.forEach(([k, l]) => power.appendChild(chip(l, pw[k] ? "on" : "off")));
     const sc = $("shipChips"); sc.textContent = "";
     sc.appendChild(chip(fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
-    if (fs.gear) sc.appendChild(chip("Gear " + DEPLOY[fs.gear], fs.gear === 3 ? "on" : "ready"));
-    if (fs.vtol) sc.appendChild(chip("VTOL " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
+    // v117: landing gear down (or coming down) while airborne -> red, flashing
+    if (fs.gear) sc.appendChild(chip("Landing gear " + DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
+    if (fs.vtol) sc.appendChild(chip("VTOL thrusters " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
     sc.appendChild(chip("Lights " + (st.lights_enabled ? "on" : "off"), st.lights_enabled ? "on" : ""));
     // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
     const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
-    sc.appendChild(chip("LAMP " + (lampOn ? "on" : "off"), lampOn ? "on" : "", "Light amplification"));
+    sc.appendChild(chip("Light amplification " + (lampOn ? "on" : "off"), lampOn ? "on" : ""));
     const dr = st.doors || {};
     if (dr.open_state) sc.appendChild(chip("Doors " + (dr.open_state === 1 ? "open" : "closed"), dr.open_state === 2 ? "on" : "ready"));
-    if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Locked" : "Unlocked", dr.lock_state === 2 ? "on" : "ready"));
+    if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Doors locked" : "Doors unlocked", dr.lock_state === 2 ? "on" : "ready"));
     const se = g(st, "flight.settings") || {}, as = $("assists"); as.textContent = "";
     ASSISTS.forEach(([k, l]) => { const a = se[k] || {}; as.appendChild(chip(l, a.active ? "on" : a.enabled ? "ready" : "off", a.active ? "on" : a.enabled ? "available, off" : "not available")); });
   } else {
@@ -414,7 +422,7 @@ if (demo) {
   setInterval(() => { t += 0.2; const o = ({ connected: true, status: "Live (demo)", time: new Date().toLocaleTimeString(),
     vehicle: { state: { name: "ANVL_Hornet_F7CM_Mk2_973048174189", class_name: "ANVL_Hornet_F7CM_Mk2", type: 1, lights_enabled: true,
       annunciators: { pwr: 1, wpn: 1, thr: 1, shld: 4, cool: 2, qdrv: 2, radr: 1, prox: 1, hit: 1, misl: (Math.floor(t) % 6 < 2) ? 5 : 1 },
-      flight: { state: { is_landed: false, gear: 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
+      flight: { state: { is_landed: false, gear: (Math.floor(t) % 8 < 4) ? 3 : 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_9730" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },

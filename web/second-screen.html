@@ -142,12 +142,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .psys > div { border-radius: .7rem; border: 1px solid var(--line); background: var(--inset); padding: .4rem .55rem; display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; }
 .psys em { font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; color: var(--faint); display: flex; align-items: center; gap: .35rem; }
 .psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
-.psys b { font-weight: 600; font-size: 1rem; line-height: 1.15; align-self: center; color: var(--dim); overflow: hidden; }
+.psys b { font-weight: 600; font-size: 1rem; line-height: 1.15; align-self: center; color: var(--dim); overflow: hidden; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
 .psys > div.on { border-color: #2c4a35; background: #12201a; }
 .psys > div.on em { color: var(--good); } .psys > div.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .psys > div.on b { color: var(--text); }
-#cAssist .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }  /* v122: pills fill the box */
-#cAssist .chip { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; border-radius: .7rem; font-size: 1rem; padding: .3rem; min-width: 0; }
+.psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
 #cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
 #cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
 .big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
@@ -294,7 +293,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   </section>
 
   <section class="card ship-only" id="cPower"><h2>Power <span class="sub" id="powerSub"></span></h2><div class="psys fill" id="power"></div></section>
-  <section class="card ship-only" id="cAssist"><h2>Flight assists</h2><div class="chips fill" id="assists"></div></section>
+  <section class="card ship-only" id="cAssist"><h2>Flight assists <span class="sub" id="assistSub"></span></h2><div class="psys fill" id="assists"></div></section>
 
   <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
     <div class="wtop"><p><b id="wReady">--</b><span>ready</span></p><p><b id="decoy">--</b><span>decoys</span><b id="noise">--</b><span>noise</span></p></div>
@@ -436,7 +435,12 @@ function render(d) {
     if (dr.open_state) sc.appendChild(chip("Doors " + (dr.open_state === 1 ? "open" : "closed"), dr.open_state === 2 ? "on" : "ready"));
     if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Doors locked" : "Doors unlocked", dr.lock_state === 2 ? "on" : "ready"));
     const se = g(st, "flight.settings") || {}, as = $("assists"); as.textContent = "";
-    ASSISTS.forEach(([k, l]) => { const a = se[k] || {}; as.appendChild(chip(l, a.active ? "on" : a.enabled ? "ready" : "off", a.active ? "on" : a.enabled ? "available, off" : "not available")); });
+    // v129: same tiles as Power - ON (green), OFF (available, dark), N/A (the ship doesn't offer it, dashed)
+    ASSISTS.forEach(([k, l]) => { const a = se[k] || {}, e = document.createElement("div"); e.className = a.active ? "on" : a.enabled ? "" : "na";
+      const m = document.createElement("em"); m.textContent = a.active ? "ON" : a.enabled ? "OFF" : "N/A"; const b = document.createElement("b"); b.textContent = l;
+      e.title = a.active ? "on" : a.enabled ? "available, off" : "not available on this ship"; e.appendChild(m); e.appendChild(b); as.appendChild(e); });
+    const aOn = ASSISTS.filter(([k]) => (se[k] || {}).active).length, aAv = ASSISTS.filter(([k]) => (se[k] || {}).enabled || (se[k] || {}).active).length;
+    $("assistSub").textContent = g(st, "flight.settings") ? aOn + " of " + aAv + " on" : "";
   } else {
     $("shipName").textContent = connected ? (LOCO[g(actor, "state.locomotion") || 0] || "Not in a ship") : "Waiting for the game";
     $("shipSub").textContent = connected ? "Get in a ship to see flight data" : "Turn on game telemetry in StarMaster";

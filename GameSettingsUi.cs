@@ -208,7 +208,7 @@ namespace StarMaster {
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 22, 0, 18) });
             s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
-                Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or your home network) and enter the pairing code." });
+                Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or your home network). The page fits the screen without scrolling." });
             Grid sr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
             sr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); sr.ColumnDefinitions.Add(new ColumnDefinition());
             sr.Children.Add(new TextBlock { Text = "Web page", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
@@ -219,12 +219,7 @@ namespace StarMaster {
             info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            codeRow.Children.Add(new TextBlock { Text = "Pairing code", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
-            scrCode = new TextBlock { Foreground = Ui.Accent, FontSize = 18, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center };
-            codeRow.Children.Add(scrCode); codeRow.Children.Add(Sp(14));
-            Border nc = Btn("New code", Ui.Card2, Ui.Text, false, delegate { SecondScreen.Code = SecondScreen.NewCode(); SaveConfig(); ScreenRefresh(); });
-            nc.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(nc); codeRow.Children.Add(Sp(8));
-            Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/?k=" + SecondScreen.Code); });
+            Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/"); });
             open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
             info.Children.Add(codeRow);
             s.Children.Add(info);
@@ -232,10 +227,9 @@ namespace StarMaster {
         }
 
         // ---------- second screen (v106) ----------
-        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine, scrCode; Border scrDot, scrGameDot; StackPanel scrAddr;
+        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr;
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
-            if (SecondScreen.Code.Length != 6) { SecondScreen.Code = SecondScreen.NewCode(); SaveConfig(); }
             ScreenApply();
         }
         void ScreenApply() {
@@ -250,7 +244,6 @@ namespace StarMaster {
         void ScreenRefresh() {
             if (scrLine == null) return;
             if (screenSet != null) screenSet(screenOn);
-            scrCode.Text = SecondScreen.Code;
             if (!screenOn) { scrDot.Background = Ui.Faint; scrLine.Text = "Off"; }
             else if (SecondScreen.Running) { scrDot.Background = Ui.Good; scrLine.Text = "Running on port " + SecondScreen.Port + (SecondScreen.Clients > 0 ? "  ·  " + SecondScreen.Clients + " screen" + (SecondScreen.Clients == 1 ? "" : "s") + " connected" : ""); }
             else { scrDot.Background = Ui.Crit; scrLine.Text = "Not running: " + (SecondScreen.Error ?? "unknown error"); }

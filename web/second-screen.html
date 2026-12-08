@@ -24,9 +24,9 @@
 * { box-sizing: border-box; min-width: 0; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--ui); -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
 body { height: 100dvh; padding: max(.6rem, env(safe-area-inset-top)) max(.7rem, env(safe-area-inset-right)) max(.6rem, env(safe-area-inset-bottom)) max(.7rem, env(safe-area-inset-left)); display: flex; flex-direction: column; gap: .6rem; }
-header { flex: none; display: flex; align-items: center; gap: .8rem; }
+header { flex: none; display: flex; align-items: center; justify-content: center; gap: .8rem; }  /* v134: ship name + Live + clock centred (owner) */
 .logo { width: 2.2rem; height: 2.2rem; border-radius: .6rem; background: linear-gradient(135deg, #ff9fd8, #9b7bff); display: grid; place-items: center; color: var(--ink); font-size: 1.3rem; flex: none; }
-.ship { flex: 1; }
+.ship { flex: 0 1 auto; min-width: 0; margin-right: .6rem; }
 .ship h1 { margin: 0; font-size: 1.35rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ship p { margin: .1rem 0 0; color: var(--dim); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; color: var(--dim); white-space: nowrap; flex: none; }
@@ -164,8 +164,9 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 @media (orientation: portrait) and (max-width: 600px) { .psys b { font-size: .8rem; } .psys em { font-size: .6rem; } .psys > div { padding: .25rem .4rem; } }
 .psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
 #cFlight .chips { display: flex; flex-direction: column; flex-wrap: nowrap; gap: .3rem; min-height: 0; }
-#cFlight .chips .chip { flex: 1 1 0; min-height: 0; border-radius: .5rem; font-size: .75rem; padding: .15rem .5rem; white-space: normal; line-height: 1.1; display: flex; align-items: center; overflow: hidden; }
-@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } #cFlight .chips .chip { font-size: .6rem; padding: .05rem .35rem; } .fl .fhero b { font-size: 1.5rem; } }
+#cFlight .chips .chip { flex: 1 1 0; min-height: 0; border-radius: .5rem; font-size: .8rem; font-weight: 600; padding: .15rem .5rem; white-space: normal; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+#cFlight .chips .chip small { font-size: .72rem; font-weight: 400; opacity: .85; }
+@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } #cFlight .chips .chip { font-size: .62rem; padding: .05rem .35rem; } #cFlight .chips .chip small { font-size: .56rem; } .fl .fhero b { font-size: 1.5rem; } }
 .big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
@@ -458,17 +459,20 @@ function render(d) {
       e.appendChild(m); e.appendChild(b); power.appendChild(e); });
     const nOn = POWER.filter(([ks]) => powerOn(pw, ks)).length; $("powerSub").textContent = st.power ? nOn + " of " + POWER.length + " on" : "";
     const sc = $("shipChips"); sc.textContent = "";
-    sc.appendChild(chip(fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
+    // v134 (owner): name on the first line, the state under it, centred, capitalised
+    const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
+    const pill = (name, state, cls) => { const c = chip(name, cls); if (state) { const sm = document.createElement("small"); sm.textContent = cap(state); c.appendChild(sm); } return c; };
+    sc.appendChild(pill(fs.is_landed ? "Landed" : "Airborne", "", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing
-    if (fs.gear) sc.appendChild(chip("Landing gear " + DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
-    if (fs.vtol) sc.appendChild(chip("VTOL thrusters " + DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
-    sc.appendChild(chip("Lights " + (st.lights_enabled ? "on" : "off"), st.lights_enabled ? "on" : ""));
+    if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
+    if (fs.vtol) sc.appendChild(pill("VTOL", DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
+    sc.appendChild(pill("Lights", st.lights_enabled ? "On" : "Off", st.lights_enabled ? "on" : ""));
     // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
     const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
-    sc.appendChild(chip("Light amplification " + (lampOn ? "on" : "off"), lampOn ? "on" : ""));
+    sc.appendChild(pill("LAMP", lampOn ? "On" : "Off", lampOn ? "on" : ""));
     const dr = st.doors || {};
-    if (dr.open_state) sc.appendChild(chip("Doors " + (dr.open_state === 1 ? "open" : "closed"), dr.open_state === 2 ? "on" : "ready"));
-    if (dr.lock_state) sc.appendChild(chip(dr.lock_state === 2 ? "Doors locked" : "Doors unlocked", dr.lock_state === 2 ? "on" : "ready"));
+    if (dr.open_state) sc.appendChild(pill("Doors", dr.open_state === 1 ? "Open" : "Closed", dr.open_state === 2 ? "on" : "ready"));
+    if (dr.lock_state) sc.appendChild(pill("Door Locks", dr.lock_state === 2 ? "Locked" : "Unlocked", dr.lock_state === 2 ? "on" : "ready"));
     const se = g(st, "flight.settings") || {}, as = $("assists"); as.textContent = "";
     // v129: same tiles as Power - ON (green), OFF (available, dark), N/A (the ship doesn't offer it, dashed)
     ASSISTS.forEach(([k, l]) => { const a = se[k] || {}, e = document.createElement("div"); e.className = a.active ? "on" : a.enabled ? "" : "na";

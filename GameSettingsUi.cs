@@ -81,20 +81,23 @@ namespace StarMaster {
             foreach (string t in GameSettings.Tabs) { FrameworkElement p = TabPanel(t); gsPanels[t] = p; panels.Children.Add(p); }
             kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
             telPanel = TelemetryPanel(); Grid.SetRow(telPanel, 1); Grid.SetRowSpan(telPanel, 2); telPanel.Visibility = Visibility.Collapsed; main.Children.Add(telPanel);
-            gsView.Children.Add(main);
+            voicePanel = VoicePanel(); Grid.SetRow(voicePanel, 1); Grid.SetRowSpan(voicePanel, 2); voicePanel.Visibility = Visibility.Collapsed; main.Children.Add(voicePanel);
+            gsView.Children.Add(main); gsMain = main;
 
             Grid side = new Grid(); Grid.SetColumn(side, 1);
             side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             side.Children.Add(ProfileCard());
             FrameworkElement w = WriteCard(); Grid.SetRow(w, 1); side.Children.Add(w);
-            gsView.Children.Add(side);
+            gsView.Children.Add(side); gsSide = side;
 
             gsTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(2) };
             gsTimer.Tick += delegate { GsStatus(); };
             StartVisorAutoBind();
             Loaded += delegate { TelRefresh(); };   // sets the top-bar telemetry switch from the real files
             Loaded += delegate { ScreenInit(); };   // v106: the second-screen web page (starts if it was on)
+            Loaded += delegate { VoiceInit(); };    // v146: voice alerts (start if they were on)
+            gsTimer.Tick += delegate { if (voicePanel != null && voicePanel.Visibility == Visibility.Visible) VoiceRefresh(); };
             gsTimer.Tick += delegate { if (telPanel != null && telPanel.Visibility == Visibility.Visible) ScreenRefresh(); };
             SelectTab("Display");
             return gsView;
@@ -105,9 +108,9 @@ namespace StarMaster {
             g.Children.Add(new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
             // live categories (clickable) first, then the ones still to come
-            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "⇄", "Telemetry" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
+            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "⇄", "Telemetry" }, new[] { "♫", "Voice Alerts" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
             for (int i = 0; i < cats.Length; i++) {
-                bool live = i < 3; string name = cats[i][1];
+                bool live = i < 4; string name = cats[i][1];
                 StackPanel r = new StackPanel { Orientation = Orientation.Horizontal };
                 r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
                 r.Children.Add(new TextBlock { Text = name, Foreground = live ? Ui.Dim : Ui.Faint, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
@@ -123,7 +126,7 @@ namespace StarMaster {
             return g;
         }
         readonly Dictionary<string, Border> gsCats = new Dictionary<string, Border>();
-        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, telPanel;
+        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, telPanel, gsMain, gsSide;
         void SelectCategory(string name) {
             foreach (KeyValuePair<string, Border> kv in gsCats) {
                 bool on = kv.Key == name; StackPanel r = (StackPanel)kv.Value.Child;
@@ -136,6 +139,11 @@ namespace StarMaster {
             gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
             kbPanel.Visibility = name == "Keybinds" ? Visibility.Visible : Visibility.Collapsed;
             telPanel.Visibility = name == "Telemetry" ? Visibility.Visible : Visibility.Collapsed;
+            bool voice = name == "Voice Alerts";   // v146: wide - takes the side panel's column too
+            voicePanel.Visibility = voice ? Visibility.Visible : Visibility.Collapsed;
+            gsSide.Visibility = voice ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumnSpan(gsMain, voice ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, voice ? 0 : 18, 0);
+            if (voice) VoiceRefresh();
             if (name == "Keybinds") KbRefresh();
             if (name == "Telemetry") TelRefresh();
         }
@@ -314,7 +322,7 @@ namespace StarMaster {
                         SecondScreen.Start(); GrpcStream.Start(); ScreenRefresh();
                     }));
                 });
-            } else { SecondScreen.Stop(); GrpcStream.Stop(); }
+            } else { SecondScreen.Stop(); if (!voiceOn) GrpcStream.Stop(); }   // v146: voice alerts read the same stream
             ScreenRefresh();
         }
         void ScreenRefresh() {

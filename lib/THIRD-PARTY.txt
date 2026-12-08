@@ -17,3 +17,9 @@ Not shipped, downloaded on demand (from the official releases, checksum-pinned):
     GPL-2.0 with an IOCTL-interface exception. https://pawnio.eu  https://github.com/namazso/PawnIO
     Installed once by StarMaster's one-time sensor setup (PawnIO_setup.exe -install -silent).
   PresentMon 2.4.1 (Intel) - the FPS capture. MIT. https://github.com/GameTechDev/PresentMon
+
+Shipped in the voice\ folder (Voice Alerts, v146):
+  SC Betty by TurboSock - https://github.com/TurboSock/sc-betty
+    Alert logic ported to C# from SC Betty's code (MIT, Copyright (c) 2026 TurboSock).
+    Sounds: "TurboSock / SC Betty", CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), unmodified.
+    Full credits and licence text: voice\CREDITS.txt

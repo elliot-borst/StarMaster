@@ -289,6 +289,8 @@ namespace StarMaster {
             File.Delete(unsignedExe);
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
 
+            VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)
+
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;
         }

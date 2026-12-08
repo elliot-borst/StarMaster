@@ -218,3 +218,63 @@ namespace StarMaster {
         }
     }
 }
+
+namespace StarMaster {
+    // v146: runs the voice alerts in the background (betty/__main__.py cmd_run): every telemetry frame goes through the
+    // game state + engine on the telemetry thread, and a 20 Hz ticker keeps the timers running between frames.
+    public static class VoiceHost {
+        static readonly object gate = new object();
+        static VGameState state; static VEngine engine; static ShipClasses ships; static List<KeyValuePair<string, string>> weaponNames;
+        public static VoiceAudio Audio;
+        public static readonly List<VAlert> Catalog = VAlerts.Catalog();
+        static volatile bool on; static double lastFrame = -1;
+        public static volatile string LastError;
+
+        public static void Init(string folder) {
+            Audio = new VoiceAudio(folder);
+            ships = ShipClasses.Standard(ShipClasses.LoadDb(Path.Combine(folder, "ships.txt")));
+            weaponNames = ShipClasses.LoadWeapons(Path.Combine(folder, "weapons.txt"));
+        }
+        public static bool On { get { return on; } }
+        public static void SetOn(bool v) {
+            if (Audio == null) return;
+            lock (gate) {
+                if (v == on) return;
+                on = v;
+                if (v) {
+                    state = new VGameState(ShipClasses.WingGuns, weaponNames) { ProtoZeros = true };
+                    engine = new VEngine(Audio, ships, Catalog);
+                    lastFrame = -1;
+                    new Thread(Ticker) { IsBackground = true, Name = "StarMaster voice alerts" }.Start();
+                } else { state = null; engine = null; Audio.Stop(); }
+            }
+        }
+        public static void OnFrame(Dictionary<string, object> m) {
+            if (!on) return;
+            lock (gate) {
+                if (engine == null) return;
+                double t = VoiceAudio.Now;
+                try { state.Update(m, t); engine.Tick(state, t); lastFrame = t; } catch (Exception e) { LastError = e.GetType().Name + ": " + e.Message; }
+            }
+        }
+        static void Ticker() {
+            while (on) {
+                Thread.Sleep(50);
+                lock (gate) {
+                    if (engine == null) return;
+                    double t = VoiceAudio.Now;
+                    try { state.Tick(t); engine.Tick(state, t); } catch (Exception e) { LastError = e.GetType().Name + ": " + e.Message; }
+                }
+            }
+        }
+        // for the UI: ship, its size class, why ground alerts are off, the alerts sounding now
+        public static bool Snapshot(out string ship, out string cls, out string groundOff, out List<string> active) {
+            lock (gate) {
+                ship = null; cls = null; groundOff = null; active = new List<string>();
+                if (engine == null) return false;
+                ship = engine.ShipModel; cls = engine.ShipClass; groundOff = engine.GroundOff; active = engine.ActiveAlerts();
+                return lastFrame >= 0 && VoiceAudio.Now - lastFrame < 3;
+            }
+        }
+    }
+}

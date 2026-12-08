@@ -182,18 +182,21 @@ namespace StarMaster {
     public static class GrpcStream {
         public const string Host = "127.0.0.1"; public const int Port = 2942;
         const string Path = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream";
-        static Thread thread; static volatile bool run;
-        public static void Start() { if (run) return; run = true; thread = new Thread(Loop) { IsBackground = true, Name = "StarMaster telemetry" }; thread.Start(); }
+        static Thread thread; static volatile bool run; static volatile int gen;
+        // v146: a generation number, so a quick Stop + Start (second screen and voice alerts share this stream) can't leave
+        // the old thread running next to the new one
+        static bool Live(int g) { return run && g == gen; }
+        public static void Start() { if (run) return; run = true; int g = ++gen; thread = new Thread(delegate () { Loop(g); }) { IsBackground = true, Name = "StarMaster telemetry" }; thread.Start(); }
         public static void Stop() { run = false; }
 
-        static void Loop() {
-            while (run) {
-                try { RunOnce(); }
-                catch (Exception ex) { LiveState.Status = "Waiting for the game (" + Short(ex) + ")"; }
-                LiveState.Connected = false;
-                for (int i = 0; i < 30 && run; i++) Thread.Sleep(100);   // retry every ~3 s
+        static void Loop(int g) {
+            while (Live(g)) {
+                try { RunOnce(g); }
+                catch (Exception ex) { if (Live(g)) LiveState.Status = "Waiting for the game (" + Short(ex) + ")"; }
+                if (Live(g)) LiveState.Connected = false;
+                for (int i = 0; i < 30 && Live(g); i++) Thread.Sleep(100);   // retry every ~3 s
             }
-            LiveState.Status = "Off";
+            if (!run) { LiveState.Status = "Off"; LiveState.Connected = false; }
         }
         static string Short(Exception ex) {
             SocketException se = ex as SocketException;
@@ -212,7 +215,7 @@ namespace StarMaster {
         }
         static void ReadExact(Stream s, byte[] buf, int n) { int got = 0; while (got < n) { int r = s.Read(buf, got, n - got); if (r <= 0) throw new IOException("connection closed"); got += r; } }
 
-        static void RunOnce() {
+        static void RunOnce(int g) {
             using (TcpClient tc = new TcpClient()) {
                 IAsyncResult ar = tc.BeginConnect(Host, Port, null, null);
                 if (!ar.AsyncWaitHandle.WaitOne(2000)) throw new IOException("telemetry service not running - is the game open with telemetry on?");
@@ -237,7 +240,7 @@ namespace StarMaster {
                 LiveState.Status = "Connected to the game";
                 byte[] hdr = new byte[9]; byte[] payload = new byte[16384 * 4];
                 MemoryStream acc = new MemoryStream(); long consumed = 0;
-                while (run) {
+                while (Live(g)) {
                     ReadExact(s, hdr, 9);
                     int len = (hdr[0] << 16) | (hdr[1] << 8) | hdr[2]; byte type = hdr[3], flags = hdr[4];
                     int sid = ((hdr[5] & 0x7F) << 24) | (hdr[6] << 16) | (hdr[7] << 8) | hdr[8];
@@ -268,7 +271,7 @@ namespace StarMaster {
                 int mlen = (b[p + 1] << 24) | (b[p + 2] << 16) | (b[p + 3] << 8) | b[p + 4];
                 if (len - p - 5 < mlen) break;
                 if (b[p] == 0) {
-                    try { LiveState.OnMessage(TelemetrySchema.Decode(b, p + 5, p + 5 + mlen, "TelemetryStreamResponse")); LiveState.Connected = true; }
+                    try { Dictionary<string, object> msg = TelemetrySchema.Decode(b, p + 5, p + 5 + mlen, "TelemetryStreamResponse"); LiveState.OnMessage(msg); LiveState.Connected = true; VoiceHost.OnFrame(msg); }
                     catch { }   // one bad message never stops the stream
                 }
                 p += 5 + mlen;

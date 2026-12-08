@@ -84,14 +84,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .wtop p { flex: none; }
 .wtop .chip { font-size: .72rem; padding: .2rem .5rem; }
 .wtop p span { color: var(--dim); font-size: .85rem; }
-.wtop .chips { justify-content: flex-end; }
-.weapons { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(2.2rem, 1fr); gap: .4rem; }
-.weapon { display: flex; align-items: center; gap: .6rem; padding: .3rem .7rem; border-radius: .6rem; background: var(--inset); border: 1px solid var(--line); min-width: 0; }
-.weapon .n { flex: 1; min-width: 0; font-size: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weapon .x { font: 600 .95rem var(--mono); color: var(--dim); flex: none; }
-.weapon .pips { display: flex; gap: .3rem; flex: none; }
-.weapon .s { width: .8rem; height: .8rem; border-radius: 50%; background: var(--line2); flex: none; }
-.weapon .s.ready { background: var(--good); } .weapon .s.pw { background: var(--warn); }
+.wtop p + p b { font-size: 1.3rem; } .wtop p + p span + b { margin-left: .5rem; }
+/* v124: one row per weapon: size | name | state */
+.weapons { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .35rem; }
+.weapon { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: 0 .6rem 0 0; border-radius: .55rem; background: var(--inset); border: 1px solid var(--line); min-width: 0; overflow: hidden; }
+.weapon .sz { align-self: stretch; display: grid; place-items: center; font: 700 1rem var(--mono); color: var(--text); background: var(--card2); border-right: 1px solid var(--line); }
+.weapon .n { min-width: 0; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weapon .st { display: flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--dim); white-space: nowrap; }
+.weapon .st::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line2); }
+.weapon .st.ready { color: var(--good); } .weapon .st.ready::before { background: var(--good); }
+.weapon .st.pw { color: var(--warn); }
+.weapons.two .st { font-size: 0; gap: 0; } .weapons.two .weapon { grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: .4rem; } .weapon .st.pw::before { background: var(--warn); }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .empty { color: var(--faint); font-size: .85rem; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
@@ -247,9 +250,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   <section class="card ship-only" id="cAssist"><h2>Flight assists</h2><div class="chips fill" id="assists"></div></section>
 
   <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
-    <div class="wtop"><p><b id="wReady">--</b><span>ready</span></p><div class="chips" id="wSet"></div></div>
+    <div class="wtop"><p><b id="wReady">--</b><span>ready</span></p><p><b id="decoy">--</b><span>decoys</span><b id="noise">--</b><span>noise</span></p></div>
     <div class="weapons fill" id="weapons"></div>
-    <div class="cm big"><div><b id="decoy">--</b><span>decoys</span></div><div><b id="noise">--</b><span>noise</span></div></div>
   </section>
 
   <section class="card perf" id="cPerf"><h2>Performance <span class="sub" data-p="names">from StarMaster</span></h2>
@@ -381,20 +383,20 @@ function render(d) {
   }
   const w = d.weapons || {}, wl = $("weapons"); wl.textContent = "";
   $("preset").textContent = w.preset_name || "";
-  // v123: summary + settings, then one row per weapon type with a light per gun
+  // v124: one row per weapon - size (from the name's "S4"), name, state; two columns when one won't fit
   const wsAll = w.weapons || [], nReady = wsAll.filter(x => x.ready_to_fire).length;
   $("wReady").textContent = wsAll.length ? nReady + "/" + wsAll.length : "--";
-  const wset = $("wSet"), wsg = w.settings || {}; wset.textContent = "";
-  if (wsAll.length) { wset.appendChild(chip(wsg.gimbals_locked ? "Gimbals locked" : "Gimbals free", "ready")); wset.appendChild(chip(wsg.staggered_fire ? "Staggered fire" : "Linked fire", "ready")); }
-  const groups = []; wsAll.forEach(x => { const nm = nice(x.name).replace(/^[A-Z]{3,5} /, ""); let gq = groups.find(q => q.nm === nm); if (!gq) groups.push(gq = { nm: nm, full: nice(x.name), guns: [] }); gq.guns.push(x); });
-  groups.forEach(gq => { const r = document.createElement("div"); r.className = "weapon";
-    const n = document.createElement("span"); n.className = "n"; n.textContent = gq.nm; n.title = gq.full; r.appendChild(n);
-    if (gq.guns.length > 1) { const x = document.createElement("span"); x.className = "x"; x.textContent = "\u00d7" + gq.guns.length; r.appendChild(x); }
-    const pp = document.createElement("span"); pp.className = "pips";
-    gq.guns.forEach(x => { const s = document.createElement("span"); s.className = "s " + (x.ready_to_fire ? "ready" : x.is_powered ? "pw" : ""); s.title = x.ready_to_fire ? "ready" : x.is_powered ? "powered, not ready" : "off"; pp.appendChild(s); });
-    r.appendChild(pp); wl.appendChild(r); });
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), rowsFit = Math.max(1, Math.floor((wl.clientHeight + 0.35 * rem) / (1.8 * rem)));
+  const cols = wsAll.length > rowsFit ? 2 : 1; wl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))"; wl.classList.toggle("two", cols === 2);
+  wsAll.forEach(x => { const r = document.createElement("div"); r.className = "weapon";
+    let nm = nice(x.name).replace(/^[A-Z]{3,5} /, ""); const m = nm.match(/\s*\bS(\d{1,2})\b/); if (m) nm = nm.replace(m[0], "").trim();
+    const sz = document.createElement("span"); sz.className = "sz"; sz.textContent = m ? "S" + m[1] : "--"; r.appendChild(sz);
+    const n = document.createElement("span"); n.className = "n"; n.textContent = nm; n.title = nice(x.name); r.appendChild(n);
+    const st = document.createElement("span"); st.className = "st " + (x.ready_to_fire ? "ready" : x.is_powered ? "pw" : ""); st.textContent = x.ready_to_fire ? "ready" : x.is_powered ? "powered" : "off"; r.appendChild(st);
+    wl.appendChild(r); });
+  const groups = { length: Math.ceil(wsAll.length / cols) };   // rows needed, for the fit check below
   if (!(w.weapons || []).length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No weapons reported."; wl.appendChild(e); }
-  else if (groups.length * 2.6 * parseFloat(getComputedStyle(document.documentElement).fontSize) > wl.clientHeight + 1) {   // no room for every type's row: show a count instead (the page never scrolls)
+  else if (groups.length * 1.6 * rem > wl.clientHeight + 1) {   // no room for every type's row: show a count instead (the page never scrolls)
     const ws = w.weapons, ready = ws.filter(x => x.ready_to_fire).length; wl.textContent = "";
     const e = document.createElement("div"); e.className = "big"; e.style.gridTemplateColumns = "1fr 1fr";
     e.innerHTML = '<div><b></b><span>weapons</span></div><div><b></b><span>ready</span></div>';
@@ -486,7 +488,7 @@ if (demo) {
       flight: { state: { is_landed: false, gear: (Math.floor(t) % 8 < 4) ? 3 : 1, vtol: 1 }, settings: { ifcs_coupled: { enabled: true, active: true }, ifcs_esp: { enabled: true, active: true }, ifcs_g_safe: { enabled: true, active: true }, ifcs_speed_limiter: { enabled: true, active: true }, ifcs_cruise_mode: {}, ifcs_proximity_assist: { enabled: true }, ifcs_stability: { enabled: true, active: true } },
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
-    weapons: { settings: { gimbals_locked: true, staggered_fire: false }, weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
+    weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
     actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);

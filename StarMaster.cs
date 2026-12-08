@@ -1491,7 +1491,7 @@ namespace StarMaster {
             if (nCode >= 0 && want != 0) {
                 int vk = Marshal.ReadInt32(lParam), flags = Marshal.ReadInt32(lParam, 8), m = wParam.ToInt32();
                 if (vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
-                    bool mods = (GetAsyncKeyState(0x10) | GetAsyncKeyState(0x11) | GetAsyncKeyState(0x12) | GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) < 0;
+                    bool mods = ((int)GetAsyncKeyState(0x10) | (int)GetAsyncKeyState(0x11) | (int)GetAsyncKeyState(0x12) | (int)GetAsyncKeyState(0x5B) | (int)GetAsyncKeyState(0x5C)) < 0;   // a held key = high bit = negative short
                     if (m == 0x100 || m == 0x104) {   // key down
                         if (!mods) { if (!hookDown) { hookDown = true; Dispatcher.BeginInvoke(new Action(ToggleOverlayHotkey)); } return new IntPtr(1); }
                     } else if (m == 0x101 || m == 0x105) {   // key up

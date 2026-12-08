@@ -34,13 +34,23 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .dot.on { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .dot.warn { background: var(--warn); }
 .grid { flex: 1; min-height: 0; display: grid; gap: .6rem; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+/* v141 (owner): landscape middle row (lamps, power, assists) shorter, bottom row (weapons, shields) taller */
+@media (orientation: landscape) { #shipView { grid-template-rows: minmax(0, 1fr) minmax(0, .78fr) minmax(0, 1.22fr); } #cAssist .psys > div { gap: .2rem; padding: .15rem .35rem; } #cAssist .psys b { font-size: .86rem; line-height: 1.05; } }
 @media (orientation: portrait) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); } }
-@media (orientation: portrait) and (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); } #clock { display: none; } }
+@media (orientation: portrait) and (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); } #clock { display: none; }
+  #shipView { grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-flow: dense; } #cFlight, #cControls { grid-column: span 2; }
+  /* v141: the phone packs 13 slots into 7 rows - compact the dense cards */
+  #cControls .controls { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .weapons.two .am { display: none; } .weapons.two .weapon.sn { grid-template-columns: minmax(0, 1fr) auto; padding-left: .45rem; } .weapons.two .weapon.sn .sz { display: none; }
+  #shipView .sgrid { gap: .3rem; } #shipView .sgrid > div { padding: .1rem .3rem; } #shipView .sgrid span { font-size: .6rem; gap: .25rem; } #shipView .sgrid b { font-size: .95rem; } #shipView .sgrid em { font-size: .5rem; } #shipView .sgrid em::before { width: .45rem; height: .45rem; }
+  #shipView .pgrid { gap: .3rem; } #shipView .pgrid > div { padding: .05rem .3rem .15rem; row-gap: 0; } #shipView .pgrid span { font-size: .5rem; } #shipView .pgrid b { font-size: .85rem; } #shipView .pgrid .bar { height: .25rem; }
+  #shipView .shgrid { gap: .25rem; } #shipView .shgrid span { font-size: .62rem; } #shipView .shgrid b { font-size: .95rem; } #shipView .shgrid em { font-size: .52rem; }
+  #shipView .wstats b { font-size: 1.15rem; } #shipView .wstats .wf b { font-size: .68rem; } #shipView .wstats span { font-size: .6rem; } }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: .9rem; padding: .6rem .75rem .7rem; overflow: hidden; display: flex; flex-direction: column; gap: .5rem; }
 .card.span2 { grid-column: span 2; }
-/* v139 (owner): landscape ship view order - Fuel | Flight (wide) | Health, Power | Lamps (wide) | Assists, Performance | Weapons | Status | Controls.
+/* v141 (owner): landscape ship view order - Fuel | Flight | Status | Health, Power | Lamps (wide) | Assists, Performance | Weapons | Shields | Controls.
    Portrait / phone keep the source order (their column counts differ). */
-@media (orientation: landscape) { #cFuel { order: 1; } #cFlight { order: 2; } #cPilot { order: 3; } #cPower { order: 4; } #cLamps { order: 5; } #cAssist { order: 6; } #cPerf { order: 7; } #cWeapons { order: 8; } #cEvents { order: 9; } #cControls { order: 10; } }
+@media (orientation: landscape) { #cFuel { order: 1; } #cFlight { order: 2; } #cEvents { order: 3; } #cPilot { order: 4; } #cPower { order: 5; } #cLamps { order: 6; } #cAssist { order: 7; } #cPerf { order: 8; } #cWeapons { order: 9; } #cShields { order: 10; } #cControls { order: 11; } }
 .card h2 { flex: none; margin: 0; font-size: .72rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .card h2 .sub { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; }
 .fill { flex: 1; min-height: 0; overflow: hidden; }
@@ -51,15 +61,16 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 /* v122: Flight = two hero readouts (speed, altitude) over four tiles (heading, vertical, G, atmosphere) */
 /* v133 (owner): flight values on the left as a 3x2 of equal tiles (speed, altitude, heading / vertical, g-force, atmosphere),
    the ship-state pills as a narrow column down the right */
-.flwrap { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: .45rem; }
-.fl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: .45rem; min-height: 0; }
-.fl > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .4rem .6rem; display: flex; flex-direction: column; justify-content: center; gap: .2rem; overflow: hidden; min-width: 0; }
-.fl span { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
-.fl em { font-style: normal; font-size: .78rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fl b { font: 650 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.fl .fhero p { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
-.fl .fhero b { font-size: 2.3rem; }
-.fl .fhero i { font-style: normal; font-size: 1rem; color: var(--dim); }
+/* v141 (owner): Flight is one square - 2x3 readouts + the ship-state column */
+.flwrap { display: grid; grid-template-columns: minmax(0, 1fr) 5.8rem; gap: .4rem; }
+.fl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: .4rem; min-height: 0; }
+.fl > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .25rem .45rem; display: flex; flex-direction: column; justify-content: center; gap: .15rem; overflow: hidden; min-width: 0; }
+.fl span { font-size: .62rem; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); white-space: nowrap; }
+.fl em { font-style: normal; font-size: .66rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl b { font: 650 1.35rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fl .fhero p { margin: 0; display: flex; align-items: baseline; gap: .3rem; min-width: 0; }
+.fl .fhero b { font-size: 1.35rem; }
+.fl .fhero i { font-style: normal; font-size: .75rem; color: var(--dim); }
 .fl .bar { height: .45rem; }
 .big span { font-size: .75rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rows { display: grid; gap: .45rem; align-content: start; }
@@ -84,11 +95,14 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .chip.off { text-decoration: line-through; }
 /* v123: weapons grouped by type - one full-width row per type, a status light per gun */
 /* v131: small stat cells instead of the big N/M ready (owner): fire mode, missiles (when the game sends any), decoys, noise */
-.wstats { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: .4rem; }
-.wstats > div { background: var(--inset); border: 1px solid var(--line); border-radius: .55rem; padding: .25rem .5rem; min-width: 0; }
-.wstats > div[hidden] { display: none; } .wstats > div:first-child { grid-column: span 2; }
-.wstats span { display: block; font-size: .68rem; color: var(--dim); white-space: nowrap; }
-.wstats b { display: block; font: 650 1.05rem/1.2 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* v141 (owner): icons; Fire mode narrower, Decoys / Noise bigger */
+.wstats { flex: none; display: flex; gap: .4rem; }
+.wstats > div { flex: 1.3 1 0; background: var(--inset); border: 1px solid var(--line); border-radius: .55rem; padding: .3rem .5rem; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .1rem; }
+.wstats > div[hidden] { display: none; } .wstats > div.wf { flex: none; }
+.wstats span { display: flex; align-items: center; gap: .3rem; font-size: .72rem; color: var(--dim); white-space: nowrap; }
+.wstats span .ic { font-size: 1.05rem; }
+.wstats b { display: block; font: 650 1.6rem/1.1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wstats .wf b { font: 700 .8rem/2 var(--mono); letter-spacing: .05em; text-transform: uppercase; }
 .wstats b.low { color: var(--bad); }
 .wtop { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
 .wtop p { margin: 0; display: flex; align-items: baseline; gap: .4rem; }
@@ -99,14 +113,15 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .wtop p + p b { font-size: 1.3rem; } .wtop p + p span + b { margin-left: .5rem; }
 /* v124: one row per weapon: size | name | state */
 .weapons { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); gap: .35rem; }
-.weapon { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: 0 .6rem 0 0; border-radius: .55rem; background: var(--inset); border: 1px solid var(--line); min-width: 0; overflow: hidden; }
+.weapon { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; padding: 0 .6rem 0 0; border-radius: .55rem; background: var(--inset); border: 1px solid var(--line); min-width: 0; overflow: hidden; }
 .weapon .sz { align-self: stretch; display: grid; place-items: center; font: 700 1rem var(--mono); color: var(--text); background: var(--card2); border-right: 1px solid var(--line); }
 .weapon .n { min-width: 0; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .weapon .st { display: flex; align-items: center; gap: .35rem; font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
 .weapon .st::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
 .weapon .st.ready { color: var(--good); } .weapon .st.ready::before { background: var(--good); }
 .weapon .st.pw { color: var(--warn); }
-.weapons.two .st { font-size: 0; gap: 0; } .weapons.two .weapon { grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: .4rem; } .weapon .st.pw::before { background: var(--warn); }
+.weapon .am { font: 600 .75rem var(--mono); color: var(--faint); border: 1px dashed var(--line2); border-radius: .35rem; padding: 0 .3rem; }
+.weapons.two .st { font-size: 0; gap: 0; } .weapons.two .weapon { grid-template-columns: 2.2rem minmax(0, 1fr) auto auto; gap: .4rem; } .weapon .st.pw::before { background: var(--warn); }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .empty { color: var(--faint); font-size: .85rem; }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
@@ -158,6 +173,8 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .ic { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; flex: none; font-style: normal; }
 .ic svg { width: 100%; height: 100%; display: block; }
 .ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; }
+.ic[data-ic="grav"] { color: #b49cff; } .ic[data-ic="air"] { color: #7fe0d0; } .ic[data-ic="rad"] { color: #f2c94c; } .ic[data-ic="press"] { color: #ff9fd8; }
+.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="shield"] { color: #5ec8ff; }
 .vt.low .ic { color: #fff; }
 .card h2 .ic { font-size: 1.3rem; margin-right: .1rem; }
 @media (orientation: portrait) and (max-width: 600px) { .vt b { font-size: 1.25rem; } .vt { padding: .25rem .4rem; gap: .15rem; } .vt p { font-size: .7rem; } }
@@ -193,8 +210,8 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
 #shipChips { display: flex; flex-direction: column; gap: .3rem; min-height: 0; }
 #shipChips > div { flex: 1 1 0; min-height: 0; border-radius: .5rem; padding: .1rem .4rem; gap: .15rem; }
-#shipChips b { font-size: .85rem; } #shipChips em { font-size: .66rem; }
-@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } #shipChips b { font-size: .62rem; } #shipChips em { font-size: .5rem; gap: .2rem; } #shipChips em::before { width: .45rem; height: .45rem; } #shipChips > div { gap: .05rem; padding: 0 .25rem; } .fl .fhero b { font-size: 1.5rem; } }
+#shipChips b { font-size: .72rem; } #shipChips em { font-size: .56rem; gap: .25rem; } #shipChips em::before { width: .5rem; height: .5rem; }
+@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } .fl { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } #shipChips b { font-size: .62rem; } #shipChips em { font-size: .5rem; gap: .2rem; } #shipChips em::before { width: .45rem; height: .45rem; } #shipChips > div { gap: .05rem; padding: 0 .25rem; } .fl .fhero b { font-size: 1.5rem; } }
 .big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
@@ -212,9 +229,22 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
 /* v125: ship Status card - vitals with bars on top, environment with a worded state below */
+/* v141 (owner): Shields card - four faces around the shield state; faces are placeholders until the game sends shield HP */
+.shgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: .4rem; }
+.shgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .2rem .45rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .2rem; min-width: 0; overflow: hidden; }
+.shgrid > div.ph { border-style: dashed; }
+.shgrid > div.ph b, .shgrid > div.ph .bar { opacity: .45; }
+.shgrid span { font-size: .78rem; color: var(--dim); white-space: nowrap; }
+.shgrid b { font: 650 1.3rem/1 var(--mono); }
+.shgrid .bar { align-self: stretch; height: .4rem; background: var(--card2); }
+.shgrid em { font: 700 .68rem var(--mono); letter-spacing: .06em; font-style: normal; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .3rem; white-space: nowrap; }
+.shgrid em::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--line2); flex: none; }
+.shgrid em.good { color: var(--good); } .shgrid em.good::before { background: var(--good); box-shadow: 0 0 .4rem var(--good); }
+.shgrid em.warn { color: var(--warn); } .shgrid em.warn::before { background: var(--warn); }
+.shgrid em.bad { color: var(--bad); } .shgrid em.bad::before { background: var(--bad); }
 .sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
 .sgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .6rem; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; text-align: center; overflow: hidden; min-width: 0; }
-.sgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }
+.sgrid span { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--text); white-space: nowrap; }
 .sgrid b { font: 650 2.2rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; overflow: hidden; text-overflow: ellipsis; }
 .sgrid b small { font-size: .55em; color: var(--dim); margin-left: .15em; }
 .sgrid .bar { background: var(--card2); height: .55rem; }
@@ -303,7 +333,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 
 <main class="grid" id="shipView">
   <!-- v111 rebalance: fuel + health big, ship state folded into Flight, lamps across two slots -->
-  <section class="card span2 ship-only" id="cFlight"><h2>Flight</h2>
+  <section class="card ship-only" id="cFlight"><h2>Flight</h2>
     <div class="flwrap fill"><div class="fl">
       <div class="fhero"><span>Speed</span><p><b id="speed">0</b><i>m/s</i></p><em id="speedKmh">0 km/h</em></div>
       <div class="fhero"><span id="altLabel">Altitude</span><p><b id="alt">--</b><i id="altUnit">m</i></p><em id="altNote"></em></div>
@@ -341,7 +371,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   <section class="card ship-only" id="cAssist"><h2>Flight assists <span class="sub" id="assistSub"></span></h2><div class="psys fill" id="assists"></div></section>
 
   <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
-    <div class="wstats"><div><span>Fire mode</span><b id="wFire">--</b></div><div id="wMislBox" hidden><span>Missiles</span><b id="wMisl">--</b></div><div><span>Decoys</span><b id="decoy">--</b></div><div><span>Noise</span><b id="noise">--</b></div></div>
+    <div class="wstats"><div class="wf"><span><i class="ic" data-ic="fire"></i>Fire mode</span><b id="wFire">--</b></div><div id="wMislBox" title="The game doesn't send missiles yet (checked in gun mode)"><span><i class="ic" data-ic="missile"></i>Missiles</span><b id="wMisl">--</b></div><div><span><i class="ic" data-ic="decoy"></i>Decoys</span><b id="decoy">--</b></div><div><span><i class="ic" data-ic="noise"></i>Noise</span><b id="noise">--</b></div></div>
     <div class="weapons fill" id="weapons"></div>
   </section>
 
@@ -359,12 +389,22 @@ header { flex: none; display: flex; align-items: center; justify-content: center
     </div>
   </section>
 
+  <section class="card ship-only" id="cShields"><h2><i class="ic" data-ic="shield"></i>Shields <span class="sub">HP not sent by the game yet</span></h2>
+    <div class="shgrid fill">
+      <div class="ph" style="grid-area:1/2"><span>Front</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="ph" style="grid-area:2/1"><span>Left</span><b>--</b><div class="bar"><i></i></div></div>
+      <div style="grid-area:2/2"><span>Shields</span><em id="shState"></em></div>
+      <div class="ph" style="grid-area:2/3"><span>Right</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="ph" style="grid-area:3/2"><span>Rear</span><b>--</b><div class="bar"><i></i></div></div>
+    </div>
+  </section>
+
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
     <div class="sgrid fill">
-      <div><span>Gravity</span><b id="grav">--</b><em id="gravW"></em></div>
-      <div><span>Air</span><b id="air">--</b><em id="airW"></em></div>
-      <div><span>Radiation</span><b id="rad">--</b><em id="radW"></em></div>
-      <div><span>Pressure</span><b id="press">--</b><em></em></div>
+      <div><span><i class="ic" data-ic="grav"></i>Gravity</span><b id="grav">--</b><em id="gravW"></em></div>
+      <div><span><i class="ic" data-ic="air"></i>Air</span><b id="air">--</b><em id="airW"></em></div>
+      <div><span><i class="ic" data-ic="rad"></i>Radiation</span><b id="rad">--</b><em id="radW"></em></div>
+      <div><span><i class="ic" data-ic="press"></i>Pressure</span><b id="press">--</b><em></em></div>
     </div>
   </section>
 
@@ -391,13 +431,33 @@ const num = (v, d) => v == null || !isFinite(v) ? "--" : Number(v).toFixed(d);
 const pct = v => v == null ? "--" : Math.round(v * 100) + "%";
 const setBar = (id, frac) => { $(id).querySelector("i").style.width = Math.max(0, Math.min(1, frac || 0)) * 100 + "%"; };
 const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
+// v141: real item names. The game sends ESPR_BallisticCannon_S4_<id>; StarMaster looks the class up in the game's global.ini.
+const itemCls = name => (name || "").replace(/_\d{6,}$/, ""), itemNames = {}, askedNames = {};
+const realName = (name, short) => { const o = itemNames[itemCls(name).toLowerCase()]; return o ? (short && o.s) || o.n : null; };
+function askNames(list) {
+  const want = [...new Set(list.map(itemCls).filter(c => c && !(c.toLowerCase() in askedNames)))];
+  if (!want.length) return; want.forEach(c => askedNames[c.toLowerCase()] = 1);
+  if (/demo/.test(location.search)) { const D = { espr_ballisticcannon_s4: { n: "Deadbolt IV Cannon", s: "Deadbolt-4" }, espr_ballisticcannon_s3: { n: "Deadbolt III Cannon", s: "Deadbolt-3" }, taln_marksman_missile_s3: { n: "Marksman III Missile" } }; want.forEach(c => { if (D[c.toLowerCase()]) itemNames[c.toLowerCase()] = D[c.toLowerCase()]; }); return; }
+  fetch("/api/names?c=" + encodeURIComponent(want.join(","))).then(r => r.json()).then(o => { for (const k in o) itemNames[k.toLowerCase()] = o[k]; })
+    .catch(() => want.forEach(c => delete askedNames[c.toLowerCase()]));
+}
 // game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
 // v137: vitals icons (inline SVG, drawn in the icon's colour)
 const ICONS = {
   heart: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.6 4.5c2.1 0 3.6 1.2 5.4 3.1 1.8-1.9 3.3-3.1 5.4-3.1 3.6 0 5.7 3.9 4.2 7.3C19.5 16.4 12 21 12 21z"/></svg>',
   o2: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5" fill="none" stroke="currentColor" stroke-width="1.8"/><text x="10.3" y="15.6" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="10.5" fill="currentColor">O</text><text x="16.6" y="18" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="700" font-size="6.5" fill="currentColor">2</text></svg>',
   food: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.2 2.5a6.3 6.3 0 0 0-6 8.3l-3.6 3.6a2.3 2.3 0 1 0-1.4 3.3 2.3 2.3 0 1 0 3.3 1.4l3.6-3.6a6.3 6.3 0 1 0 4.1-13z"/></svg>',
-  drop: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5S5.5 10 5.5 14.6a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/></svg>'
+  drop: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.5S5.5 10 5.5 14.6a6.5 6.5 0 0 0 13 0C18.5 10 12 2.5 12 2.5z"/></svg>',
+  // v141: Status + Weapons icons
+  grav: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5M4 19.5h16"/></svg>',
+  air: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 8h10.5a3 3 0 1 0-3-3M3 12.5h15a3 3 0 1 1-3 3M3 17h7"/></svg>',
+  rad: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M15.60 12.00L22.00 12.00A10 10 0 0 0 17.00 3.34L13.80 8.88A3.6 3.6 0 0 1 15.60 12.00ZM10.20 8.88L7.00 3.34A10 10 0 0 0 2.00 12.00L8.40 12.00A3.6 3.6 0 0 1 10.20 8.88ZM10.20 15.12L7.00 20.66A10 10 0 0 0 17.00 20.66L13.80 15.12A3.6 3.6 0 0 1 10.20 15.12Z"/><circle cx="12" cy="12" r="2.1" fill="currentColor"/></svg>',
+  press: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3.5 17a8.5 8.5 0 1 1 17 0M12 17l4.2-5.2"/><circle cx="12" cy="17" r="1.6" fill="currentColor"/></svg>',
+  fire: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/></svg>',
+  decoy: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
+  noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="2" fill="currentColor"/><path d="M9.5 8a5.5 5.5 0 0 1 0 8M13 5a10 10 0 0 1 0 14M16.5 2.5a14 14 0 0 1 0 19"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 4 5v6.2c0 5 3.4 9.4 8 10.8 4.6-1.4 8-5.8 8-10.8V5z"/></svg>',
+  missile: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.5 3.5c-3.6.2-6.6 1.6-9 4l-4.2 4.3-3.1-.4L2.5 13l3.8 1.6-.9.9 3.1 3.1.9-.9L11 21.5l1.6-1.7-.4-3.1 4.3-4.2c2.4-2.4 3.8-5.4 4-9z"/></svg>'
 };
 document.querySelectorAll(".ic[data-ic]").forEach(e => e.innerHTML = ICONS[e.dataset.ic] || "");
 const LAMP_NAME = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Radar", prox: "Proximity", hit: "Hit", misl: "Missile lock" };
@@ -481,6 +541,10 @@ function render(d) {
     $("nB").className = bo.engaged ? "on" : bo.critical ? "bad" : "";
     $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
+    { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level
+      const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
+      const [w, c] = lv >= 5 ? ["critical", "bad"] : lv >= 3 ? ["warning", "warn"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
+      e.textContent = w; e.className = c; }
     const pw = st.power || {};
     // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);
     // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all
@@ -527,16 +591,19 @@ function render(d) {
   $("preset").textContent = w.preset_name || "";
   // v124: one row per weapon - size (from the name's "S4"), name, state; two columns when one won't fit
   // v131: missiles (if the game ever lists them - seen live: a Hornet in gun mode lists only its cannons) get their own cell
-  const isMsl = x => /missile|torpedo|\bmsl\b|^misl/i.test(nice(x.name || ""));
+  askNames((w.weapons || []).map(x => x.name));
+  const isMsl = x => /missile|torpedo|\bmsl\b|^misl/i.test(nice(x.name || "") + " " + (realName(x.name) || ""));
   const wsAll = (w.weapons || []).filter(x => !isMsl(x)), msl = (w.weapons || []).filter(isMsl), nReady = wsAll.filter(x => x.ready_to_fire).length;
   $("wFire").textContent = d.weapons ? ((w.settings || {}).staggered_fire ? "Staggered" : "Linked") : "--";
-  $("wMislBox").hidden = !msl.length; $("wMisl").textContent = msl.filter(x => x.ready_to_fire).length + "/" + msl.length;
+  $("wMisl").textContent = msl.length ? msl.filter(x => x.ready_to_fire).length + "/" + msl.length : "--";   // v141: always shown (placeholder until the game sends missiles)
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), rowsFit = Math.max(1, Math.floor((wl.clientHeight + 0.35 * rem) / (1.8 * rem)));
   const cols = wsAll.length > rowsFit ? 2 : 1; wl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))"; wl.classList.toggle("two", cols === 2);
   wsAll.forEach(x => { const r = document.createElement("div"); r.className = "weapon";
     let nm = nice(x.name).replace(/^[A-Z]{3,5} /, ""); const m = nm.match(/\s*\bS(\d{1,2})\b/); if (m) nm = nm.replace(m[0], "").trim();
+    const rn = realName(x.name, cols === 2); if (rn) nm = rn; if (cols === 2 && rn && rn !== realName(x.name)) r.classList.add("sn");   // short name carries the size   // v141: the game's own name (Deadbolt IV Cannon) from global.ini
     const sz = document.createElement("span"); sz.className = "sz"; sz.textContent = m ? "S" + m[1] : "--"; r.appendChild(sz);
-    const n = document.createElement("span"); n.className = "n"; n.textContent = nm; n.title = nice(x.name); r.appendChild(n);
+    const n = document.createElement("span"); n.className = "n"; n.textContent = nm; n.title = realName(x.name) || nice(x.name); r.appendChild(n);
+    const am = document.createElement("span"); am.className = "am"; am.textContent = "--"; am.title = "Ammo - not sent by the game yet"; r.appendChild(am);   // v141 placeholder
     const st = document.createElement("span"); st.className = "st " + (x.ready_to_fire ? "ready" : x.is_powered ? "pw" : ""); st.textContent = x.ready_to_fire ? "ready" : x.is_powered ? "powered" : "off"; r.appendChild(st);
     wl.appendChild(r); });
   const groups = { length: Math.ceil(wsAll.length / cols) };   // rows needed, for the fit check below

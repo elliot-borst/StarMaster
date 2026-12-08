@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("140.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("140.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("141.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("141.0.0.0")]
 
 namespace StarMaster {
 
@@ -674,7 +674,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "140";
+        public const string Version = "141";
         public const string VersionDate = "2026-12-09";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -802,7 +802,7 @@ namespace StarMaster {
             updCheckTimer.Tick += delegate { CheckUpdate(true); }; updCheckTimer.Start();
             // v112: a request from this PC (http://127.0.0.1:8420/api/update) checks for an update right away - used after a release
             SecondScreen.UpdateRequested = delegate { Dispatcher.BeginInvoke(new Action(delegate { CheckUpdate(false); })); };
-            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys;   // v119: the second screen's Controls buttons
+            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames;   // v119: the second screen's Controls buttons
             // listen for a second launch wanting to bring us forward (e.g. user re-runs while we're in the tray)
             try {
                 singleInstanceEvent = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, App.ActivateEvent);

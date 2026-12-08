@@ -293,6 +293,7 @@ namespace StarMaster {
         public static volatile string Error;
         public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
         public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
+        public static Func<string, string> Names;   // v141: GET /api/names?c=<class>,<class> -> {"<class>":{"n":"Deadbolt IV Cannon","s":"Deadbolt-4"},...}
         public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
         public static int Clients { get { return clients; } }
@@ -336,6 +337,7 @@ namespace StarMaster {
                     Send(c, 200, "application/json", "{\"checking\":true}"); return;
                 }
                 if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
+                if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
                 if (path == "/api/stream") { Stream(c); return; }
                 Send(c, 404, "text/plain", "not found");

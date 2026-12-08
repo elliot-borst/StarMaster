@@ -230,6 +230,32 @@ namespace StarMaster {
         }
     }
 
+    // v141: real weapon / missile names for the second screen. The telemetry only sends the item's class + instance id
+    // (ESPR_BallisticCannon_S4_974832380122); the game's own name is the item_Name<class> line in
+    // <channel>\data\Localization\english\global.ini (ESPR_BallisticCannon_S4 = "Deadbolt IV Cannon").
+    public static class ItemNames {
+        static readonly Regex Inst = new Regex(@"_\d{6,}$");
+        public static string ClassOf(string name) { return name == null ? "" : Inst.Replace(name.Trim(), ""); }
+        // item_Name<class>=<name> lines -> class -> name (case-insensitive; a ",P" key suffix is ignored; first wins)
+        public static Dictionary<string, string> Parse(string ini) {
+            Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (ini == null) return d;
+            foreach (string raw in ini.Split('\n')) {
+                string l = raw.TrimEnd('\r');
+                if (!l.StartsWith("item_Name", StringComparison.Ordinal)) continue;
+                int eq = l.IndexOf('='); if (eq < 10) continue;
+                string k = l.Substring(9, eq - 9).Trim(); int c = k.IndexOf(','); if (c >= 0) k = k.Substring(0, c);
+                string v = l.Substring(eq + 1).Trim();
+                if (k.Length == 0 || v.Length == 0 || d.ContainsKey(k)) continue;
+                d[k] = v;
+            }
+            return d;
+        }
+        public static string Find(Dictionary<string, string> d, string name) {
+            string v; return d != null && d.TryGetValue(ClassOf(name), out v) ? v : null;
+        }
+    }
+
     // v119: the second screen's Controls buttons. Each one is a game action; the key comes from the player's
     // actionmaps.xml (their rebinds) or, if they never rebound it, the game's default. Defaults + action-map names were
     // read from Data\Libs\Config\defaultProfile.xml inside LIVE's Data.p4k (4.x, 2026-12-08).

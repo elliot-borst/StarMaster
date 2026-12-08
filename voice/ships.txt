@@ -1,0 +1,259 @@
+# RSI ship matrix (public), via SC Betty data/ships.json, downloaded 2026-11-28 20:09. name|maker code|maker|size|type
+Avenger Stalker|AEGS|Aegis Dynamics|Small|Combat
+Avenger Titan|AEGS|Aegis Dynamics|Small|Transporter
+Avenger Titan Renegade|AEGS|Aegis Dynamics|Small|Transporter
+Avenger Warlock|AEGS|Aegis Dynamics|Small|Combat
+Eclipse|AEGS|Aegis Dynamics|Small|Combat
+Gladius|AEGS|Aegis Dynamics|Small|Combat
+Gladius Pirate Edition|AEGS|Aegis Dynamics|Small|Combat
+Gladius Valiant|AEGS|Aegis Dynamics|Small|Combat
+Hammerhead|AEGS|Aegis Dynamics|Large|Combat
+Idris-M|AEGS|Aegis Dynamics|Capital|Combat
+Idris-P|AEGS|Aegis Dynamics|Capital|Combat
+Javelin|AEGS|Aegis Dynamics|Capital|Destroyer
+Nautilus|AEGS|Aegis Dynamics|large|combat
+Nautilus Solstice Edition|AEGS|Aegis Dynamics|large|combat
+Reclaimer|AEGS|Aegis Dynamics|Capital|Industrial
+Redeemer|AEGS|Aegis Dynamics|Large|Combat
+Retaliator|AEGS|Aegis Dynamics|Large|Combat
+Sabre|AEGS|Aegis Dynamics|Small|Combat
+Sabre Comet|AEGS|Aegis Dynamics|Small|Combat
+Sabre Firebird|AEGS|Aegis Dynamics|Small|Combat
+Sabre Peregrine|AEGS|Aegis Dynamics|Small|Competition
+Sabre Raven|AEGS|Aegis Dynamics|Small|Combat
+Sabre Raven EX|AEGS|Aegis Dynamics|Small|Combat
+Tiburon|AEGS|Aegis Dynamics|Large|Combat
+Vanguard Harbinger|AEGS|Aegis Dynamics|Medium|Combat
+Vanguard Hoplite|AEGS|Aegis Dynamics|Medium|Combat
+Vanguard Sentinel|AEGS|Aegis Dynamics|Medium|Combat
+Vanguard Warden|AEGS|Aegis Dynamics|Medium|Combat
+Vulcan|AEGS|Aegis Dynamics|medium|multi
+Anvil Ballista Dunestalker|ANVL|Anvil Aerospace|vehicle|combat
+Anvil Ballista Snowblind|ANVL|Anvil Aerospace|vehicle|combat
+Arrow|ANVL|Anvil Aerospace|Small|Combat
+Asgard|ANVL|Anvil Aerospace|Large|Combat
+Ballista|ANVL|Anvil Aerospace||Combat
+C8 Pisces|ANVL|Anvil Aerospace|Small|Exploration
+C8R Pisces|ANVL|Anvil Aerospace|Small|Support
+C8X Pisces Expedition|ANVL|Anvil Aerospace|Small|Exploration
+Carrack|ANVL|Anvil Aerospace|Large|Exploration
+Carrack Expedition|ANVL|Anvil Aerospace|Large|Exploration
+Carrack Expedition w/C8X|ANVL|Anvil Aerospace|large|exploration
+Carrack w/C8X|ANVL|Anvil Aerospace|large|exploration
+Centurion|ANVL|Anvil Aerospace||Combat
+Crucible|ANVL|Anvil Aerospace|large|support
+F7A Hornet Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7A Hornet Mk II|ANVL|Anvil Aerospace|Small|Combat
+F7C Hornet Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7C Hornet Mk II|ANVL|Anvil Aerospace|Small|Combat
+F7C Hornet Wildfire Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7C-M Super Hornet Heartseeker Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7C-M Super Hornet Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7C-M Super Hornet Mk II|ANVL|Anvil Aerospace|Small|Combat
+F7C-R Hornet Tracker Mk I|ANVL|Anvil Aerospace|Small|Exploration
+F7C-R Hornet Tracker Mk II|ANVL|Anvil Aerospace|Small|Combat
+F7C-S Hornet Ghost Mk I|ANVL|Anvil Aerospace|Small|Combat
+F7C-S Hornet Ghost Mk II|ANVL|Anvil Aerospace|Small|Combat
+F8C Lightning|ANVL|Anvil Aerospace|Small|Combat
+F8C Lightning Executive Edition|ANVL|Anvil Aerospace|Small|Combat
+Gladiator|ANVL|Anvil Aerospace|Small|Combat
+Hawk|ANVL|Anvil Aerospace|Small|Combat
+Hurricane|ANVL|Anvil Aerospace|Small|Combat
+Legionnaire|ANVL|Anvil Aerospace|small|combat
+Liberator|ANVL|Anvil Aerospace|Capital|Transporter
+Odin|ANVL|Anvil Aerospace|capital|combat
+Paladin|ANVL|Anvil Aerospace|medium|combat
+Spartan|ANVL|Anvil Aerospace||Combat
+Terrapin|ANVL|Anvil Aerospace|Small|Support
+Terrapin Medic|ANVL|Anvil Aerospace|Small|Support
+Valkyrie|ANVL|Anvil Aerospace|Large|Combat
+Valkyrie Liberator Edition|ANVL|Anvil Aerospace|Large|Combat
+ATLS|ARGO|Argo Astronautics|Medium|Ground
+ATLS GEO|ARGO|Argo Astronautics|Medium|Ground
+ATLS IKTI Akuma|ARGO|Argo Astronautics|Medium|Ground
+Argo Mole Carbon Edition|ARGO|Argo Astronautics|Medium|Industrial
+Argo Mole Talus Edition|ARGO|Argo Astronautics|Medium|Industrial
+CSV-SM|ARGO|Argo Astronautics|Medium|Transporter
+MOLE|ARGO|Argo Astronautics|Medium|Industrial
+MOTH|ARGO|Argo Astronautics|Medium|Industrial
+MPUV Cargo|ARGO|Argo Astronautics|Small|Transporter
+MPUV Personnel|ARGO|Argo Astronautics|Small|Transporter
+MPUV Tractor|ARGO|Argo Astronautics|Small|Transporter
+RAFT|ARGO|Argo Astronautics|Medium|Transporter
+SRV|ARGO|Argo Astronautics|Medium|Support
+Defender|BANU|Banu|Small|Combat
+Merchantman|BANU|Banu|large|transport
+HoverQuad|CNOU|Consolidated Outland|Small|Exploration
+Mustang Alpha|CNOU|Consolidated Outland|Small|Multi-Role
+Mustang Alpha Vindicator|CNOU|Consolidated Outland|Small|Multi-Role
+Mustang Beta|CNOU|Consolidated Outland|Small|Exploration
+Mustang Delta|CNOU|Consolidated Outland|Small|Combat
+Mustang Gamma|CNOU|Consolidated Outland|Small|Competition
+Mustang Omega|CNOU|Consolidated Outland|Small|Competition
+Nomad|CNOU|Consolidated Outland|Small|Transporter
+Pioneer|CNOU|Consolidated Outland|capital|multi
+A1 Spirit|CRUS|Crusader Industries|Medium|Combat
+A2 Hercules|CRUS|Crusader Industries|Large|Combat
+Ares Inferno|CRUS|Crusader Industries|Medium|Combat
+Ares Ion|CRUS|Crusader Industries|Medium|Combat
+C1 Spirit|CRUS|Crusader Industries|Medium|Transporter
+C2 Hercules|CRUS|Crusader Industries|Large|Transporter
+E1 Spirit|CRUS|Crusader Industries|Medium|Transporter
+Genesis|CRUS|Crusader Industries|large|transport
+Intrepid|CRUS|Crusader Industries|Small|Starter
+M2 Hercules|CRUS|Crusader Industries|Large|Transporter
+Mercury|CRUS|Crusader Industries|Large|Transporter
+Buccaneer|DRAK|Drake Interplanetary|Small|Combat
+Caterpillar|DRAK|Drake Interplanetary|Large|Transporter
+Clipper|DRAK|Drake Interplanetary|Small|Exploration
+Corsair|DRAK|Drake Interplanetary|Large|Exploration
+Cutlass Black|DRAK|Drake Interplanetary|Medium|Multi-Role
+Cutlass Blue|DRAK|Drake Interplanetary|Medium|Combat
+Cutlass Red|DRAK|Drake Interplanetary|Medium|Support
+Cutlass Steel|DRAK|Drake Interplanetary|Medium|Combat
+Cutter|DRAK|Drake Interplanetary|Small|Exploration
+Cutter Rambler|DRAK|Drake Interplanetary|Small|Exploration
+Cutter Scout|DRAK|Drake Interplanetary|Small|Exploration
+Dragonfly Black|DRAK|Drake Interplanetary|Small|Competition
+Dragonfly Yellowjacket|DRAK|Drake Interplanetary|Small|Competition
+Golem|DRAK|Drake Interplanetary|Small|Industrial
+Golem OX|DRAK|Drake Interplanetary|Small|Industrial
+Herald|DRAK|Drake Interplanetary|Small|Transporter
+Ironclad|DRAK|Drake Interplanetary|Large|Transporter
+Ironclad Assault|DRAK|Drake Interplanetary|Large|Combat
+Kraken|DRAK|Drake Interplanetary|capital|industrial
+Kraken Privateer|DRAK|Drake Interplanetary|capital|industrial
+Marauder|DRAK|Drake Interplanetary|Small|Combat
+Mule|DRAK|Drake Interplanetary|Medium|Transporter
+Pitbull|DRAK|Drake Interplanetary|Small|Combat
+Vulture|DRAK|Drake Interplanetary|Small|Industrial
+Blade|ESPR|Esperia|Small|Combat
+Glaive|ESPR|Esperia|Medium|Combat
+Prowler|ESPR|Esperia|Medium|Combat
+Prowler Utility|ESPR|Esperia|Medium|Transporter
+Stinger|ESPR|Esperia|Medium|Combat
+Talon|ESPR|Esperia|Small|Combat
+Talon Shrike|ESPR|Esperia|Small|Combat
+Hyūn|GAMA|Gatac Manufacture|Large|Industrial
+Railen|GAMA|Gatac Manufacture|Large|Transporter
+Syulen|GAMA|Gatac Manufacture|Medium|Multi-Role
+Tyilui|GAMA|Gatac Manufacture|Large|Transporter
+Basher|GREY|Grey's Market|Small|Combat
+Shiv|GREY|Grey's Market|Medium|Combat
+MDC|GRIN|Greycat Industrial|vehicle|ground
+MTC|GRIN|Greycat Industrial|Medium|Exploration
+PTV|GRIN|Greycat Industrial|Medium|Transporter
+ROC|GRIN|Greycat Industrial|Medium|Industrial
+ROC-DS|GRIN|Greycat Industrial|Medium|Industrial
+STV|GRIN|Greycat Industrial|Medium|Transporter
+UTV|GRIN|Greycat Industrial|Medium|Transporter
+L-21 Wolf|KRIG|Kruger Intergalactic|Small|Combat
+L-22 Alpha Wolf|KRIG|Kruger Intergalactic|Small|Combat
+P-52 Merlin|KRIG|Kruger Intergalactic|Small|Combat
+P-72 Archimedes|KRIG|Kruger Intergalactic|Small|Competition
+P-72 Archimedes Emerald|KRIG|Kruger Intergalactic|Small|Competition
+S-65 Stingray|KRIG|Kruger Intergalactic|Small|Combat
+Endeavor|MISC|MISC|capital|industrial
+Expanse|MISC|MISC|small|industrial
+Fortune|MISC|MISC|Small|Industrial
+Freelancer|MISC|MISC|Medium|Transporter
+Freelancer DUR|MISC|MISC|Medium|Exploration
+Freelancer MAX|MISC|MISC|Medium|Transporter
+Freelancer MIS|MISC|MISC|Medium|Combat
+Hull A|MISC|MISC|Small|Transporter
+Hull B|MISC|MISC|Large|Transporter
+Hull C|MISC|MISC|Large|Transporter
+Hull D|MISC|MISC|capital|transport
+Hull E|MISC|MISC|capital|transport
+Odyssey|MISC|MISC|large|exploration
+Prospector|MISC|MISC|Small|Industrial
+Reliant Kore|MISC|MISC|Medium|Transporter
+Reliant Mako|MISC|MISC|Medium|Support
+Reliant Sen|MISC|MISC|Medium|Industrial
+Reliant Tana|MISC|MISC|Medium|Combat
+Starfarer|MISC|MISC|Large|Support
+Starfarer Gemini|MISC|MISC|Large|Support
+Starlancer MAX|MISC|MISC|medium|transport
+Starlancer TAC|MISC|MISC|Large|Combat
+Starlite|MISC|MISC|Small|Support
+Fury|MRAI|Mirai|snub|combat
+Fury LX|MRAI|Mirai|snub|competition
+Fury MX|MRAI|Mirai|snub|combat
+Guardian|MRAI|Mirai|Small|Combat
+Guardian MX|MRAI|Mirai|Small|Combat
+Guardian QI|MRAI|Mirai|Small|Combat
+Pulse|MRAI|Mirai|Small|Combat
+Pulse LX|MRAI|Mirai|Small|Combat
+Razor|MRAI|Mirai|Small|Competition
+Razor EX|MRAI|Mirai|Small|Combat
+Razor LX|MRAI|Mirai|Small|Competition
+100i|ORIG|Origin Jumpworks|Small|Exploration
+125a|ORIG|Origin Jumpworks|Small|Combat
+135c|ORIG|Origin Jumpworks|Small|Transporter
+300i|ORIG|Origin Jumpworks|Small|Exploration
+315p|ORIG|Origin Jumpworks|Small|Exploration
+325a|ORIG|Origin Jumpworks|Small|Combat
+350r|ORIG|Origin Jumpworks|Small|Competition
+400i|ORIG|Origin Jumpworks|Large|Exploration
+600i Explorer|ORIG|Origin Jumpworks|Large|Exploration
+600i Touring|ORIG|Origin Jumpworks|Large|Exploration
+85X|ORIG|Origin Jumpworks|Small|Exploration
+890 Jump|ORIG|Origin Jumpworks|Capital|Exploration
+G12|ORIG|Origin Jumpworks|vehicle|ground
+G12a|ORIG|Origin Jumpworks|vehicle|ground
+G12r|ORIG|Origin Jumpworks|vehicle|competition
+M50|ORIG|Origin Jumpworks|Small|Competition
+M80|ORIG|Origin Jumpworks|Small|Combat
+X1|ORIG|Origin Jumpworks|Small|Exploration
+X1 Force|ORIG|Origin Jumpworks|Small|Combat
+X1 Velocity|ORIG|Origin Jumpworks|Small|Competition
+Apollo Medivac|RSI|Roberts Space Industries|Large|Support
+Apollo Triage|RSI|Roberts Space Industries|Large|Support
+Arrastra|RSI|Roberts Space Industries|large|industrial
+Aurora Mk I CL|RSI|Roberts Space Industries|Small|Transporter
+Aurora Mk I ES|RSI|Roberts Space Industries|Small|Multi-Role
+Aurora Mk I LN|RSI|Roberts Space Industries|Small|Combat
+Aurora Mk I LX|RSI|Roberts Space Industries|Small|Exploration
+Aurora Mk I MR|RSI|Roberts Space Industries|Small|Combat
+Aurora Mk I SE|RSI|Roberts Space Industries|Small|Combat
+Aurora Mk II|RSI|Roberts Space Industries|Small|Multi-Role
+Constellation Mk IV Andromeda|RSI|Roberts Space Industries|Large|Multi-Role
+Constellation Mk IV Aquila|RSI|Roberts Space Industries|Large|Exploration
+Constellation Mk IV Phoenix|RSI|Roberts Space Industries|Large|Exploration
+Constellation Mk IV Taurus|RSI|Roberts Space Industries|Large|Transporter
+Constellation Mk V Centaurus|RSI|Roberts Space Industries|Large|Multi-Role
+Galaxy|RSI|Roberts Space Industries|Large|Multi-Role
+Hermes|RSI|Roberts Space Industries|Large|Transporter
+Lynx|RSI|Roberts Space Industries||Transporter
+Mantis|RSI|Roberts Space Industries|Small|Combat
+Meteor|RSI|Roberts Space Industries|Small|Combat
+Orion|RSI|Roberts Space Industries|capital|industrial
+Perseus|RSI|Roberts Space Industries|Large|Combat
+Polaris|RSI|Roberts Space Industries|Capital|Combat
+Salvation|RSI|Roberts Space Industries|Small|Industrial
+Scorpius|RSI|Roberts Space Industries|Small|Combat
+Scorpius Antares|RSI|Roberts Space Industries|Small|Combat
+Skylark|RSI|Roberts Space Industries|Small|Combat
+Ursa|RSI|Roberts Space Industries||Exploration
+Ursa Fortuna|RSI|Roberts Space Industries||Exploration
+Ursa Medivac|RSI|Roberts Space Industries||Support
+Zeus Mk II CL|RSI|Roberts Space Industries|Medium|Transporter
+Zeus Mk II ES|RSI|Roberts Space Industries|Medium|Exploration
+Zeus Mk II MR|RSI|Roberts Space Industries|medium|combat
+Cyclone|TMBL|Tumbril|Medium|Combat
+Cyclone AA|TMBL|Tumbril|Medium|Combat
+Cyclone MT|TMBL|Tumbril|Medium|Combat
+Cyclone RC|TMBL|Tumbril|Medium|Competition
+Cyclone RN|TMBL|Tumbril|Medium|Exploration
+Cyclone TR|TMBL|Tumbril|Medium|Combat
+Nova|TMBL|Tumbril||Combat
+Ranger CV|TMBL|Tumbril|vehicle|ground
+Ranger RC|TMBL|Tumbril|vehicle|ground
+Ranger TR|TMBL|Tumbril|vehicle|ground
+Storm|TMBL|Tumbril||Combat
+Storm AA|TMBL|Tumbril||Combat
+Scythe|VNCL|Vanduul|Medium|Combat
+Khartu-al|XNAA|Aopoa|Medium|Combat
+Nox|XNAA|Aopoa|Small|Competition
+Nox Kue|XNAA|Aopoa|Small|Competition
+San'tok.yāi|XNAA|Aopoa|Small|Combat

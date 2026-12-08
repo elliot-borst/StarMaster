@@ -408,9 +408,14 @@ namespace StarMaster {
         }
         // let the port through Windows Firewall from the home network and Tailscale only (needs admin)
         public static void AllowFirewall() {
+            // One program-based allow rule. Windows prompts "allow this app?" when a program listens and no rule
+            // names that program (a port-only rule doesn't count); dismissing the prompt adds "StarMaster" BLOCK
+            // rules, which beat any allow. So: drop every rule for our exe + the old port rule, add one, idempotent.
             try {
+                string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+                Run("netsh", "advfirewall firewall delete rule name=all program=\"" + exe + "\"");
                 Run("netsh", "advfirewall firewall delete rule name=\"StarMaster Second Screen\"");
-                Run("netsh", "advfirewall firewall add rule name=\"StarMaster Second Screen\" dir=in action=allow protocol=TCP localport=" + Port + " remoteip=localsubnet,100.64.0.0/10 profile=any");
+                Run("netsh", "advfirewall firewall add rule name=\"StarMaster Second Screen\" dir=in action=allow program=\"" + exe + "\" protocol=TCP localport=" + Port + " remoteip=localsubnet,100.64.0.0/10 profile=any enable=yes");
             } catch { }
         }
         static void Run(string exe, string args) {

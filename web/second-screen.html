@@ -146,6 +146,9 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .psys > div.on { border-color: #2c4a35; background: #12201a; }
 .psys > div.on em { color: var(--good); } .psys > div.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .psys > div.on b { color: var(--text); }
+#power { grid-template-rows: repeat(3, minmax(0, 1fr)); }
+#power > div:first-child { grid-row: span 3; } #power > div:first-child b { font-size: 1.5rem; }
+@media (orientation: portrait) and (max-width: 600px) { .psys b { font-size: .8rem; } .psys em { font-size: .6rem; } .psys > div { padding: .25rem .4rem; } }
 .psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
 #cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
 #cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
@@ -333,8 +336,10 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
-// v128 order: core (plant, coolers, life support), flight + defence (engines, shields), the rest
-const POWER = [["powerplants","Power plant"],["coolers","Coolers"],["life_support","Life support"],["engines","Engines"],["shield_generators","Shield generators"],["shield_emitters","Shield emitters"],["weapons","Weapons"],["sensors","Sensors"],["gravity_generators","Gravity generators"]];
+// v129 (owner): short names; ONE Shields tile (generators or emitters on); gravity generators dropped (not a switch you use);
+// the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
+const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
+const powerOn = (pw, ks) => ks.some(k => pw[k]);
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise control"],["ifcs_proximity_assist","Proximity assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity compensation"],["ifcs_wind_compensation","Wind compensation"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
@@ -418,10 +423,10 @@ function render(d) {
       const off = lpw && sys && !lpw[sys] && sv < 3; e.className = "lamp " + (off ? "" : lampClass(sv)); e.textContent = l;
       if (off) e.title = "switched off"; lamps.appendChild(e); });
     const power = $("power"); power.textContent = "";
-    POWER.forEach(([k, l]) => { const e = document.createElement("div"); e.className = pw[k] ? "on" : "";
-      const m = document.createElement("em"); m.textContent = pw[k] ? "ON" : "OFF"; const b = document.createElement("b"); b.textContent = l;
+    POWER.forEach(([ks, l]) => { const on = powerOn(pw, ks), e = document.createElement("div"); e.className = on ? "on" : "";
+      const m = document.createElement("em"); m.textContent = on ? "ON" : "OFF"; const b = document.createElement("b"); b.textContent = l;
       e.appendChild(m); e.appendChild(b); power.appendChild(e); });
-    const nOn = POWER.filter(([k]) => pw[k]).length; $("powerSub").textContent = st.power ? nOn + " of " + POWER.length + " on" : "";
+    const nOn = POWER.filter(([ks]) => powerOn(pw, ks)).length; $("powerSub").textContent = st.power ? nOn + " of " + POWER.length + " on" : "";
     const sc = $("shipChips"); sc.textContent = "";
     sc.appendChild(chip(fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing

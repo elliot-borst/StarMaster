@@ -204,10 +204,11 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .health .hero b { font-size: 6rem; }
 .hero .unit { color: var(--dim); font-size: .9rem; }
 .pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
-.pgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .3rem .55rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; align-content: center; column-gap: .4rem; row-gap: .3rem; overflow: hidden; }
-.pgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }  /* label + number wrap onto two lines in a narrow card */
-.pgrid b { font: 650 1.25rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
-.pgrid .bar { flex: 1 0 100%; background: var(--card2); }
+/* v140 (owner): every tile = name top-centre, reading in the middle, bar pinned to the bottom */
+.pgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .3rem .55rem .4rem; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; align-items: center; row-gap: .2rem; min-width: 0; overflow: hidden; }
+.pgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; text-align: center; }
+.pgrid b { font: 650 1.35rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pgrid .bar { justify-self: stretch; background: var(--card2); }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
 /* v125: ship Status card - vitals with bars on top, environment with a worded state below */

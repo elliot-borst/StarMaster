@@ -81,6 +81,27 @@ namespace StarMaster {
         }
     }
 
+    // v103: the game's local telemetry service (gRPC, off by default) - what live HUD / second-screen tools read.
+    // Needs BOTH user.cfg CVars (per channel) AND the per-user environment variable GRPC_CLIENT_SERVER_ENABLED=true,
+    // and the RSI Launcher fully restarted so the game inherits the variable. (Source: the AuxHUD README, 2026-12.)
+    public static class Telemetry {
+        public static readonly string[] CVarNames = { "grpc.client.server.enabled", "server.game.telemetry.enabled" };
+        public const string EnvVar = "GRPC_CLIENT_SERVER_ENABLED";
+        public static bool CfgOn(string cfgText) {
+            foreach (string n in CVarNames) { int v; if (!CVars.TryRead(cfgText, n, out v) || v != 1) return false; }
+            return true;
+        }
+        public static string SetCfg(string cfgText, bool on) {
+            foreach (string n in CVarNames) cfgText = CVars.Merge(cfgText, n, on ? 1 : 0);
+            return cfgText;
+        }
+        public static bool EnvOn() {
+            try { string v = Environment.GetEnvironmentVariable(EnvVar, EnvironmentVariableTarget.User); return v != null && v.Trim().ToLowerInvariant() == "true"; } catch { return false; }
+        }
+        // off removes the variable rather than writing "false"
+        public static void SetEnv(bool on) { Environment.SetEnvironmentVariable(EnvVar, on ? "true" : null, EnvironmentVariableTarget.User); }
+    }
+
     public static class GameSettings {
         public const string Rel = @"user\client\0\Profiles\default\attributes.xml";
         public static readonly string[] Tabs = { "Display", "Upscaling", "Quality", "Effects" };

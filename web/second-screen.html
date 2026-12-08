@@ -137,8 +137,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .trio { flex: none; display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--dim); white-space: nowrap; }
 .trio b { font: 650 1.05rem var(--mono); color: var(--text); }
 #cLamps .lamp { font-size: 1.05rem; }
-#cPower .chips, #cAssist .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }  /* v122: pills fill the box */
-#cPower .chip, #cAssist .chip { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; border-radius: .7rem; font-size: 1rem; padding: .3rem; min-width: 0; }
+/* v128: power = 3x3 system tiles, a light + ON / OFF word each, off tiles dark (no strike-through) */
+.psys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
+.psys > div { border-radius: .7rem; border: 1px solid var(--line); background: var(--inset); padding: .4rem .55rem; display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; }
+.psys em { font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; color: var(--faint); display: flex; align-items: center; gap: .35rem; }
+.psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
+.psys b { font-weight: 600; font-size: 1rem; line-height: 1.15; align-self: center; color: var(--dim); overflow: hidden; }
+.psys > div.on { border-color: #2c4a35; background: #12201a; }
+.psys > div.on em { color: var(--good); } .psys > div.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
+.psys > div.on b { color: var(--text); }
+#cAssist .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }  /* v122: pills fill the box */
+#cAssist .chip { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; line-height: 1.15; border-radius: .7rem; font-size: 1rem; padding: .3rem; min-width: 0; }
 #cFlight .chips { flex: none; flex-wrap: nowrap; }  /* v117: the ship-state pills share the full width */
 #cFlight .chips .chip { flex: 1 1 auto; min-width: 0; text-align: center; white-space: normal; line-height: 1.15; display: flex; align-items: center; justify-content: center; }
 .big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
@@ -284,7 +293,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     <div class="lamps fill" id="lamps"></div>
   </section>
 
-  <section class="card ship-only" id="cPower"><h2>Power</h2><div class="chips fill" id="power"></div></section>
+  <section class="card ship-only" id="cPower"><h2>Power <span class="sub" id="powerSub"></span></h2><div class="psys fill" id="power"></div></section>
   <section class="card ship-only" id="cAssist"><h2>Flight assists</h2><div class="chips fill" id="assists"></div></section>
 
   <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
@@ -325,7 +334,8 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
-const POWER = [["powerplants","Power plant"],["engines","Engines"],["weapons","Weapons"],["shield_generators","Shield generators"],["shield_emitters","Shield emitters"],["coolers","Coolers"],["life_support","Life support"],["sensors","Sensors"],["gravity_generators","Gravity generators"]];
+// v128 order: core (plant, coolers, life support), flight + defence (engines, shields), the rest
+const POWER = [["powerplants","Power plant"],["coolers","Coolers"],["life_support","Life support"],["engines","Engines"],["shield_generators","Shield generators"],["shield_emitters","Shield emitters"],["weapons","Weapons"],["sensors","Sensors"],["gravity_generators","Gravity generators"]];
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise control"],["ifcs_proximity_assist","Proximity assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity compensation"],["ifcs_wind_compensation","Wind compensation"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
@@ -409,7 +419,10 @@ function render(d) {
       const off = lpw && sys && !lpw[sys] && sv < 3; e.className = "lamp " + (off ? "" : lampClass(sv)); e.textContent = l;
       if (off) e.title = "switched off"; lamps.appendChild(e); });
     const power = $("power"); power.textContent = "";
-    POWER.forEach(([k, l]) => power.appendChild(chip(l, pw[k] ? "on" : "off")));
+    POWER.forEach(([k, l]) => { const e = document.createElement("div"); e.className = pw[k] ? "on" : "";
+      const m = document.createElement("em"); m.textContent = pw[k] ? "ON" : "OFF"; const b = document.createElement("b"); b.textContent = l;
+      e.appendChild(m); e.appendChild(b); power.appendChild(e); });
+    const nOn = POWER.filter(([k]) => pw[k]).length; $("powerSub").textContent = st.power ? nOn + " of " + POWER.length + " on" : "";
     const sc = $("shipChips"); sc.textContent = "";
     sc.appendChild(chip(fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing

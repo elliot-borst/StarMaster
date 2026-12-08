@@ -291,6 +291,7 @@ namespace StarMaster {
         // owns the socket in the kernel (the System process), so no app prompt is possible - a port rule lets it in.
         static HttpListener listener; static volatile bool run; static int clients; static int lastHit;
         public static volatile string Error;
+        public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
         public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
         public static int Clients { get { return clients; } }
@@ -320,8 +321,9 @@ namespace StarMaster {
                 IPAddress peer = c.Request.RemoteEndPoint.Address;
                 // the firewall rule is port-only, so the scope lives here: this PC, the home network and Tailscale
                 if (!LocalPeer(peer)) { c.Response.Abort(); return; }
-                if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 string path = c.Request.Url.AbsolutePath;
+                if (path == "/api/press") { DoPress(c); return; }
+                if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
                 if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
@@ -336,6 +338,28 @@ namespace StarMaster {
                 if (path == "/api/stream") { Stream(c); return; }
                 Send(c, 404, "text/plain", "not found");
             } catch { try { c.Response.Abort(); } catch { } }
+        }
+        // v119: a Controls button. Presses a key in the game, so on top of the home-network/Tailscale scope it needs
+        // POST + our own header (a page on another site can't send a custom header without a CORS preflight, which we
+        // never answer) and a Host we know (an IP, a single-label name or this PC's MagicDNS name - stops DNS rebinding).
+        static void DoPress(HttpListenerContext c) {
+            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"error\":\"POST only\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "press" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
+            string id = c.Request.QueryString["id"] ?? "";
+            Func<string, string> p = Press; string why = p == null ? "StarMaster can't press keys right now" : p(id);
+            Send(c, 200, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
+        }
+        static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
+        public static bool AllowedHost(string hostHeader, string magicDns) {
+            if (string.IsNullOrEmpty(hostHeader)) return false;
+            string h = hostHeader.Trim().ToLowerInvariant();
+            if (h.StartsWith("[")) { int e = h.IndexOf(']'); if (e < 0) return false; h = h.Substring(1, e - 1); }   // [ipv6]:port
+            else { int colon = h.LastIndexOf(':'); if (colon >= 0 && h.IndexOf(':') == colon) h = h.Substring(0, colon); }
+            IPAddress ip; if (IPAddress.TryParse(h, out ip)) return true;
+            h = h.TrimEnd('.');
+            if (h.Length == 0) return false;
+            if (h.IndexOf('.') < 0) return true;   // localhost / the PC's own name
+            return !string.IsNullOrEmpty(magicDns) && h == magicDns.Trim().TrimEnd('.').ToLowerInvariant();
         }
         static void Stream(HttpListenerContext c) {
             HttpListenerResponse r = c.Response;

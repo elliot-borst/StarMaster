@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using System.IO;
 
 namespace StarMaster {
@@ -91,6 +92,20 @@ namespace StarMaster {
                 string bare = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n </ActionProfiles>\n</ActionMaps>";
                 Check(Keybinds.GetKb(Keybinds.SetKb(bare, Keybinds.VisorMap, Keybinds.VisorAction, "left"), Keybinds.VisorMap, Keybinds.VisorAction) == "left", "kb: SetKb creates the actionmap + action when absent");
                 Check(Keybinds.Label("left") == "Left Arrow" && Keybinds.Label("np_3") == "Numpad 3", "kb: key labels");
+                // v106: telemetry stream decoding (bytes from the live game: actor frame, then a ship frame)
+                byte[] actorMsg = { 0x32, 0x13, 0x0A, 0x11, 0x0A, 0x0A, 0x0D, 0, 0, 0xC8, 0x42, 0x15, 0, 0, 0xC8, 0x42, 0x3D, 0, 0, 0x74, 0x42 };
+                Dictionary<string, object> am1 = TelemetrySchema.Decode(actorMsg, 0, actorMsg.Length, "TelemetryStreamResponse");
+                Dictionary<string, object> vit = (Dictionary<string, object>)((Dictionary<string, object>)am1["actor"])["vitals"];
+                Check((double)((Dictionary<string, object>)vit["health"])["current"] == 100 && (double)vit["heart_rate"] == 61, "live: actor vitals decode (health 100/100, heart rate 61)");
+                byte[] shipMsg = { 0x1A, 0x0C, 0x12, 0x0A, 0x0A, 0x02, 0x46, 0x37, 0x20, 0x01, 0x3A, 0x02, 0x20, 0x04 };
+                Dictionary<string, object> sm1 = TelemetrySchema.Decode(shipMsg, 0, shipMsg.Length, "TelemetryStreamResponse");
+                Dictionary<string, object> vst = (Dictionary<string, object>)((Dictionary<string, object>)sm1["vehicle"])["state"];
+                Check((string)vst["name"] == "F7" && (long)vst["type"] == 1 && (long)((Dictionary<string, object>)vst["annunciators"])["shld"] == 4, "live: vehicle name/type/shield lamp decode");
+                Check(TelemetrySchema.Decode(new byte[] { 0xF8, 0x07, 0x05 }, 0, 3, "TelemetryStreamResponse").Count == 0, "live: unknown fields are skipped");
+                StringBuilder js = new StringBuilder(); Dictionary<string, object> jo = new Dictionary<string, object>(); jo["a"] = "x\"<"; jo["n"] = 1.5; jo["big"] = 3.4e38; jo["b"] = true;
+                TelemetrySchema.Json(js, jo);
+                Check(js.ToString() == "{\"a\":\"x\\\"\\u003c\",\"n\":1.5,\"big\":null,\"b\":true}", "live: JSON escapes quotes/<, writes huge floats as null");
+
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";
                 Check(!Telemetry.CfgOn(cfg), "tel: absent CVars = off");

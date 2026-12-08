@@ -170,6 +170,7 @@ namespace StarMaster {
                 if (Fresh(tPerf, 5000)) o["perf"] = perf;
                 o["events"] = new List<Dictionary<string, object>>(events);
                 o["time"] = DateTime.Now.ToString("HH:mm:ss");
+                o["version"] = SecondScreen.Version;
                 TelemetrySchema.Json(sb, o);
             }
             return sb.ToString();
@@ -283,6 +284,7 @@ namespace StarMaster {
         public static IPAddress BindAddress = IPAddress.Any;   // tests bind to loopback
         public static string Code = "";
         public static string Page = "";
+        public static string Version = "";   // the app version; the page reloads itself when it changes (v110)
         static TcpListener listener; static volatile bool run; static int clients; static int lastHit;
         public static volatile string Error;
         public static bool Running { get { return run && listener != null; } }
@@ -316,7 +318,7 @@ namespace StarMaster {
                     string url = parts[1], path = url, query = "";
                     int q = url.IndexOf('?'); if (q >= 0) { path = url.Substring(0, q); query = url.Substring(q + 1); }
                     lastHit = Environment.TickCount;
-                    if (path == "/" || path == "/index.html") { Send(s, 200, "text/html; charset=utf-8", Page); return; }
+                    if (path == "/" || path == "/index.html") { Send(s, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
                     if (path == "/favicon.ico") { Send(s, 204, "text/plain", ""); return; }
                     if (!path.StartsWith("/api/")) { Send(s, 404, "text/plain", "not found"); return; }
                     // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale

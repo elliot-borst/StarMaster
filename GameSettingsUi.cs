@@ -230,6 +230,7 @@ namespace StarMaster {
         bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr;
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
+            SecondScreen.Version = Version;
             ScreenApply();
         }
         void ScreenApply() {

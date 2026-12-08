@@ -238,7 +238,10 @@ const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").rep
 const lampClass = s => s === 1 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
 
+const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
+  // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
+  if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   const connected = !!d.connected;
   $("connDot").className = "dot " + (connected ? "on" : "warn");
   $("connText").textContent = connected ? "Live" : (d.status || "Waiting for the game");

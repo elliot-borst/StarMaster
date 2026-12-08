@@ -278,7 +278,7 @@ namespace StarMaster {
     }
 
     // The web server the second screen / iPad opens: GET / (the page), /api/state (JSON), /api/stream (live, Server-Sent
-    // Events). Reachable from the home network + Tailscale only (firewall rule). Raw TcpListener - no HttpListener URL ACLs needed.
+    // Events). Reachable from the home network + Tailscale only (`LocalPeer`). Served by http.sys (HttpListener) since v116, so it needs admin (it only starts elevated).
     public static class SecondScreen {
         public static int Port = 8420;
         public static string Host = "+";   // tests use localhost (no admin needed)

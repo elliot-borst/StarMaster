@@ -299,7 +299,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 
 <main class="grid" id="shipView">
   <!-- v111 rebalance: fuel + health big, ship state folded into Flight, lamps across two slots -->
-  <section class="card span2 ship-only" id="cFlight"><h2>Flight <span class="sub" id="flightState"></span></h2>
+  <section class="card span2 ship-only" id="cFlight"><h2>Flight</h2>
     <div class="flwrap fill"><div class="fl">
       <div class="fhero"><span>Speed</span><p><b id="speed">0</b><i>m/s</i></p><em id="speedKmh">0 km/h</em></div>
       <div class="fhero"><span id="altLabel">Altitude</span><p><b id="alt">--</b><i id="altUnit">m</i></p><em id="altNote"></em></div>
@@ -336,7 +336,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   <section class="card ship-only" id="cPower"><h2>Power <span class="sub" id="powerSub"></span></h2><div class="psys fill" id="power"></div></section>
   <section class="card ship-only" id="cAssist"><h2>Flight assists <span class="sub" id="assistSub"></span></h2><div class="psys fill" id="assists"></div></section>
 
-  <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub"><span id="wReady"></span> <span id="preset"></span></span></h2>
+  <section class="card ship-only" id="cWeapons"><h2>Weapons <span class="sub" id="preset"></span></h2>
     <div class="wstats"><div><span>Fire mode</span><b id="wFire">--</b></div><div id="wMislBox" hidden><span>Missiles</span><b id="wMisl">--</b></div><div><span>Decoys</span><b id="decoy">--</b></div><div><span>Noise</span><b id="noise">--</b></div></div>
     <div class="weapons fill" id="weapons"></div>
   </section>
@@ -460,7 +460,6 @@ function render(d) {
     const gf = gmx ? Math.abs(gc) / gmx : 0; setBar("gBar", gf); $("gBar").className = "bar" + (gf >= 0.9 ? " bad" : gf >= 0.7 ? " warn" : "");
     const ad = ins.atmospheric_density || 0;
     $("atmo").textContent = num(ad, 2); $("atmoNote").textContent = ad < 0.01 ? "vacuum" : ad < 0.5 ? "thin" : "dense";
-    $("flightState").textContent = fs.is_landed ? "landed" : "flying";
     // v126: tanks fill from the bottom; yellow under 25 %, red + flashing under 10 %
     // v117: the game often sends no quantum fuel at all (seen live: Galaxy at 99% in game, field absent) -> "--", not 0%
     // v132: fuel rows like Boost - yellow under 25 %, red + flashing under 10 %. The game only sometimes sends quantum fuel
@@ -526,7 +525,6 @@ function render(d) {
   // v131: missiles (if the game ever lists them - seen live: a Hornet in gun mode lists only its cannons) get their own cell
   const isMsl = x => /missile|torpedo|\bmsl\b|^misl/i.test(nice(x.name || ""));
   const wsAll = (w.weapons || []).filter(x => !isMsl(x)), msl = (w.weapons || []).filter(isMsl), nReady = wsAll.filter(x => x.ready_to_fire).length;
-  $("wReady").textContent = wsAll.length ? nReady + "/" + wsAll.length + " ready" + (w.preset_name ? " \u00b7" : "") : "";
   $("wFire").textContent = d.weapons ? ((w.settings || {}).staggered_fire ? "Staggered" : "Linked") : "--";
   $("wMislBox").hidden = !msl.length; $("wMisl").textContent = msl.filter(x => x.ready_to_fire).length + "/" + msl.length;
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), rowsFit = Math.max(1, Math.floor((wl.clientHeight + 0.35 * rem) / (1.8 * rem)));

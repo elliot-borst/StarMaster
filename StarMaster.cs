@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("104.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("104.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("105.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("105.0.0.0")]
 
 namespace StarMaster {
 
@@ -673,7 +673,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "104";
+        public const string Version = "105";
         public const string VersionDate = "2026-12-09";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -1452,14 +1452,45 @@ namespace StarMaster {
             SaveConfig();
         }
         // (re)register the global hotkey to match the current settings; no-op until the HWND exists
+        // v105: a low-level keyboard hook instead of RegisterHotKey. Star Citizen reads the keyboard through raw input in a way
+        // that stops Windows delivering registered hotkeys while the game has focus (user-confirmed: the key worked on the
+        // desktop, never in-game). A WH_KEYBOARD_LL hook sees the key first, in any app, without touching the game (the same
+        // mechanism push-to-talk apps use). It runs on its OWN thread with its own message loop, so a busy UI thread can never
+        // delay the PC's keyboard input. Same behaviour as before: a bare press of the chosen key (no Ctrl/Alt/Shift/Win)
+        // toggles once (no auto-repeat) and is kept from other apps; injected keys (e.g. our own keep-alive) are ignored.
+        delegate IntPtr LowLevelProc(int nCode, IntPtr wParam, IntPtr lParam);
+        [StructLayout(LayoutKind.Sequential)] struct HookMsg { public IntPtr hwnd; public uint message; public IntPtr wParam, lParam; public uint time; public int x, y; }
+        [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int idHook, LowLevelProc fn, IntPtr hMod, uint threadId);
+        [DllImport("user32.dll")] static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+        [DllImport("user32.dll")] static extern int GetMessage(out HookMsg msg, IntPtr hwnd, uint min, uint max);
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandle(string name);
+        LowLevelProc llProc; volatile int hookVk; bool hookDown; bool hookStarted;
         void ApplyHotkey() {
-            if (hotkeyHwnd == IntPtr.Zero) return;
-            if (hotkeyRegistered) { Native.UnregisterHotKey(hotkeyHwnd, HotkeyId); hotkeyRegistered = false; }
-            if (!monHotkeyOn) return;
-            byte vk = Vk.Map(monHotkey);
-            if (vk == 0) return;
-            // fsModifiers = MOD_NOREPEAT (0x4000) only -> a bare key press toggles once (no auto-repeat while held)
-            hotkeyRegistered = Native.RegisterHotKey(hotkeyHwnd, HotkeyId, 0x4000, vk);
+            hookVk = monHotkeyOn ? Vk.Map(monHotkey) : 0;
+            if (hookStarted || hookVk == 0) return;
+            hookStarted = true;
+            System.Threading.Thread t = new System.Threading.Thread(delegate () {
+                llProc = LowLevelKeyboard;   // kept in a field so the GC can't collect the callback
+                if (SetWindowsHookEx(13, llProc, GetModuleHandle(null), 0) == IntPtr.Zero) return;   // 13 = WH_KEYBOARD_LL
+                HookMsg m; while (GetMessage(out m, IntPtr.Zero, 0, 0) > 0) { }   // the hook needs a message loop on its thread
+            });
+            t.IsBackground = true; t.Name = "StarMaster hotkey"; t.Start();
+        }
+        IntPtr LowLevelKeyboard(int nCode, IntPtr wParam, IntPtr lParam) {
+            int want = hookVk;
+            if (nCode >= 0 && want != 0) {
+                int vk = Marshal.ReadInt32(lParam), flags = Marshal.ReadInt32(lParam, 8), m = wParam.ToInt32();
+                if (vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
+                    bool mods = (GetAsyncKeyState(0x10) | GetAsyncKeyState(0x11) | GetAsyncKeyState(0x12) | GetAsyncKeyState(0x5B) | GetAsyncKeyState(0x5C)) < 0;
+                    if (m == 0x100 || m == 0x104) {   // key down
+                        if (!mods) { if (!hookDown) { hookDown = true; Dispatcher.BeginInvoke(new Action(ToggleOverlayHotkey)); } return new IntPtr(1); }
+                    } else if (m == 0x101 || m == 0x105) {   // key up
+                        if (hookDown) { hookDown = false; return new IntPtr(1); }
+                    }
+                }
+            }
+            return CallNextHookEx(IntPtr.Zero, nCode, wParam, lParam);
         }
         // a labelled opacity slider (0-100, 10% steps) with a live % readout
         UIElement OpacityRow(string label, int initial, Action<int> set) {
@@ -2303,7 +2334,7 @@ namespace StarMaster {
             SaveConfig();
             if (!exiting && trayIcon != null && trayIcon.Icon != null && trayIcon.Visible) { if (WindowState != WindowState.Minimized) shownState = WindowState; e.Cancel = true; Hide(); ApplyOverlay(); return; }   // overlay keeps running while we're in the tray; remember the visible state so it comes back the same. ApplyOverlay() drops the on-desktop overlay unless the game is running (it stays put over SC).
             timer.Stop(); if (monTimer != null) monTimer.Stop(); FpsMon.Stop(); if (monWin != null) { monWin.Close(); monWin = null; }
-            if (hotkeyRegistered && hotkeyHwnd != IntPtr.Zero) { Native.UnregisterHotKey(hotkeyHwnd, HotkeyId); hotkeyRegistered = false; }
+            hookVk = 0;   // the hook thread is a background thread and ends with the process
             if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); }
         }
 

@@ -151,10 +151,18 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .note { flex: none; font-size: .75rem; color: var(--faint); margin: 0; line-height: 1.35; }
 .dim { opacity: .4; }
 .fuel { display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: .5rem; }  /* v132: three rows, all the Boost style (owner) */
-.fuel .boost { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
+/* v145 (owner): each row = icon tile | name + %, bar (quarter ticks), light + state word */
+.fuel .boost { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: .75rem; min-height: 0; overflow: hidden; }
+.fuel .fic { width: 2.9rem; height: 2.9rem; border-radius: .65rem; background: var(--card2); border: 1px solid var(--line); }
+.fuel .fic svg { width: 62%; height: 62%; }
+.fuel .fb { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+.fuel .gl { justify-content: space-between; margin-bottom: 0 !important; }
+.fuel .bar { background-image: linear-gradient(90deg, transparent calc(25% - 1px), var(--line2) calc(25% - 1px), var(--line2) 25%, transparent 25%, transparent calc(50% - 1px), var(--line2) calc(50% - 1px), var(--line2) 50%, transparent 50%, transparent calc(75% - 1px), var(--line2) calc(75% - 1px), var(--line2) 75%, transparent 75%); }
+.fuel .bar i { position: relative; }
+.stw.on { color: var(--accent); } .stw.on::before { background: var(--accent); box-shadow: 0 0 .45rem var(--accent); }
 .fuel .boost.stale b, .fuel .boost.stale .bar { opacity: .45; }
 .fuel .bar { flex: none; } .fuel .gl { flex: none; }
-@media (orientation: portrait) and (max-width: 600px) { .fuel { gap: .3rem; } .fuel .boost { padding: .2rem .5rem .3rem; } .fuel .gl { margin-bottom: .2rem; } .fuel .gl b { font-size: 1.2rem; } .fuel .bar.tall { height: .7rem; } }
+@media (orientation: portrait) and (max-width: 600px) { .fuel { gap: .3rem; } .fuel .boost { padding: .2rem .5rem .3rem; column-gap: .45rem; } .fuel .fic { width: 1.9rem; height: 1.9rem; } .fuel .fb { gap: .12rem; } .fuel .stw { display: none; } .fuel .gl b { font-size: 1.2rem; } .fuel .bar.tall { height: .7rem; } }
 .fuel .boost.flash { animation: flash 1s steps(2, start) infinite; border-color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { .fuel .boost.flash { animation: none; } }
 .boost em { font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -181,7 +189,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .ic svg { width: 100%; height: 100%; display: block; }
 .ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; }
 .ic[data-ic="grav"] { color: #b49cff; } .ic[data-ic="air"] { color: #7fe0d0; } .ic[data-ic="rad"] { color: #f2c94c; } .ic[data-ic="press"] { color: #ff9fd8; }
-.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="pulse"] { color: #ff5d7a; } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
+.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="flame"] { color: #5ec8ff; } .ic[data-ic="quantum"] { color: #b49cff; } .ic[data-ic="boost"] { color: #ff9fd8; } .ic[data-ic="pulse"] { color: #ff5d7a; } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
 .vt.low .ic { color: #fff; }
 .card h2 .ic { font-size: 1.3rem; margin-right: .1rem; }
 @media (orientation: portrait) and (max-width: 600px) { .vt b { font-size: 1.25rem; } .vt { padding: .25rem .4rem; gap: .15rem; } .vt p { font-size: .7rem; } }
@@ -375,11 +383,11 @@ header { flex: none; display: flex; align-items: center; justify-content: center
     <div class="psys" id="shipChips"></div></div>
   </section>
 
-  <section class="card ship-only" id="cFuel"><h2>Fuel &amp; boost</h2>
+  <section class="card ship-only" id="cFuel"><h2><i class="ic" data-ic="flame"></i>Fuel &amp; boost</h2>
     <div class="fuel fill">
-      <div class="boost" id="tH"><div class="gl"><span>Hydrogen</span><em id="nH"></em><b id="vH">--</b></div><div class="bar tall" id="bH"><i></i></div></div>
-      <div class="boost" id="tQ"><div class="gl"><span>Quantum</span><em id="nQ"></em><b id="vQ">--</b></div><div class="bar tall" id="bQ"><i></i></div></div>
-      <div class="boost"><div class="gl"><span>Boost</span><em id="nB"></em><b id="vB">--</b></div><div class="bar tall" id="bB"><i></i></div></div>
+      <div class="boost" id="tH"><i class="ic fic" data-ic="flame"></i><div class="fb"><div class="gl"><span>Hydrogen</span><b id="vH">--</b></div><div class="bar tall" id="bH"><i></i></div><em class="stw" id="nH"></em></div></div>
+      <div class="boost" id="tQ"><i class="ic fic" data-ic="quantum"></i><div class="fb"><div class="gl"><span>Quantum</span><b id="vQ">--</b></div><div class="bar tall" id="bQ"><i></i></div><em class="stw" id="nQ"></em></div></div>
+      <div class="boost" id="tB"><i class="ic fic" data-ic="boost"></i><div class="fb"><div class="gl"><span>Boost</span><b id="vB">--</b></div><div class="bar tall" id="bB"><i></i></div><em class="stw" id="nB"></em></div></div>
     </div>
   </section>
 
@@ -497,6 +505,9 @@ const ICONS = {
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
   walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="4.5" r="2" fill="currentColor"/><path d="M9 21l2.5-6.5 3 3V21M11.5 14.5 10.8 9l4 1.2 2.2 3M10.8 9 7.5 11v3.5"/></svg>',
   coin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.3c-.6-.8-1.5-1.2-2.6-1.2-1.5 0-2.7.8-2.7 1.9s1.2 1.6 2.7 1.9 2.7.8 2.7 2-1.2 2-2.7 2c-1.1 0-2.1-.5-2.7-1.3M12 6.3v1.8M12 16v1.7"/></svg>',
+  flame: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c.6 3.2 3 4.9 4.6 7.1 1.4 1.9 2.2 3.7 2.2 5.7A6.8 6.8 0 0 1 12 21.6a6.8 6.8 0 0 1-6.8-6.8c0-2.6 1.3-4.6 3-6.3.2 1.6.9 2.9 2.2 3.6C10 9.1 10.6 5.3 12 2zm0 11.2c-.9 1.5-2.4 2.5-2.4 4.2a2.4 2.4 0 0 0 4.8 0c0-1.7-1.5-2.7-2.4-4.2z"/></svg>',
+  quantum: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><ellipse cx="12" cy="12" rx="10" ry="4.2"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(60 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.2" transform="rotate(120 12 12)"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/></svg>',
+  boost: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5l7 7-7 7M12 5l7 7-7 7"/></svg>',
   missile: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.5 3.5c-3.6.2-6.6 1.6-9 4l-4.2 4.3-3.1-.4L2.5 13l3.8 1.6-.9.9 3.1 3.1.9-.9L11 21.5l1.6-1.7-.4-3.1 4.3-4.2c2.4-2.4 3.8-5.4 4-9z"/></svg>'
 };
 // v143: the Performance panel (both views) is built here once
@@ -583,12 +594,12 @@ function render(d) {
       setBar("b" + k, f == null ? 0 : c); $("v" + k).textContent = pct(f);
       $("b" + k).className = "bar tall" + (f == null ? "" : c < 0.1 ? " bad" : c < 0.25 ? " warn" : "");
       $("t" + k).className = "boost" + (stale ? " stale" : "") + (f != null && !stale && c < 0.1 ? " flash" : "");
-      $("n" + k).className = f != null && c < 0.25 ? "bad" : "";
-      $("n" + k).textContent = f == null ? "not sent by the game" : stale ? "last seen" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : ""; };
+      $("n" + k).className = "stw " + (f == null || stale ? "" : c < 0.1 ? "bad" : c < 0.25 ? "warn" : "good");
+      $("n" + k).textContent = f == null ? "not sent by the game" : stale ? "last seen" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : "ok"; };
     tank("H", ins.hydrogen_fuel || 0, false); tank("Q", ins.quantum_fuel != null ? ins.quantum_fuel : lastQuantum, ins.quantum_fuel == null && lastQuantum != null);
     const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
     $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
-    $("nB").className = bo.engaged ? "on" : bo.critical ? "bad" : "";
+    $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");
     $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
     { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level

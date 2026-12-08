@@ -97,6 +97,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .hero b { font: 700 4.2rem/1 var(--mono); font-variant-numeric: tabular-nums; }
 .health .hero b { font-size: 6rem; }
 .hero .unit { color: var(--dim); font-size: .9rem; }
+.pgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
+.pgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .3rem .55rem; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; align-content: center; column-gap: .4rem; row-gap: .3rem; overflow: hidden; }
+.pgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }  /* label + number wrap onto two lines in a narrow card */
+.pgrid b { font: 650 1.25rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: auto; }
+.pgrid .bar { flex: 1 0 100%; background: var(--card2); }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
 /* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
@@ -156,18 +161,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   <section class="card mid"><h2>Status</h2>
     <div class="big fill" style="grid-template-columns:1fr"><div><b id="fLoco">--</b><span>where</span></div><div><b id="fUec">--</b><span>aUEC</span></div></div>
   </section>
-  <section class="card perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
-    <div class="big fill" style="grid-template-columns:repeat(6,minmax(0,1fr))">
-      <div><b data-p="fps">--</b><span>FPS</span></div>
-      <div><b data-p="cpu">--</b><span data-p="cpuName">CPU %</span></div>
-      <div><b data-p="gpu">--</b><span data-p="gpuName">GPU %</span></div>
-      <div><b data-p="cpuT">--</b><span>CPU °C</span></div>
-      <div><b data-p="gpuT">--</b><span>GPU °C</span></div>
-      <div><b data-p="watts">--</b><span>CPU + GPU W</span></div>
-    </div>
-    <div class="rows" style="grid-template-columns:1fr 1fr;column-gap:1rem">
-      <div class="row"><span>RAM</span><div class="bar" data-p="bRam"><i></i></div><span class="v" data-p="vRam">--</span></div>
-      <div class="row"><span>VRAM</span><div class="bar" data-p="bVram"><i></i></div><span class="v" data-p="vVram">--</span></div>
+  <section class="card perf"><h2>Performance <span class="sub" data-p="names">from StarMaster</span></h2>
+    <div class="pgrid fill">
+      <div><span>FPS</span><b data-p="fps">--</b><div class="bar" data-p="bFps"><i></i></div></div>
+      <div><span>RAM</span><b data-p="vRam">--</b><div class="bar" data-p="bRam"><i></i></div></div>
+      <div><span>VRAM</span><b data-p="vVram">--</b><div class="bar" data-p="bVram"><i></i></div></div>
+      <div><span>CPU %</span><b data-p="cpu">--</b><div class="bar" data-p="bCpu"><i></i></div></div>
+      <div><span>CPU °C</span><b data-p="cpuT">--</b><div class="bar" data-p="bCpuT"><i></i></div></div>
+      <div><span>CPU W</span><b data-p="cpuW">--</b><div class="bar" data-p="bCpuW"><i></i></div></div>
+      <div><span>GPU %</span><b data-p="gpu">--</b><div class="bar" data-p="bGpu"><i></i></div></div>
+      <div><span>GPU °C</span><b data-p="gpuT">--</b><div class="bar" data-p="bGpuT"><i></i></div></div>
+      <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
   <section class="card side"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
@@ -222,18 +226,17 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
     <div class="cm big"><div><b id="decoy">--</b><span>decoys</span></div><div><b id="noise">--</b><span>noise</span></div></div>
   </section>
 
-  <section class="card perf" id="cPerf"><h2>Performance <span class="sub">from StarMaster</span></h2>
-    <div class="big fill">
-      <div><b data-p="fps">--</b><span>FPS</span></div>
-      <div><b data-p="cpu">--</b><span data-p="cpuName">CPU %</span></div>
-      <div><b data-p="gpu">--</b><span data-p="gpuName">GPU %</span></div>
-      <div><b data-p="cpuT">--</b><span>CPU °C</span></div>
-      <div><b data-p="gpuT">--</b><span>GPU °C</span></div>
-      <div><b data-p="watts">--</b><span>CPU + GPU W</span></div>
-    </div>
-    <div class="rows">
-      <div class="row"><span>RAM</span><div class="bar" data-p="bRam"><i></i></div><span class="v" data-p="vRam">--</span></div>
-      <div class="row"><span>VRAM</span><div class="bar" data-p="bVram"><i></i></div><span class="v" data-p="vVram">--</span></div>
+  <section class="card perf" id="cPerf"><h2>Performance <span class="sub" data-p="names">from StarMaster</span></h2>
+    <div class="pgrid fill">
+      <div><span>FPS</span><b data-p="fps">--</b><div class="bar" data-p="bFps"><i></i></div></div>
+      <div><span>RAM</span><b data-p="vRam">--</b><div class="bar" data-p="bRam"><i></i></div></div>
+      <div><span>VRAM</span><b data-p="vVram">--</b><div class="bar" data-p="bVram"><i></i></div></div>
+      <div><span>CPU %</span><b data-p="cpu">--</b><div class="bar" data-p="bCpu"><i></i></div></div>
+      <div><span>CPU °C</span><b data-p="cpuT">--</b><div class="bar" data-p="bCpuT"><i></i></div></div>
+      <div><span>CPU W</span><b data-p="cpuW">--</b><div class="bar" data-p="bCpuW"><i></i></div></div>
+      <div><span>GPU %</span><b data-p="gpu">--</b><div class="bar" data-p="bGpu"><i></i></div></div>
+      <div><span>GPU °C</span><b data-p="gpuT">--</b><div class="bar" data-p="bGpuT"><i></i></div></div>
+      <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
 
@@ -347,12 +350,20 @@ function render(d) {
   const PB = (k, f) => document.querySelectorAll('[data-p="' + k + '"] i').forEach(e => e.style.width = Math.max(0, Math.min(1, f || 0)) * 100 + "%");
   document.querySelectorAll(".perf").forEach(e => e.classList.toggle("dim", !p));
   if (p) {
-    P("fps", p.fps >= 0 ? p.fps : "--"); P("cpu", num(p.cpu, 0)); P("gpu", num(p.gpu, 0));
-    P("cpuT", p.cpuTemp >= 0 ? p.cpuTemp : "--"); P("gpuT", p.gpuTemp > 0 ? p.gpuTemp : "--");
-    const watts = (p.cpuW > 0 ? p.cpuW : 0) + (p.gpuW > 0 ? p.gpuW : 0); P("watts", watts > 0 ? watts : "--");
-    P("cpuName", (p.cpuName || "CPU") + " %"); P("gpuName", (p.gpuName || "GPU") + " %");
-    PB("bRam", p.ramTotal ? p.ramUsed / p.ramTotal : 0); P("vRam", p.ramTotal ? num(p.ramUsed, 0) + "/" + num(p.ramTotal, 0) : "--");
-    PB("bVram", p.vramTotal ? p.vramUsed / p.vramTotal : 0); P("vVram", p.vramTotal ? num(p.vramUsed, 0) + "/" + num(p.vramTotal, 0) : "--");
+    // v118: every stat = number + bar. Bar scales: FPS 0-144, temps 0-100 °C, CPU 0-200 W, GPU 0-600 W.
+    const B = (k, f, warn, bad) => { PB(k, f); document.querySelectorAll('[data-p="' + k + '"]').forEach(e => e.className = "bar" + (bad ? " bad" : warn ? " warn" : "")); };
+    const ok = v => v != null && isFinite(v) && v >= 0;
+    P("fps", ok(p.fps) && p.fps > 0 ? Math.round(p.fps) : "--"); B("bFps", p.fps / 144, p.fps > 0 && p.fps < 60, p.fps > 0 && p.fps < 30);
+    P("cpu", num(p.cpu, 0)); B("bCpu", p.cpu / 100, p.cpu >= 85, p.cpu >= 95);
+    P("gpu", num(p.gpu, 0)); B("bGpu", p.gpu / 100, p.gpu >= 85, p.gpu >= 95);
+    P("cpuT", p.cpuTemp > 0 ? Math.round(p.cpuTemp) : "--"); B("bCpuT", p.cpuTemp / 100, p.cpuTemp >= 80, p.cpuTemp >= 90);
+    P("gpuT", p.gpuTemp > 0 ? Math.round(p.gpuTemp) : "--"); B("bGpuT", p.gpuTemp / 100, p.gpuTemp >= 80, p.gpuTemp >= 90);
+    P("cpuW", p.cpuW > 0 ? Math.round(p.cpuW) : "--"); B("bCpuW", p.cpuW / 200);
+    P("gpuW", p.gpuW > 0 ? Math.round(p.gpuW) : "--"); B("bGpuW", p.gpuW / 600);
+    const rf = p.ramTotal ? p.ramUsed / p.ramTotal : 0, vf = p.vramTotal ? p.vramUsed / p.vramTotal : 0;
+    P("vRam", p.ramTotal ? num(p.ramUsed, 0) + "/" + num(p.ramTotal, 0) : "--"); B("bRam", rf, rf >= .85, rf >= .95);
+    P("vVram", p.vramTotal ? num(p.vramUsed, 0) + "/" + num(p.vramTotal, 0) : "--"); B("bVram", vf, vf >= .85, vf >= .95);
+    P("names", [p.cpuName, p.gpuName].filter(Boolean).join(" · ") || "from StarMaster");
   }
   const ev = d.events || [];
   if (ev.length) ["events", "fEvents"].forEach(id => { const el = $(id); el.textContent = ""; ev.slice(-4).reverse().forEach(e => { const r = document.createElement("div"); const t = document.createElement("time"); t.textContent = new Date(e.at).toLocaleTimeString(); r.appendChild(t); r.appendChild(document.createTextNode(EVENTS[e.type || 0] || "Event")); el.appendChild(r); }); });

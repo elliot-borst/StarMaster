@@ -181,7 +181,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .ic svg { width: 100%; height: 100%; display: block; }
 .ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; }
 .ic[data-ic="grav"] { color: #b49cff; } .ic[data-ic="air"] { color: #7fe0d0; } .ic[data-ic="rad"] { color: #f2c94c; } .ic[data-ic="press"] { color: #ff9fd8; }
-.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
+.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="pulse"] { color: #ff5d7a; } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
 .vt.low .ic { color: #fff; }
 .card h2 .ic { font-size: 1.3rem; margin-right: .1rem; }
 @media (orientation: portrait) and (max-width: 600px) { .vt b { font-size: 1.25rem; } .vt { padding: .25rem .4rem; gap: .15rem; } .vt p { font-size: .7rem; } }
@@ -227,6 +227,19 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .hero b { font: 700 4.2rem/1 var(--mono); font-variant-numeric: tabular-nums; }
 .health .hero b { font-size: 6rem; }
 .hero .unit { color: var(--dim); font-size: .9rem; }
+/* v144: a status light + uppercase word, as on the ship tiles */
+.stw { font: 700 .74rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--faint); display: flex; align-items: center; gap: .4rem; white-space: nowrap; overflow: hidden; }
+.stw:empty { display: none; }
+.stw::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line2); flex: none; }
+.stw.good { color: var(--good); } .stw.good::before { background: var(--good); box-shadow: 0 0 .45rem var(--good); }
+.stw.warn { color: var(--warn); } .stw.warn::before { background: var(--warn); }
+.stw.bad { color: var(--bad); } .stw.bad::before { background: var(--bad); }
+.hero b small { font-size: .32em; color: var(--dim); margin-left: .25em; font-weight: 600; }
+#footView .vital.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+#footView .vital.low h2, #footView .vital.low b, #footView .vital.low .stw, #footView .vital.low .ic, #footView .vital.low b small { color: #fff; }
+#footView .vital.low .bar i, #footView .vital.low .stw::before { background: #fff; box-shadow: none; }
+@media (prefers-reduced-motion: reduce) { #footView .vital.low { animation: none; } }
+#footView .sgrid b { font-size: 2rem; } #footView .card h2 .ic { font-size: 1.15rem; }
 /* v143 (owner): FPS (wide) | RAM | VRAM, then a CPU and a GPU row: header tile (brand-coloured chip + model) | Usage | Temp | Power */
 .pgrid { display: grid; grid-template-columns: minmax(0, .85fr) repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: .45rem; }
 /* v140 (owner): every tile = name top-centre, reading in the middle, bar pinned to the bottom */
@@ -303,29 +316,41 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
   <!-- v117: the five vitals are equal boxes across the top row (user request) -->
-  <section class="card vital" id="fHealthCard"><h2><i class="ic" data-ic="heart"></i>Health <span class="sub" id="fState"></span></h2>
-    <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div></div>
+  <section class="card vital" id="fHealthCard"><h2><i class="ic" data-ic="heart"></i>Health</h2>
+    <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div><em class="stw" id="fwHealth"></em></div>
   </section>
   <section class="card vital"><h2><i class="ic" data-ic="food"></i>Hunger</h2>
-    <div class="hero fill"><b id="fHunger">--</b><div class="bar tall" id="fbHunger"><i></i></div></div>
+    <div class="hero fill"><b id="fHunger">--</b><div class="bar tall" id="fbHunger"><i></i></div><em class="stw" id="fwHunger"></em></div>
   </section>
   <section class="card vital"><h2><i class="ic" data-ic="drop"></i>Thirst</h2>
-    <div class="hero fill"><b id="fThirst">--</b><div class="bar tall" id="fbThirst"><i></i></div></div>
+    <div class="hero fill"><b id="fThirst">--</b><div class="bar tall" id="fbThirst"><i></i></div><em class="stw" id="fwThirst"></em></div>
   </section>
   <section class="card vital" id="fOxyCard"><h2><i class="ic" data-ic="o2"></i>Oxygen</h2>
-    <div class="hero fill"><b id="fOxy">--</b><div class="bar tall" id="fbOxy"><i></i></div></div>
+    <div class="hero fill"><b id="fOxy">--</b><div class="bar tall" id="fbOxy"><i></i></div><em class="stw" id="fwOxy"></em></div>
   </section>
-  <section class="card vital"><h2>Heart rate</h2>
-    <div class="hero fill"><b id="fHeart">--</b><span class="unit">bpm</span></div>
+  <section class="card vital"><h2><i class="ic" data-ic="pulse"></i>Heart rate</h2>
+    <div class="hero fill"><b id="fHeart">--<small>bpm</small></b><div class="bar tall" id="fbHeart"><i></i></div><em class="stw" id="fwHeart"></em></div>
   </section>
-  <section class="card mid" id="fTempCard"><h2>Temperature</h2>
-    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fBody">--</b><span>body °C</span></div><div><b id="fOut">--</b><span>outside °C</span></div></div>
+  <!-- v144 (owner): the middle row uses the ship Status tiles - icon + label, value, light + state word -->
+  <section class="card mid" id="fTempCard"><h2><i class="ic" data-ic="temp"></i>Temperature</h2>
+    <div class="sgrid fill" style="grid-template-columns:1fr 1fr">
+      <div><span><i class="ic" data-ic="temp"></i>Body</span><b id="fBody">--</b><em id="fwBody"></em></div>
+      <div><span><i class="ic" data-ic="sun"></i>Outside</span><b id="fOut">--</b><em id="fwOut"></em></div>
+    </div>
   </section>
-  <section class="card mid"><h2>Environment</h2>
-    <div class="big fill" style="grid-template-columns:1fr 1fr"><div><b id="fAir">--</b><span>air</span></div><div><b id="fRad">--</b><span>radiation</span></div><div><b id="fGrav">--</b><span>gravity g</span></div><div><b id="fPress">--</b><span>pressure</span></div></div>
+  <section class="card mid"><h2><i class="ic" data-ic="air"></i>Environment</h2>
+    <div class="sgrid fill">
+      <div><span><i class="ic" data-ic="grav"></i>Gravity</span><b id="fGrav">--</b><em id="fwGrav"></em></div>
+      <div><span><i class="ic" data-ic="air"></i>Air</span><b id="fAir">--</b><em id="fwAir"></em></div>
+      <div><span><i class="ic" data-ic="rad"></i>Radiation</span><b id="fRad">--</b><em id="fwRad"></em></div>
+      <div><span><i class="ic" data-ic="press"></i>Pressure</span><b id="fPress">--</b><em id="fwPress"></em></div>
+    </div>
   </section>
-  <section class="card mid"><h2>Status</h2>
-    <div class="big fill" style="grid-template-columns:1fr"><div><b id="fLoco">--</b><span>where</span></div><div><b id="fUec">--</b><span>aUEC</span></div></div>
+  <section class="card mid"><h2><i class="ic" data-ic="walk"></i>Status</h2>
+    <div class="sgrid fill" style="grid-template-columns:1fr 1fr">
+      <div><span><i class="ic" data-ic="walk"></i>Where</span><b id="fLoco">--</b><em id="fwLoco"></em></div>
+      <div><span><i class="ic" data-ic="coin"></i>Wallet</span><b id="fUec">--</b><em>aUEC</em></div>
+    </div>
   </section>
   <section class="card perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
     <div class="pgrid fill">
@@ -468,6 +493,10 @@ const ICONS = {
   usage: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',
   temp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 4.5a2 2 0 0 1 4 0v9a4 4 0 1 1-4 0z"/><path d="M12 10v6"/></svg>',
   bolt: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13.5 2 4.5 13.5H11L10 22l9-11.5h-6.5z"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
+  walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="4.5" r="2" fill="currentColor"/><path d="M9 21l2.5-6.5 3 3V21M11.5 14.5 10.8 9l4 1.2 2.2 3M10.8 9 7.5 11v3.5"/></svg>',
+  coin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.3c-.6-.8-1.5-1.2-2.6-1.2-1.5 0-2.7.8-2.7 1.9s1.2 1.6 2.7 1.9 2.7.8 2.7 2-1.2 2-2.7 2c-1.1 0-2.1-.5-2.7-1.3M12 6.3v1.8M12 16v1.7"/></svg>',
   missile: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M20.5 3.5c-3.6.2-6.6 1.6-9 4l-4.2 4.3-3.1-.4L2.5 13l3.8 1.6-.9.9 3.1 3.1.9-.9L11 21.5l1.6-1.7-.4-3.1 4.3-4.2c2.4-2.4 3.8-5.4 4-9z"/></svg>'
 };
 // v143: the Performance panel (both views) is built here once
@@ -657,7 +686,7 @@ function render(d) {
     b.parentElement.classList.toggle("low", f != null && f < 0.25);
   });
   // v125: environment tiles get a worded state (gravity in g, air breathable or not, radiation rate)
-  const word = (id, cls, t) => { const e = $(id); e.className = cls; e.textContent = t; };
+  const word = (id, cls, t) => { const e = $(id); e.className = (e.classList.contains("stw") ? "stw " : "") + cls; e.textContent = t; };
   const gv = v.gravity || 0, rv = env.ambient_radiation_rate || 0;
   if (!d.actor) { ["gravW", "airW", "radW"].forEach(k => word(k, "", "")); }
   else {
@@ -698,22 +727,38 @@ function render(d) {
   const onFoot = connected && !st;
   $("footView").classList.toggle("hidden", !onFoot); $("shipView").classList.toggle("hidden", onFoot);
   if (onFoot) {
-    const frac = gg => gg && gg.max ? (gg.current || 0) / gg.max : null;
-    const hf = frac(v.health), of = frac(v.oxygen);
-    $("fHealth").textContent = hf == null ? "--" : Math.round(hf * 100) + "%";
-    setBar("fbHealth", hf); $("fbHealth").className = "bar tall " + (hf != null && hf < 0.25 ? "bad" : hf != null && hf < 0.5 ? "warn" : "good");
-    $("fOxy").textContent = of == null ? "--" : Math.round(of * 100) + "%";
-    setBar("fbOxy", of); $("fbOxy").className = "bar tall" + (of != null && of < 0.25 ? " bad" : "");
-    const last = ev.length ? ev[ev.length - 1].type : 0;
-    $("fState").textContent = last === 6 ? "downed" : last === 2 ? "dead" : (LOCO[as2.locomotion || 0] || "");
-    $("fBody").textContent = num(g(v, "body_temperature.current"), 1); $("fOut").textContent = num(env.external_temperature, 0);
-    const hu = frac(v.hunger), th = frac(v.thirst);
-    setBar("fbHunger", hu); $("fHunger").textContent = hu == null ? "--" : Math.round(hu * 100) + "%"; $("fbHunger").className = "bar tall" + (hu != null && hu < 0.25 ? " bad" : "");
-    setBar("fbThirst", th); $("fThirst").textContent = th == null ? "--" : Math.round(th * 100) + "%"; $("fbThirst").className = "bar tall" + (th != null && th < 0.25 ? " bad" : "");
-    $("fHeart").textContent = num(v.heart_rate, 0);
-    $("fAir").textContent = d.actor ? (env.breathable_atmosphere ? "OK" : "None") : "--"; $("fRad").textContent = num(env.ambient_radiation_rate || 0, 1);
-    $("fGrav").textContent = num(v.gravity || 0, 2); $("fPress").textContent = num(v.pressure || 0, 2);
-    $("fLoco").textContent = LOCO[as2.locomotion || 0] || "--";
+    // v144: every vital = number + bar + a worded state; under 25 % the whole card flashes red
+    const frac = gg => gg && gg.max ? (gg.current || 0) / gg.max : null, pct = f => f == null ? "--" : Math.round(f * 100) + "%";
+    const last = ev.length ? ev[ev.length - 1].type : 0, downed = last === 6, dead = last === 2;
+    const vital = (key, f, words, extraBad) => {
+      $("f" + key).textContent = pct(f); setBar("fb" + key, f);
+      const st = f == null ? 0 : f < 0.25 ? 3 : f < 0.5 ? 2 : 1;
+      $("fb" + key).className = "bar tall " + ["", "good", "warn", "bad"][st];
+      if (extraBad) word("fw" + key, "bad", extraBad); else word("fw" + key, ["", "good", "warn", "bad"][st], f == null ? "" : words[st - 1]);
+      $("f" + key).closest(".card").classList.toggle("low", st === 3 || !!extraBad);
+    };
+    vital("Health", frac(v.health), ["healthy", "injured", "critical"], dead ? "dead" : downed ? "downed" : "");
+    vital("Hunger", frac(v.hunger), ["fed", "hungry", "starving"]);
+    vital("Thirst", frac(v.thirst), ["hydrated", "thirsty", "dehydrated"]);
+    vital("Oxy", frac(v.oxygen), ["ok", "low", "critical"]);
+    const hr = v.heart_rate;
+    $("fHeart").innerHTML = hr > 0 ? Math.round(hr) + "<small>bpm</small>" : "--"; setBar("fbHeart", hr > 0 ? (hr - 40) / 160 : 0);
+    $("fbHeart").className = "bar tall " + (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good");
+    word("fwHeart", hr > 0 ? (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good") : "", hr > 0 ? (hr >= 150 ? "high" : hr >= 110 ? "active" : "resting") : "");
+    const bt = g(v, "body_temperature.current"), ot = env.external_temperature;
+    $("fBody").innerHTML = bt != null ? num(bt, 1) + "<small>°C</small>" : "--";
+    word("fwBody", bt == null ? "" : bt < 35 || bt > 38.5 ? "bad" : bt < 36 || bt > 37.8 ? "warn" : "good", bt == null ? "" : bt < 35 ? "cold" : bt > 38.5 ? "hot" : bt < 36 ? "cool" : bt > 37.8 ? "warm" : "normal");
+    $("fOut").innerHTML = ot != null ? num(ot, 0) + "<small>°C</small>" : "--";
+    word("fwOut", ot == null ? "" : ot < -20 || ot > 50 ? "bad" : ot < 0 || ot > 35 ? "warn" : "good", ot == null ? "" : ot < -20 ? "freezing" : ot < 0 ? "cold" : ot > 50 ? "scorching" : ot > 35 ? "hot" : "mild");
+    const pv = v.pressure || 0;
+    $("fGrav").innerHTML = d.actor ? num(gv, 2) + "<small>g</small>" : "--";
+    word("fwGrav", gv > 1.3 ? "warn" : gv < 0.05 ? "" : "good", gv < 0.05 ? "zero g" : gv < 0.8 ? "low" : gv <= 1.3 ? "normal" : "high");
+    $("fAir").textContent = d.actor ? (env.breathable_atmosphere ? "Yes" : "No") : "--";
+    word("fwAir", env.breathable_atmosphere ? "good" : "warn", env.breathable_atmosphere ? "breathable" : "helmet");
+    $("fRad").textContent = num(rv, 1); word("fwRad", rv > 0 ? (rv >= 1 ? "bad" : "warn") : "good", rv > 0 ? "exposed" : "none");
+    $("fPress").textContent = num(pv, 2); word("fwPress", pv < 0.05 ? "warn" : pv < 0.7 || pv > 1.5 ? "warn" : "good", pv < 0.05 ? "vacuum" : pv < 0.7 ? "low" : pv > 1.5 ? "high" : "normal");
+    $("fLoco").textContent = dead ? "Dead" : downed ? "Downed" : (LOCO[as2.locomotion || 0] || "--");
+    word("fwLoco", dead || downed ? "bad" : as2.locomotion === 2 ? "warn" : "good", dead ? "respawn" : downed ? "need help" : as2.locomotion === 2 ? "in space" : as2.locomotion ? "walking" : "");
     $("fUec").textContent = as2.uec_balance != null ? Number(as2.uec_balance).toLocaleString() : "--";
   }
 }

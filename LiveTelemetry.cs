@@ -281,11 +281,15 @@ namespace StarMaster {
     // Events). Reachable from the home network + Tailscale only (firewall rule). Raw TcpListener - no HttpListener URL ACLs needed.
     public static class SecondScreen {
         public static int Port = 8420;
-        public static IPAddress BindAddress = IPAddress.Any;   // tests bind to loopback
+        public static string Host = "+";   // tests use localhost (no admin needed)
         public static string Code = "";
         public static string Page = "";
         public static string Version = "";   // the app version; the page reloads itself when it changes (v110)
-        static TcpListener listener; static volatile bool run; static int clients; static int lastHit;
+        // v116: served by Windows' own HTTP server (http.sys, HttpListener) instead of our own TcpListener. A socket
+        // our process opens makes Windows ask "allow this app?" on every update whatever rules exist (proven on the
+        // owner's PC: even an allow-everything program rule still got a prompt + a Query User block rule); http.sys
+        // owns the socket in the kernel (the System process), so no app prompt is possible - a port rule lets it in.
+        static HttpListener listener; static volatile bool run; static int clients; static int lastHit;
         public static volatile string Error;
         public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
@@ -296,81 +300,67 @@ namespace StarMaster {
         public static void Start() {
             if (run) return;
             try {
-                listener = new TcpListener(BindAddress, Port); listener.Start(); run = true; Error = null;
+                listener = new HttpListener();
+                listener.Prefixes.Add("http://" + Host + ":" + Port + "/");   // "+" = all addresses; needs admin (or a URL ACL)
+                listener.Start(); run = true; Error = null;
                 Thread t = new Thread(AcceptLoop) { IsBackground = true, Name = "StarMaster second screen" }; t.Start();
-            } catch (Exception ex) { Error = ex.Message; listener = null; run = false; }
+            } catch (Exception ex) { Error = ex.Message; try { if (listener != null) listener.Close(); } catch { } listener = null; run = false; }
         }
-        public static void Stop() { run = false; try { if (listener != null) listener.Stop(); } catch { } listener = null; }
+        public static void Stop() { run = false; try { if (listener != null) listener.Close(); } catch { } listener = null; }
 
         static void AcceptLoop() {
-            while (run) {
-                try { TcpClient c = listener.AcceptTcpClient(); ThreadPool.QueueUserWorkItem(delegate { Handle(c); }); }
+            HttpListener l = listener;
+            while (run && l != null) {
+                try { HttpListenerContext c = l.GetContext(); ThreadPool.QueueUserWorkItem(delegate { Handle(c); }); }
                 catch { if (!run) return; Thread.Sleep(200); }
             }
         }
-        static void Handle(TcpClient c) {
-            using (c) {
-                try {
-                    // the firewall rule is unscoped (a scoped one still triggers Windows' prompt), so the scope lives here
-                    if (!LocalPeer(((IPEndPoint)c.Client.RemoteEndPoint).Address)) return;
-                    c.NoDelay = true; c.ReceiveTimeout = 5000;
-                    NetworkStream s = c.GetStream();
-                    string req = ReadHead(s); if (req == null) return;
-                    string line = req.Split('\n')[0].Trim(); string[] parts = line.Split(' ');
-                    if (parts.Length < 2 || parts[0] != "GET") { Send(s, 405, "text/plain", "GET only"); return; }
-                    string url = parts[1], path = url, query = "";
-                    int q = url.IndexOf('?'); if (q >= 0) { path = url.Substring(0, q); query = url.Substring(q + 1); }
-                    lastHit = Environment.TickCount;
-                    if (path == "/" || path == "/index.html") { Send(s, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
-                    if (path == "/favicon.ico") { Send(s, 204, "text/plain", ""); return; }
-                    if (!path.StartsWith("/api/")) { Send(s, 404, "text/plain", "not found"); return; }
-                    // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
-                    if (path == "/api/update") {
-                        IPEndPoint ep = c.Client.RemoteEndPoint as IPEndPoint;
-                        if (ep == null || !IPAddress.IsLoopback(ep.Address)) { Send(s, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
-                        Action a = UpdateRequested; if (a != null) a();
-                        Send(s, 200, "application/json", "{\"checking\":true}"); return;
-                    }
-                    if (path == "/api/state") { Send(s, 200, "application/json", LiveState.Json()); return; }
-                    if (path == "/api/stream") { Stream(s); return; }
-                    Send(s, 404, "text/plain", "not found");
-                } catch { }
-            }
+        static void Handle(HttpListenerContext c) {
+            try {
+                IPAddress peer = c.Request.RemoteEndPoint.Address;
+                // the firewall rule is port-only, so the scope lives here: this PC, the home network and Tailscale
+                if (!LocalPeer(peer)) { c.Response.Abort(); return; }
+                if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
+                string path = c.Request.Url.AbsolutePath;
+                lastHit = Environment.TickCount;
+                if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
+                if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
+                if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
+                // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
+                if (path == "/api/update") {
+                    if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
+                    Action a = UpdateRequested; if (a != null) a();
+                    Send(c, 200, "application/json", "{\"checking\":true}"); return;
+                }
+                if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
+                if (path == "/api/stream") { Stream(c); return; }
+                Send(c, 404, "text/plain", "not found");
+            } catch { try { c.Response.Abort(); } catch { } }
         }
-        static void Stream(NetworkStream s) {
-            byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\nConnection: keep-alive\r\nX-Content-Type-Options: nosniff\r\n\r\n");
-            s.Write(h, 0, h.Length);
+        static void Stream(HttpListenerContext c) {
+            HttpListenerResponse r = c.Response;
+            r.StatusCode = 200; r.ContentType = "text/event-stream"; r.SendChunked = true;
+            r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
             Interlocked.Increment(ref clients);
             try {
+                System.IO.Stream s = r.OutputStream;
                 while (run) {
                     byte[] d = Encoding.UTF8.GetBytes("data: " + LiveState.Json() + "\n\n");
                     s.Write(d, 0, d.Length); s.Flush();
                     lastHit = Environment.TickCount;
                     Thread.Sleep(200);   // 5 updates a second
                 }
-            } catch { } finally { Interlocked.Decrement(ref clients); }
+                r.Close();
+            } catch { try { r.Abort(); } catch { } } finally { Interlocked.Decrement(ref clients); }
         }
-        static string ReadHead(NetworkStream s) {
-            StringBuilder sb = new StringBuilder(); byte[] one = new byte[1];
-            while (sb.Length < 8192) {
-                int r = s.Read(one, 0, 1); if (r <= 0) return null;
-                sb.Append((char)one[0]);
-                if (sb.Length >= 4 && sb[sb.Length - 1] == '\n' && sb[sb.Length - 2] == '\r' && sb[sb.Length - 3] == '\n') return sb.ToString();
-            }
-            return null;
-        }
-        static string Param(string query, string name) {
-            foreach (string kv in query.Split('&')) { int e = kv.IndexOf('='); if (e > 0 && kv.Substring(0, e) == name) return Uri.UnescapeDataString(kv.Substring(e + 1)); }
-            return "";
-        }
-        static void Send(NetworkStream s, int code, string type, string body) {
+        static void Send(HttpListenerContext c, int code, string type, string body) {
             byte[] b = Encoding.UTF8.GetBytes(body ?? "");
-            string reason = code == 200 ? "OK" : code == 204 ? "No Content" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : "Error";
-            byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.Length +
-                "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
-            s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); s.Flush();
+            HttpListenerResponse r = c.Response;
+            r.StatusCode = code; r.ContentType = type; r.ContentLength64 = b.Length; r.KeepAlive = false;
+            r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
+            if (b.Length > 0) r.OutputStream.Write(b, 0, b.Length);
+            r.Close();
         }
-
         // ---- addresses to show the user ----
         public static List<string> Addresses() {
             List<string> outl = new List<string>();
@@ -413,19 +403,17 @@ namespace StarMaster {
             try { AllowFirewall(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName); } catch { }
         }
         public const string RuleName = "StarMaster Second Screen";
-        // One unscoped, program-based allow rule (v114/v115). Windows asks "allow this app?" when a program listens
-        // and no rule permits it at listen time - a port-only rule doesn't count, and neither does a remote-IP-scoped
-        // one (no remote address exists yet when you listen). Dismissing the prompt adds "StarMaster" BLOCK rules,
-        // which beat any allow. netsh's deletes silently never took effect here and the COM API's Remove fails on the duplicate-named
-        // rules, so this uses the NetSecurity cmdlets (delete by unique rule ID; proven on the owner's PC). Needs admin.
-        // Remove our old rules + any rule for our exe, add one.
+        // v116: one port rule (TCP 8420, any program - the socket belongs to http.sys / the System process now).
+        // Also removes every rule naming our exe: the "StarMaster" Query User BLOCK rules Windows added while we
+        // listened ourselves (v106-v115), and v114/v115's program rules. netsh's deletes never took effect here and
+        // the COM API's Remove fails on duplicate names, so this uses the NetSecurity cmdlets (by unique ID). Needs admin.
         public static void AllowFirewall(string exe) {
             string q = exe.Replace("'", "''");
             string ps =
                 "$exe='" + q + "'\n" +
                 "$old = @(Get-NetFirewallRule -DisplayName '" + RuleName + "' -ErrorAction SilentlyContinue) + @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -eq $exe } | Get-NetFirewallRule)\n" +
                 "$old | Sort-Object Name -Unique | Remove-NetFirewallRule -ErrorAction SilentlyContinue\n" +
-                "New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen (StarMaster itself refuses anything but this PC, the local network and Tailscale)' -Direction Inbound -Action Allow -Program $exe -Protocol TCP -LocalPort " + Port + " -Profile Any | Out-Null\n";
+                "New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen, served by Windows (http.sys); StarMaster refuses anything but this PC, the local network and Tailscale' -Direction Inbound -Action Allow -Protocol TCP -LocalPort " + Port + " -Profile Any | Out-Null\n";
             string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
             System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(sys, @"WindowsPowerShell\v1.0\powershell.exe"),
                 "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(ps))) { UseShellExecute = false, CreateNoWindow = true };

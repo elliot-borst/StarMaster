@@ -99,8 +99,8 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .weapon { display: grid; grid-template-columns: 2.6rem minmax(0, 1fr) auto; align-items: center; gap: .6rem; padding: 0 .6rem 0 0; border-radius: .55rem; background: var(--inset); border: 1px solid var(--line); min-width: 0; overflow: hidden; }
 .weapon .sz { align-self: stretch; display: grid; place-items: center; font: 700 1rem var(--mono); color: var(--text); background: var(--card2); border-right: 1px solid var(--line); }
 .weapon .n { min-width: 0; font-size: .95rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.weapon .st { display: flex; align-items: center; gap: .35rem; font-size: .78rem; color: var(--dim); white-space: nowrap; }
-.weapon .st::before { content: ""; width: .7rem; height: .7rem; border-radius: 50%; background: var(--line2); }
+.weapon .st { display: flex; align-items: center; gap: .35rem; font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
+.weapon .st::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
 .weapon .st.ready { color: var(--good); } .weapon .st.ready::before { background: var(--good); }
 .weapon .st.pw { color: var(--warn); }
 .weapons.two .st { font-size: 0; gap: 0; } .weapons.two .weapon { grid-template-columns: 2.2rem minmax(0, 1fr) auto; gap: .4rem; } .weapon .st.pw::before { background: var(--warn); }
@@ -114,7 +114,9 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .controls button b { font-size: .95rem; font-weight: 600; line-height: 1.15; min-width: 0; align-self: start; }
 .controls button kbd { font: 600 .7rem var(--mono); color: var(--dim); background: var(--inset); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: .35rem; padding: .1rem .35rem; white-space: nowrap; align-self: start; }
 .controls button kbd.none { color: var(--warn); border-color: var(--warn); }
-.controls button em { grid-column: 1 / -1; font-style: normal; font-size: .75rem; color: var(--dim); min-height: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.controls button em { grid-column: 1 / -1; font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--dim); min-height: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: .35rem; }
+.controls button em:not(:empty)::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
+.controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); } .controls button.alert em::before { background: var(--bad); }
 .controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em { color: var(--good); }
 .controls button.alert em { color: var(--bad); }
 @media (orientation: portrait) and (max-width: 600px) { .controls button b { font-size: .78rem; } .controls button kbd { font-size: .6rem; } .controls button em { font-size: .62rem; } .controls button { padding: .2rem .35rem; } }
@@ -130,7 +132,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 @media (orientation: portrait) and (max-width: 600px) { .fuel { gap: .3rem; } .fuel .boost { padding: .2rem .5rem .3rem; } .fuel .gl { margin-bottom: .2rem; } .fuel .gl b { font-size: 1.2rem; } .fuel .bar.tall { height: .7rem; } }
 .fuel .boost.flash { animation: flash 1s steps(2, start) infinite; border-color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { .fuel .boost.flash { animation: none; } }
-.boost em { font-style: normal; font-size: .78rem; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.boost em { font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .boost { grid-column: 1 / -1; background: var(--inset); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem .55rem; }
 .boost .gl { display: flex; align-items: baseline; gap: .6rem; margin-bottom: .35rem; }
 .boost .gl span { font-size: .9rem; } .boost .gl em { flex: 1; } .boost .gl b { font: 700 1.6rem/1 var(--mono); font-variant-numeric: tabular-nums; }
@@ -152,10 +154,16 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 #cLamps .lamp { font-size: 1.05rem; }
 /* v128: power = 3x3 system tiles, a light + ON / OFF word each, off tiles dark (no strike-through) */
 .psys { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
-.psys > div { border-radius: .7rem; border: 1px solid var(--line); background: var(--inset); padding: .4rem .55rem; display: grid; grid-template-rows: auto 1fr; min-width: 0; overflow: hidden; }
-.psys em { font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; color: var(--faint); display: flex; align-items: center; gap: .35rem; }
-.psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
-.psys b { font-weight: 600; font-size: 1rem; line-height: 1.15; align-self: center; color: var(--dim); overflow: hidden; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+/* v135 (owner): ONE status-tile style everywhere - name centred, then a light + state word centred underneath */
+.psys > div { border-radius: .7rem; border: 1px solid var(--line); background: var(--inset); padding: .4rem .55rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35rem; text-align: center; min-width: 0; overflow: hidden; }
+.psys em { order: 2; font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
+.psys em:empty { display: none; }
+.psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
+.psys b { order: 1; font-weight: 600; font-size: 1rem; line-height: 1.15; color: var(--dim); max-width: 100%; overflow: hidden; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+.psys > div.ready b { color: var(--text); } .psys > div.ready em { color: var(--dim); }
+.psys > div.alert { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.psys > div.alert b, .psys > div.alert em { color: #fff; } .psys > div.alert em::before { background: #fff; }
+@media (prefers-reduced-motion: reduce) { .psys > div.alert { animation: none; } }
 .psys > div.on { border-color: #2c4a35; background: #12201a; }
 .psys > div.on em { color: var(--good); } .psys > div.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .psys > div.on b { color: var(--text); }
@@ -163,10 +171,10 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 #power > div:first-child { grid-row: span 3; } #power > div:first-child b { font-size: 1.5rem; }
 @media (orientation: portrait) and (max-width: 600px) { .psys b { font-size: .8rem; } .psys em { font-size: .6rem; } .psys > div { padding: .25rem .4rem; } }
 .psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
-#cFlight .chips { display: flex; flex-direction: column; flex-wrap: nowrap; gap: .3rem; min-height: 0; }
-#cFlight .chips .chip { flex: 1 1 0; min-height: 0; border-radius: .5rem; font-size: .8rem; font-weight: 600; padding: .15rem .5rem; white-space: normal; line-height: 1.15; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
-#cFlight .chips .chip small { font-size: .72rem; font-weight: 400; opacity: .85; }
-@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } #cFlight .chips .chip { font-size: .62rem; padding: .05rem .35rem; } #cFlight .chips .chip small { font-size: .56rem; } .fl .fhero b { font-size: 1.5rem; } }
+#shipChips { display: flex; flex-direction: column; gap: .3rem; min-height: 0; }
+#shipChips > div { flex: 1 1 0; min-height: 0; border-radius: .5rem; padding: .1rem .4rem; gap: .15rem; }
+#shipChips b { font-size: .85rem; } #shipChips em { font-size: .66rem; }
+@media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } #shipChips b { font-size: .62rem; } #shipChips em { font-size: .5rem; gap: .2rem; } #shipChips em::before { width: .45rem; height: .45rem; } #shipChips > div { gap: .05rem; padding: 0 .25rem; } .fl .fhero b { font-size: 1.5rem; } }
 .big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
@@ -184,14 +192,14 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .bar.warn i { background: var(--warn); }
 /* v125: ship Status card - vitals with bars on top, environment with a worded state below */
 .sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
-.sgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .6rem; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; min-width: 0; }
+.sgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .6rem; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; text-align: center; overflow: hidden; min-width: 0; }
 .sgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }
 .sgrid b { font: 650 2.2rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; overflow: hidden; text-overflow: ellipsis; }
 .sgrid b small { font-size: .55em; color: var(--dim); margin-left: .15em; }
 .sgrid .bar { background: var(--card2); height: .55rem; }
-.sgrid em { font-style: normal; font-size: .8rem; color: var(--dim); display: flex; align-items: center; gap: .35rem; white-space: nowrap; overflow: hidden; }
+.sgrid em { font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; text-transform: uppercase; color: var(--dim); display: flex; align-items: center; gap: .35rem; white-space: nowrap; overflow: hidden; }
 .sgrid em:empty::before { display: none; }
-.sgrid em::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--line2); flex: none; }
+.sgrid em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
 .sgrid em.good { color: var(--good); } .sgrid em.good::before { background: var(--good); }
 .sgrid em.warn { color: var(--warn); } .sgrid em.warn::before { background: var(--warn); }
 .sgrid em.bad { color: var(--bad); } .sgrid em.bad::before { background: var(--bad); }
@@ -283,7 +291,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
       <div class="ftile"><span>G-force</span><b id="gmeter">0.0</b><div class="bar" id="gBar"><i></i></div><em id="gMax">limit --</em></div>
       <div class="ftile"><span>Atmosphere</span><b id="atmo">0.00</b><em id="atmoNote">--</em></div>
     </div>
-    <div class="chips" id="shipChips"></div></div>
+    <div class="psys" id="shipChips"></div></div>
   </section>
 
   <section class="card ship-only" id="cFuel"><h2>Fuel &amp; boost</h2>
@@ -342,7 +350,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   </section>
 
   <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing gear</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing Gear</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night Vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
 
@@ -355,7 +363,7 @@ const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool"
 // the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
 const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
 const powerOn = (pw, ks) => ks.some(k => pw[k]);
-const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise control"],["ifcs_proximity_assist","Proximity assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity compensation"],["ifcs_wind_compensation","Wind compensation"]];
+const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed Limiter"],["ifcs_cruise_mode","Cruise Control"],["ifcs_proximity_assist","Proximity Assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity"],["ifcs_wind_compensation","Wind"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
 
@@ -461,8 +469,9 @@ function render(d) {
     const sc = $("shipChips"); sc.textContent = "";
     // v134 (owner): name on the first line, the state under it, centred, capitalised
     const cap = t => t.charAt(0).toUpperCase() + t.slice(1);
-    const pill = (name, state, cls) => { const c = chip(name, cls); if (state) { const sm = document.createElement("small"); sm.textContent = cap(state); c.appendChild(sm); } return c; };
-    sc.appendChild(pill(fs.is_landed ? "Landed" : "Airborne", "", fs.is_landed ? "on" : "ready"));
+    const pill = (name, state, cls) => { const e = document.createElement("div"); e.className = cls || ""; const b = document.createElement("b"); b.textContent = name;
+      const m = document.createElement("em"); m.textContent = state ? cap(state) : ""; e.appendChild(b); e.appendChild(m); return e; };
+    sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
     if (fs.vtol) sc.appendChild(pill("VTOL", DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));

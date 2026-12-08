@@ -71,7 +71,7 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
 .lamp.flash { animation: flash 1s steps(2, start) infinite; }
 @keyframes flash { 50% { opacity: .25; } }
-@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert, .big > div.low { animation: none; } .bar i { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert, .big > div.low, .sgrid > div.low { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
 .chip.on { color: var(--good); border-color: #2c4a35; background: #12201a; }
@@ -133,6 +133,20 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .pgrid .bar { flex: 1 0 100%; background: var(--card2); }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
+/* v125: ship Status card - vitals with bars on top, environment with a worded state below */
+.sgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
+.sgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .6rem; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; min-width: 0; }
+.sgrid span { font-size: .75rem; color: var(--dim); white-space: nowrap; }
+.sgrid b { font: 650 1.7rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; align-self: center; overflow: hidden; text-overflow: ellipsis; }
+.sgrid b small { font-size: .55em; color: var(--dim); margin-left: .15em; }
+.sgrid .bar { background: var(--card2); height: .55rem; }
+.sgrid em { font-style: normal; font-size: .8rem; color: var(--dim); display: flex; align-items: center; gap: .35rem; white-space: nowrap; overflow: hidden; }
+.sgrid em::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--line2); flex: none; }
+.sgrid em.good { color: var(--good); } .sgrid em.good::before { background: var(--good); }
+.sgrid em.warn { color: var(--warn); } .sgrid em.warn::before { background: var(--warn); }
+.sgrid em.bad { color: var(--bad); } .sgrid em.bad::before { background: var(--bad); }
+.sgrid > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.sgrid > div.low b, .sgrid > div.low span { color: #fff; } .sgrid > div.low .bar i { background: #fff; }
 /* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
    Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
    rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
@@ -269,13 +283,13 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   </section>
 
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
-    <div class="big fill" style="grid-template-columns:repeat(3,minmax(0,1fr))">
-      <div id="sHealthBox"><b id="sHealth">--</b><span>health</span></div>
-      <div id="sHungerBox"><b id="sHunger">--</b><span>hunger</span></div>
-      <div id="sThirstBox"><b id="sThirst">--</b><span>thirst</span></div>
-      <div><b id="grav">--</b><span>gravity g</span></div>
-      <div><b id="air">--</b><span>air</span></div>
-      <div><b id="rad">--</b><span>radiation</span></div>
+    <div class="sgrid fill">
+      <div id="sHealthBox"><span>Health</span><b id="sHealth">--</b><div class="bar"><i></i></div></div>
+      <div id="sHungerBox"><span>Hunger</span><b id="sHunger">--</b><div class="bar"><i></i></div></div>
+      <div id="sThirstBox"><span>Thirst</span><b id="sThirst">--</b><div class="bar"><i></i></div></div>
+      <div><span>Gravity</span><b id="grav">--</b><em id="gravW"></em></div>
+      <div><span>Air</span><b id="air">--</b><em id="airW"></em></div>
+      <div><span>Radiation</span><b id="rad">--</b><em id="radW"></em></div>
     </div>
   </section>
 
@@ -411,10 +425,20 @@ function render(d) {
   [["sHealth", v.health], ["sHunger", v.hunger], ["sThirst", v.thirst]].forEach(([id, gg]) => {
     const f = gg && gg.max ? (gg.current || 0) / gg.max : null;
     $(id).textContent = f == null ? "--" : Math.round(f * 100) + "%"; $(id + "Box").classList.toggle("low", f != null && f < 0.25);
+    const bx = $(id + "Box").querySelector(".bar"); setBar(id + "Box", f); bx.className = "bar " + (f == null ? "" : f < 0.25 ? "bad" : f < 0.5 ? "warn" : "good");
   });
+  // v125: environment tiles get a worded state (gravity in g, air breathable or not, radiation rate)
+  const word = (id, cls, t) => { const e = $(id); e.className = cls; e.textContent = t; };
+  const gv = v.gravity || 0, rv = env.ambient_radiation_rate || 0;
+  if (!d.actor) { ["gravW", "airW", "radW"].forEach(k => word(k, "", "")); }
+  else {
+    word("gravW", gv > 1.3 ? "warn" : gv < 0.05 ? "" : "good", gv < 0.05 ? "zero g" : gv < 0.8 ? "low" : gv <= 1.3 ? "normal" : "high");
+    word("airW", env.breathable_atmosphere ? "good" : "warn", env.breathable_atmosphere ? "breathable" : "helmet");
+    word("radW", rv > 0 ? (rv >= 1 ? "bad" : "warn") : "good", rv > 0 ? "exposed" : "none");
+  }
   $("heart").textContent = num(v.heart_rate, 0); $("body").textContent = num(g(v, "body_temperature.current"), 1);
-  $("grav").textContent = num(v.gravity || 0, 2); $("extT").textContent = num(env.external_temperature, 0);
-  $("air").textContent = d.actor ? (env.breathable_atmosphere ? "OK" : "None") : "--"; $("rad").textContent = num(env.ambient_radiation_rate || 0, 1);
+  $("grav").innerHTML = d.actor ? num(gv, 2) + "<small>g</small>" : "--"; $("extT").textContent = num(env.external_temperature, 0);
+  $("air").textContent = d.actor ? (env.breathable_atmosphere ? "Yes" : "No") : "--"; $("rad").textContent = d.actor ? num(rv, 1) : "--";
   $("role").textContent = [ROLE[as2.crew_role || 0], LOCO[as2.locomotion || 0]].filter(Boolean).join(" · ");
   $("uec").textContent = as2.uec_balance != null ? Number(as2.uec_balance).toLocaleString() + " aUEC" : "";
   // performance: the same panel appears in both views (data-p hooks)

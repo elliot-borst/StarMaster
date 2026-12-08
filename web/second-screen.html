@@ -260,7 +260,6 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 {
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
-const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers" };
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
 const POWER = [["powerplants","Power plant"],["engines","Engines"],["weapons","Weapons"],["shield_generators","Shield gen"],["shield_emitters","Shield emit"],["coolers","Coolers"],["life_support","Life support"],["sensors","Sensors"],["gravity_generators","Gravity gen"]];
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise"],["ifcs_proximity_assist","Prox assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity comp"],["ifcs_wind_compensation","Wind comp"]];
@@ -273,7 +272,8 @@ const num = (v, d) => v == null || !isFinite(v) ? "--" : Number(v).toFixed(d);
 const pct = v => v == null ? "--" : Math.round(v * 100) + "%";
 const setBar = (id, frac) => { $(id).querySelector("i").style.width = Math.max(0, Math.min(1, frac || 0)) * 100 + "%"; };
 const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
-const lampClass = s => s === 1 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
+// game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
+const lampClass = s => s === 1 || s === 2 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
 
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
@@ -307,9 +307,7 @@ function render(d) {
     $("boostNote").textContent = bo.engaged ? "boost engaged" : "";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
     const pw = st.power || {};
-    // v117: enum from the game: 1 NOMINAL, 2 OFF (lamp unlit), 3/4 minor flash/on, 5/6 major flash/on. The game reports the
-    // COOL lamp as OFF while the coolers are powered, so a lamp that is merely unlit follows its system's power state.
-    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); let s = an[k] || 0; if (s === 2 && LAMP_POWER[k] && pw[LAMP_POWER[k]]) s = 1; e.className = "lamp " + lampClass(s); e.textContent = l; lamps.appendChild(e); });
+    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); e.className = "lamp " + lampClass(an[k] || 0); e.textContent = l; lamps.appendChild(e); });
     const power = $("power"); power.textContent = "";
     POWER.forEach(([k, l]) => power.appendChild(chip(l, pw[k] ? "on" : "off")));
     const sc = $("shipChips"); sc.textContent = "";

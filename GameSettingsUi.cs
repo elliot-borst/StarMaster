@@ -237,8 +237,14 @@ namespace StarMaster {
             if (screenOn) {
                 // listening on the network needs a firewall rule, which needs admin - the installed copy normally runs elevated
                 if (!Elevate.IsAdmin()) { SecondScreen.Error = "needs StarMaster's one-time admin setup (System Monitor > CPU temp tile)"; ScreenRefresh(); return; }
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate { SecondScreen.AllowFirewall(); });
-                SecondScreen.Start(); GrpcStream.Start();
+                // the rule must exist BEFORE we listen, or Windows shows its "allow this app?" prompt
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    SecondScreen.AllowFirewall();
+                    Dispatcher.BeginInvoke(new Action(delegate {
+                        if (!screenOn) return;
+                        SecondScreen.Start(); GrpcStream.Start(); ScreenRefresh();
+                    }));
+                });
             } else { SecondScreen.Stop(); GrpcStream.Stop(); }
             ScreenRefresh();
         }

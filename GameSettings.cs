@@ -270,6 +270,31 @@ namespace StarMaster {
             return a.Default;
         }
 
+        // v130: a Star Citizen key name as a person reads it: "ralt+l" -> "R Alt + L", "np_4" -> "Num 4", "pgup" -> "Page Up"
+        public static string Pretty(string sc) {
+            if (string.IsNullOrEmpty(sc) || sc.Trim().Length == 0) return "";
+            List<string> o = new List<string>();
+            foreach (string raw in sc.Trim().ToLowerInvariant().Split('+')) {
+                string k = raw.Trim(), t;
+                switch (k) {
+                    case "lalt": t = "L Alt"; break; case "ralt": t = "R Alt"; break;
+                    case "lshift": t = "L Shift"; break; case "rshift": t = "R Shift"; break;
+                    case "lctrl": t = "L Ctrl"; break; case "rctrl": t = "R Ctrl"; break;
+                    case "pgup": t = "Page Up"; break; case "pgdn": t = "Page Down"; break;
+                    case "lbracket": t = "["; break; case "rbracket": t = "]"; break;
+                    case "np_add": t = "Num +"; break; case "np_subtract": t = "Num -"; break; case "np_multiply": t = "Num *"; break;
+                    case "np_divide": t = "Num /"; break; case "np_period": t = "Num ."; break; case "np_enter": t = "Num Enter"; break;
+                    default:
+                        if (k.StartsWith("np_")) t = "Num " + k.Substring(3);
+                        else if (k.Length <= 3) t = k.ToUpperInvariant();
+                        else t = char.ToUpperInvariant(k[0]) + k.Substring(1);
+                        break;
+                }
+                o.Add(t);
+            }
+            return string.Join(" + ", o.ToArray());
+        }
+
         // a Star Citizen key name ("n", "ralt+l", "lalt+x", "left", "np_4", "f5") -> virtual keys: modifiers..., key.
         // null = nothing we can press (unbound, a mouse button, an unknown name)
         public static byte[] Parse(string sc) {

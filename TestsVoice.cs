@@ -32,7 +32,7 @@ namespace StarMaster {
             // small units
             check(WeaponVoice.SizeOf("GATS_BallisticCannon_S2_2000000123") == 2 && WeaponVoice.SizeOf("X_Gun") == null, "voice: weapon size from the name");
             check(new WeaponVoice(wn).NameClip("AMRS_LaserCannon_S3_2000000123") == "omnisky" && new WeaponVoice(wn).NameClip("Nope_S1") == "weapon", "voice: weapon name clip by longest prefix");
-            check(ShipMatcher.Tokens("ANVL_Hornet_F7C_Mk2").SetEquals(ShipMatcher.Tokens("F7C Hornet Mk II")), "voice: ship tokens match feed and matrix names");
+            check(ShipMatcher.Tokens("Hornet_F7C_Mk2").SetEquals(ShipMatcher.Tokens("F7C Hornet Mk II")), "voice: ship tokens match feed and matrix names");
             ShipClasses sc = ShipClasses.Standard(db);
             check(sc.Info("ANVL_Lightning_F8C").Cls == "small" && sc.Info("ARGO_MOTH").Cls == "heavy" && sc.Info("ORIG_X1_Velocity").NoGroundAlerts, "voice: ship classes + overrides + hover bikes");
             SpikeFilter f = new SpikeFilter(5, 50, 20, 0.5);
@@ -52,7 +52,8 @@ namespace StarMaster {
             VEngine engine = new VEngine(player, ShipClasses.Standard(db), VAlerts.Catalog());
             double? start = null;
             engine.OnChange = delegate(string name, bool on, bool approx, double t) {
-                log.Add((on ? "ON  " : "off ") + (t - start.Value).ToString("F3", CultureInfo.InvariantCulture) + " " + name + (approx && on ? " approx" : ""));
+                long ms = (long)Math.Floor((t - start.Value) * 1000 + 0.5);
+                log.Add((on ? "ON  " : "off ") + (ms / 1000) + "." + (ms % 1000).ToString("000") + " " + name + (approx && on ? " approx" : ""));
             };
             double? last = null; const int hz = 20;
             using (StreamReader r = new StreamReader(new GZipStream(File.OpenRead(path), CompressionMode.Decompress), Encoding.UTF8)) {

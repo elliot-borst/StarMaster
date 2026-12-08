@@ -1,6 +1,7 @@
-"""Run a recording through SC Betty's own engine (real settings, ship list, weapon names) and print every alert change
+"""Regenerate: python oracle.py <sc-betty checkout> ../flight.jsonl.gz > ../flight.expected.txt  (likewise sample_flight, radar_glitch)
+Run a recording through SC Betty's own engine (real settings, ship list, weapon names) and print every alert change
 and every sound call, in the format StarMaster's C# port prints. argv: betty repo, recording."""
-import sys, json
+import sys, json, gzip, math
 sys.path.insert(0, sys.argv[1])
 from betty import config
 from betty.state import GameState
@@ -28,10 +29,12 @@ st = config.load_settings()
 state = make_state(st, config.load_field_map())
 engine = make_engine(st, P())
 start = None
-def on_change(name, on, approx, t): LOG.append("%s %.3f %s%s" % ("ON " if on else "off", t - start, name, " approx" if approx and on else ""))
+def on_change(name, on, approx, t):
+    ms = int(math.floor((t - start) * 1000 + 0.5))   # whole ms, the same IEEE steps in C# (no decimal rounding rules involved)
+    LOG.append("%s %d.%03d %s%s" % ("ON " if on else "off", ms // 1000, ms % 1000, name, " approx" if approx and on else ""))
 engine.on_change = on_change
 frames = []
-for line in open(sys.argv[2], encoding="utf-8"):
+for line in (gzip.open(sys.argv[2], "rt", encoding="utf-8") if sys.argv[2].endswith(".gz") else open(sys.argv[2], encoding="utf-8")):
     line = line.strip()
     if not line: continue
     rec = json.loads(line)

@@ -287,6 +287,7 @@ namespace StarMaster {
         public static string Version = "";   // the app version; the page reloads itself when it changes (v110)
         static TcpListener listener; static volatile bool run; static int clients; static int lastHit;
         public static volatile string Error;
+        public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
         public static int Clients { get { return clients; } }
         // someone's watching (an open live stream, or a request in the last 10 s) - the System Monitor keeps sampling for them
@@ -322,6 +323,12 @@ namespace StarMaster {
                     if (path == "/favicon.ico") { Send(s, 204, "text/plain", ""); return; }
                     if (!path.StartsWith("/api/")) { Send(s, 404, "text/plain", "not found"); return; }
                     // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
+                    if (path == "/api/update") {
+                        IPEndPoint ep = c.Client.RemoteEndPoint as IPEndPoint;
+                        if (ep == null || !IPAddress.IsLoopback(ep.Address)) { Send(s, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
+                        Action a = UpdateRequested; if (a != null) a();
+                        Send(s, 200, "application/json", "{\"checking\":true}"); return;
+                    }
                     if (path == "/api/state") { Send(s, 200, "application/json", LiveState.Json()); return; }
                     if (path == "/api/stream") { Stream(s); return; }
                     Send(s, 404, "text/plain", "not found");
@@ -356,7 +363,7 @@ namespace StarMaster {
         }
         static void Send(NetworkStream s, int code, string type, string body) {
             byte[] b = Encoding.UTF8.GetBytes(body ?? "");
-            string reason = code == 200 ? "OK" : code == 204 ? "No Content" : code == 401 ? "Unauthorized" : code == 404 ? "Not Found" : "Error";
+            string reason = code == 200 ? "OK" : code == 204 ? "No Content" : code == 401 ? "Unauthorized" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : "Error";
             byte[] h = Encoding.ASCII.GetBytes("HTTP/1.1 " + code + " " + reason + "\r\nContent-Type: " + type + "\r\nContent-Length: " + b.Length +
                 "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n");
             s.Write(h, 0, h.Length); s.Write(b, 0, b.Length); s.Flush();

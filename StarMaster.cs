@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("112.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("112.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("113.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("113.0.0.0")]
 
 namespace StarMaster {
 
@@ -673,7 +673,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "112";
+        public const string Version = "113";
         public const string VersionDate = "2026-12-09";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -2226,7 +2226,7 @@ namespace StarMaster {
                     try {
                         exiting = true;
                         if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }   // release before the installer replaces us
-                        System.Diagnostics.Process.Start(p, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS");
+                        System.Diagnostics.Process.Start(p, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS /SMPID=" + System.Diagnostics.Process.GetCurrentProcess().Id);   // v113: the installer waits for this process to exit before copying (it used to race us and leave the old exe in place)
                         System.Windows.Application.Current.Shutdown();
                     } catch { exiting = false; updating = false; ShowUpdateStatus("Update failed - opening the Releases page"); OpenPage(info); }
                 }));

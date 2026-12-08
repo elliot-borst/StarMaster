@@ -75,9 +75,6 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .weapon .s.ready { background: var(--good); } .weapon .s.pw { background: var(--warn); }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
 .empty { color: var(--faint); font-size: .85rem; }
-.events { display: grid; gap: .3rem; align-content: start; font-size: .85rem; }
-.events div { display: flex; gap: .6rem; color: var(--dim); white-space: nowrap; }
-.events time { font-family: var(--mono); color: var(--faint); }
 .controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
 .controls button { font: 600 .85rem var(--ui); color: var(--faint); background: var(--inset); border: 1px dashed var(--line2); border-radius: .6rem; }
 .note { flex: none; font-size: .75rem; color: var(--faint); margin: 0; line-height: 1.35; }
@@ -107,23 +104,23 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
 .bar.tall { height: 1.3rem; border-radius: .7rem; } .bar.tall i { border-radius: .7rem; }
 .bar.warn i { background: var(--warn); }
 /* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
-   Temperature / Environment / Status, then Performance / Events / Controls. Its own finer column grid so both
+   Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
    rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
 #footView { grid-template-columns: repeat(60, minmax(0, 1fr)); }
 #footView .vital { grid-column: span 12; } #footView .mid { grid-column: span 20; }
-#footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+#footView .perf { grid-column: span 40; } #footView .side { grid-column: span 20; }
 #footView .vital .hero b { font-size: 4.2rem; }
 @media (orientation: portrait) {
   #footView { grid-template-columns: repeat(30, minmax(0, 1fr)); }
   #footView .vital { grid-column: span 6; } #footView .mid { grid-column: span 10; }
-  #footView .perf { grid-column: span 30; } #footView .side { grid-column: span 15; }
+  #footView .perf { grid-column: span 30; } #footView .side { grid-column: span 30; }
   #footView .vital .hero b { font-size: 3.2rem; }
 }
 /* phone: the five vitals stay equal, three per row (the 6th slot is Temperature) */
 @media (orientation: portrait) and (max-width: 600px) {
   #footView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
   #footView .vital, #footView #fTempCard { grid-column: span 2; } #footView .mid { grid-column: span 3; }
-  #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 3; }
+  #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 6; }
   #footView .vital .hero b { font-size: 2.6rem; }
 }
 </style>
@@ -176,7 +173,6 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
       <div><span>GPU W</span><b data-p="gpuW">--</b><div class="bar" data-p="bGpuW"><i></i></div></div>
     </div>
   </section>
-  <section class="card side"><h2>Events</h2><div class="events fill" id="fEvents"><div class="empty">No events yet.</div></div></section>
   <section class="card side"><h2>Controls <span class="sub">coming next</span></h2>
     <div class="controls fill" style="grid-template-columns:1fr 1fr"><button disabled>Visor HUD</button><button disabled>Helmet light</button><button disabled>Flashlight</button><button disabled>Medpen</button></div>
   </section>
@@ -243,12 +239,11 @@ header { flex: none; display: flex; align-items: center; gap: .8rem; }
   </section>
 
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
-    <div class="big" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+    <div class="big fill" style="grid-template-columns:repeat(3,minmax(0,1fr))">
       <div><b id="grav">--</b><span>gravity g</span></div>
       <div><b id="air">--</b><span>air</span></div>
       <div><b id="rad">--</b><span>radiation</span></div>
     </div>
-    <div class="events fill" id="events"><div class="empty">No events yet.</div></div>
   </section>
 
   <section class="card" id="cControls"><h2>Controls <span class="sub">coming next</span></h2>
@@ -265,7 +260,6 @@ const POWER = [["powerplants","Power plant"],["engines","Engines"],["weapons","W
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed limiter"],["ifcs_cruise_mode","Cruise"],["ifcs_proximity_assist","Prox assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity comp"],["ifcs_wind_compensation","Wind comp"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
-const EVENTS = ["", "Spawned", "Died", "Entered seat", "Left seat", "Respawned", "Downed"];
 
 const g = (o, path) => path.split(".").reduce((a, k) => (a == null ? undefined : a[k]), o);
 const num = (v, d) => v == null || !isFinite(v) ? "--" : Number(v).toFixed(d);
@@ -372,7 +366,6 @@ function render(d) {
     P("names", [p.cpuName, p.gpuName].filter(Boolean).join(" · ") || "from StarMaster");
   }
   const ev = d.events || [];
-  if (ev.length) ["events", "fEvents"].forEach(id => { const el = $(id); el.textContent = ""; ev.slice(-4).reverse().forEach(e => { const r = document.createElement("div"); const t = document.createElement("time"); t.textContent = new Date(e.at).toLocaleTimeString(); r.appendChild(t); r.appendChild(document.createTextNode(EVENTS[e.type || 0] || "Event")); el.appendChild(r); }); });
 
   // v109: on foot / EVA -> the on-foot view (health big); in a vehicle seat -> the ship view
   const onFoot = connected && !st;

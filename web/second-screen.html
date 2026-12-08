@@ -336,6 +336,7 @@ const pct = v => v == null ? "--" : Math.round(v * 100) + "%";
 const setBar = (id, frac) => { $(id).querySelector("i").style.width = Math.max(0, Math.min(1, frac || 0)) * 100 + "%"; };
 const nice = name => (name || "").replace(/_\d{6,}$/, "").replace(/_/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2");
 // game enum: 1 NOMINAL, 2 OFF (lamp unlit = no warning), 3/4 minor flash/on, 5/6 major flash/on. Not warning = green (owner).
+const LAMP_POWER = { pwr: "powerplants", wpn: "weapons", thr: "engines", shld: "shield_generators", cool: "coolers", radr: "sensors" };
 const lampClass = s => s === 1 || s === 2 ? "nominal" : s === 3 ? "minor flash" : s === 4 ? "minor" : s === 5 ? "major flash" : s === 6 ? "major" : "";
 const chip = (label, cls, title) => { const c = document.createElement("span"); c.className = "chip " + (cls || ""); c.textContent = label; if (title) c.title = title; return c; };
 
@@ -401,7 +402,12 @@ function render(d) {
     $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
     const pw = st.power || {};
-    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"); e.className = "lamp " + lampClass(an[k] || 0); e.textContent = l; lamps.appendChild(e); });
+    // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);
+    // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all
+    const lpw = st.power;
+    LAMPS.forEach(([k, l]) => { const e = document.createElement("div"), sv = an[k] || 0, sys = LAMP_POWER[k];
+      const off = lpw && sys && !lpw[sys] && sv < 3; e.className = "lamp " + (off ? "" : lampClass(sv)); e.textContent = l;
+      if (off) e.title = "switched off"; lamps.appendChild(e); });
     const power = $("power"); power.textContent = "";
     POWER.forEach(([k, l]) => power.appendChild(chip(l, pw[k] ? "on" : "off")));
     const sc = $("shipChips"); sc.textContent = "";

@@ -53,6 +53,8 @@ Source: "StarMaster.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; LibreHardwareMonitorLib (CPU temperature, v93) + its System.* dependencies; the app loads them from {app}\lib
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "lib\THIRD-PARTY.txt"; DestDir: "{app}\lib"; Flags: ignoreversion
+; Voice Alerts (v146): SC Betty's sounds (CC BY 4.0) + ship / weapon tables + credits
+Source: "voice\*"; DestDir: "{app}\voice"; Flags: ignoreversion recursesubdirs
 ; config.txt is intentionally NOT bundled - the app creates it on first run,
 ; so your settings survive a reinstall/upgrade.
 

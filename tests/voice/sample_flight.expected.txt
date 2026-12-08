@@ -1,0 +1,28 @@
+ON  4.344 gear_up
+play gear_up landing_gear_up.wav
+ON  5.000 takeoff
+play takeoff takeoff.wav
+off 7.521 takeoff
+off 7.521 gear_up
+ON  12.521 lock
+loop lock
+ON  15.314 missile
+ON  15.314 chaff
+loop missile
+play chaff chaff_flares.wav
+off 15.521 lock
+play chaff chaff_flares.wav
+off 18.521 missile
+off 18.521 chaff
+stop missile
+ON  21.873 pull_up
+play pull_up pull_up.wav
+play pull_up pull_up.wav
+off 24.521 pull_up
+ON  31.344 gear_down
+play gear_down landing_gear_down.wav
+off 34.521 gear_down
+ON  36.000 touchdown
+play touchdown touchdown.wav
+off 38.541 touchdown
+stop None

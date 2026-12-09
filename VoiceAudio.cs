@@ -110,7 +110,8 @@ namespace StarMaster {
             int nOut = (int)Math.Round(frames * (double)rate / src);
             float[] r = new float[nOut * 2];
             for (int i = 0; i < nOut; i++) {
-                double x = nOut > 1 ? i * (frames - 1) / (double)(nOut - 1) : 0; int i0 = (int)x; int i1 = Math.Min(i0 + 1, frames - 1); float f = (float)(x - i0);
+                // double first: i * (frames - 1) in int overflows past ~1.3 s at 24 kHz (v149)
+                double x = nOut > 1 ? i * (double)(frames - 1) / (nOut - 1) : 0; int i0 = (int)x; int i1 = Math.Min(i0 + 1, frames - 1); float f = (float)(x - i0);
                 r[i * 2] = st[i0 * 2] + (st[i1 * 2] - st[i0 * 2]) * f;
                 r[i * 2 + 1] = st[i0 * 2 + 1] + (st[i1 * 2 + 1] - st[i0 * 2 + 1]) * f;
             }

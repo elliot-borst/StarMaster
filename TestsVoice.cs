@@ -42,6 +42,15 @@ namespace StarMaster {
             byte[] wav = VoiceAudio.MakeBeep(1000, 0.35, 22050);
             float[] clip = VoiceAudio.Decode(wav, 48000);
             check(clip != null && Math.Abs(clip.Length / 2 - (int)((0.35 + 0.15) * 48000)) < 50, "voice: WAV decode + resample to 48 kHz stereo");
+            // v149: a long 24 kHz clip (betty's are) overflowed the resampler and fell back to the beep
+            float[] longClip = null; try { longClip = VoiceAudio.Decode(VoiceAudio.MakeBeep(800, 2.5, 24000), 48000); } catch { }
+            check(longClip != null && Math.Abs(longClip.Length / 2 - (int)((2.5 + 0.15) * 48000)) < 50, "voice: a 2.6 s 24 kHz clip decodes (no int overflow in the resampler)");
+            string vdir = System.IO.Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\voice");
+            if (System.IO.Directory.Exists(vdir)) {
+                int bad = 0;
+                foreach (string wf in System.IO.Directory.GetFiles(vdir, "*.wav", System.IO.SearchOption.AllDirectories)) { try { if (VoiceAudio.Decode(System.IO.File.ReadAllBytes(wf), 48000) == null) bad++; } catch { bad++; } }
+                check(bad == 0, "voice: every bundled clip in voice\\ decodes (" + bad + " failed)");
+            }
         }
 
         // replay.py replay(..., fast=True): frames at their own times, the engine ticked at 20 Hz in between

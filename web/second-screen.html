@@ -553,6 +553,7 @@ function ctlState(id, text, cls) { document.querySelectorAll('.controls button[d
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }
 
 let lastQuantum = null;   // v132: last quantum fuel the game sent
+let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v150: hide a VTOL that never left DEPLOYED
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
@@ -629,7 +630,12 @@ function render(d) {
     sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
-    if (fs.vtol) sc.appendChild(pill("VTOL", DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
+    // v150: ships without VTOL (e.g. the RSI Galaxy) still report it DEPLOYED (3), so a VTOL stuck at deployed
+    // since boarding is hidden; it shows once it is anything else or has changed in this ship
+    const shipId = g(st, "name") || "";
+    if (vtolShip !== shipId) { vtolShip = shipId; vtolFirst = fs.vtol; vtolMoved = false; }
+    if (fs.vtol !== vtolFirst) vtolMoved = true;
+    if (fs.vtol && (fs.vtol !== 3 || vtolMoved)) sc.appendChild(pill("VTOL", DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
     sc.appendChild(pill("Lights", st.lights_enabled ? "On" : "Off", st.lights_enabled ? "on" : ""));
     // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
     const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));

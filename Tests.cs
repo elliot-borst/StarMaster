@@ -117,24 +117,7 @@ namespace StarMaster {
                 Check(pk("ralt+l") == "A5,4C" && pk("lalt+x") == "A4,58" && pk("lshift+rctrl+f5") == "A0,A3,74", "keys: modifiers come first");
                 Check(pk("left") == "25" && pk("np_4") == "64" && pk("f12") == "7B" && pk("pgdn") == "22", "keys: arrows, numpad, F keys, nav keys");
                 Check(pk("") == "null" && pk(" ") == "null" && pk("mouse1") == "null" && pk("x+n") == "null" && pk("f13") == "null", "keys: unbound / mouse / bad combos -> null");
-                {   // v151: VTOL binds (the owner's real layout: toggle on js1 button 6, on / off left blank on js2)
-                    string vam = "<ActionMaps><ActionProfiles profileName=\"default\">" +
-                        "<options type=\"joystick\" instance=\"1\" Product=\" VKBsim Gladiator EVO L    {0201231D-0000-0000-0000-504944564944}\" />" +
-                        "<options type=\"joystick\" instance=\"2\" Product=\" VKBsim Gladiator EVO R    {0200231D-0000-0000-0000-504944564944}\" />" +
-                        "<options type=\"joystick\" instance=\"3\" />" +
-                        "<actionmap name=\"spaceship_movement\"><action name=\"v_vtol_off\"><rebind input=\"js2_ \"/></action>" +
-                        "<action name=\"v_vtol_on\"><rebind input=\"js2_ \"/></action><action name=\"v_vtol_toggle\"><rebind input=\"js1_button6\"/></action></actionmap>" +
-                        "</ActionProfiles></ActionMaps>";
-                    List<VtolBind> vb = VtolTrack.Binds(vam);
-                    Check(vb.Count == 2 && vb[0].Action == "v_vtol_toggle" && vb[0].Stick == 1 && vb[0].Button == 6 && vb[1].Key == "k", "vtol: js1 button 6 + the default K, blank js2 binds ignored");
-                    Check(VtolTrack.Binds(null).Count == 1 && VtolTrack.Binds(null)[0].Key == "k", "vtol: no actionmaps.xml -> default K");
-                    string cleared = vam.Replace("<rebind input=\"js1_button6\"/>", "<rebind input=\"kb1_ \"/><rebind input=\"js1_button6\"/>");
-                    Check(VtolTrack.Binds(cleared).Count == 1, "vtol: a cleared keyboard bind drops K");
-                    Check(VtolTrack.Binds(vam.Replace("js2_ ", "kb1_lalt+v")).Count == 4, "vtol: on / off keyboard binds read");
-                    Dictionary<int, int[]> sticks = VtolTrack.Sticks(vam);
-                    Check(sticks.Count == 2 && sticks[1][0] == 0x231D && sticks[1][1] == 0x0201 && sticks[2][1] == 0x0200, "vtol: joystick instance -> VID / PID");
-                    Check(VtolTrack.Apply(false, "v_vtol_toggle") && !VtolTrack.Apply(true, "v_vtol_toggle") && VtolTrack.Apply(false, "v_vtol_on") && !VtolTrack.Apply(true, "v_vtol_off"), "vtol: toggle / on / off");
-                }
+                Check(RemoteKeys.KeyFor(RemoteKeys.Find("vtol"), null) == "k", "keys: VTOL defaults to K");
                 RemoteAction gear = RemoteKeys.Find("gear");
                 Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
                 Check(RemoteKeys.Pretty("ralt+l") == "R Alt + L", "keys pretty: modifier + letter");

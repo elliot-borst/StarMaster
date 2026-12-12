@@ -555,6 +555,7 @@ function ctlState(id, text, cls) { document.querySelectorAll('.controls button[d
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }
 
 let lastQuantum = null;   // v132: last quantum fuel the game sent
+let lastHydrogen = null, fuelShip = null;   // v154: last hydrogen fuel the game sent, for this ship
 let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
@@ -592,14 +593,20 @@ function render(d) {
     // v117: the game often sends no quantum fuel at all (seen live: Galaxy at 99% in game, field absent) -> "--", not 0%
     // v132: fuel rows like Boost - yellow under 25 %, red + flashing under 10 %. The game only sometimes sends quantum fuel
     // (absent in SCM, seen live 2026-12-08), so the last value seen is kept and shown faded as "last seen".
+    // v154: with the engines off the game stops sending hydrogen fuel (seen live: Galaxy powered down). proto3 also drops
+    // an exact 0, so a missing value means empty only while the engines are on; engines off -> the last value, faded
+    const fShip = g(st, "name") || ""; if (fuelShip !== fShip) { fuelShip = fShip; lastHydrogen = null; lastQuantum = null; }
     if (ins.quantum_fuel != null) lastQuantum = ins.quantum_fuel;
+    if (ins.hydrogen_fuel != null) lastHydrogen = ins.hydrogen_fuel;
+    const engOn = !!(st.power && st.power.engines);
+    const hyd = ins.hydrogen_fuel != null ? ins.hydrogen_fuel : engOn ? 0 : lastHydrogen;
     const tank = (k, f, stale) => { const c = f == null ? 0 : Math.max(0, Math.min(1, f));
       setBar("b" + k, f == null ? 0 : c); $("v" + k).textContent = pct(f);
       $("b" + k).className = "bar tall" + (f == null ? "" : c < 0.1 ? " bad" : c < 0.25 ? " warn" : "");
       $("t" + k).className = "boost" + (stale ? " stale" : "") + (f != null && !stale && c < 0.1 ? " flash" : "");
       $("n" + k).className = "stw " + (f == null || stale ? "" : c < 0.1 ? "bad" : c < 0.25 ? "warn" : "good");
       $("n" + k).textContent = f == null ? "not sent by the game" : stale ? "last seen" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : "ok"; };
-    tank("H", ins.hydrogen_fuel || 0, false); tank("Q", ins.quantum_fuel != null ? ins.quantum_fuel : lastQuantum, ins.quantum_fuel == null && lastQuantum != null);
+    tank("H", hyd, ins.hydrogen_fuel == null && !engOn && lastHydrogen != null); tank("Q", ins.quantum_fuel != null ? ins.quantum_fuel : lastQuantum, ins.quantum_fuel == null && lastQuantum != null);
     const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
     $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
     $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");

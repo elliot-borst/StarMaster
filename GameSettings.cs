@@ -267,7 +267,7 @@ namespace StarMaster {
         // tap = released within 0.25 s, press = on press, delayed_press = held > 0.25 s (the game's ActivationModes)
         public static readonly RemoteAction[] Catalog = {
             new RemoteAction("gear", "Landing gear", "spaceship_movement", "v_toggle_landing_system", "n", 80),          // tap
-            new RemoteAction("vtol", "VTOL", VtolTrack.Map, "v_vtol_toggle", "k", 80),                                  // v151
+            new RemoteAction("vtol", "VTOL", "spaceship_movement", "v_vtol_toggle", "k", 80),                              // v151, press
             new RemoteAction("lights", "Lights", "lights_controller", "v_lights", "l", 80),                               // press
             new RemoteAction("doors", "Doors", "spaceship_general", "v_toggle_all_doors", "", 80),                        // press, no default key
             new RemoteAction("mode", "NAV / SCM mode", "spaceship_movement", "v_master_mode_cycle_long", "b", 500),       // delayed_press
@@ -354,71 +354,6 @@ namespace StarMaster {
             // the last part is the key; everything before it must be a modifier
             for (int i = 0; i < keys.Count - 1; i++) if (keys[i] < 0xA0 || keys[i] > 0xA5) return null;
             return keys.ToArray();
-        }
-    }
-
-    // v151: the game sends no usable VTOL state for some ships (the RSI Galaxy always reports DEPLOYED), so StarMaster
-    // follows the player's own VTOL binds instead: keyboard key and joystick buttons from actionmaps.xml.
-    public sealed class VtolBind {
-        public string Action;   // v_vtol_toggle / v_vtol_on / v_vtol_off
-        public string Key;      // keyboard combo in SC form ("k", "lalt+k"), or null
-        public int Stick;       // SC joystick instance (js1 = 1), 0 when this is a keyboard bind
-        public int Button;      // 1-based joystick button
-    }
-    public static class VtolTrack {
-        public const string Map = "spaceship_movement";
-        public static readonly string[] Actions = { "v_vtol_toggle", "v_vtol_on", "v_vtol_off" };
-        // the game's default keyboard binds (from defaultProfile.xml): only the toggle has one
-        public static string DefaultKey(string action) { return action == "v_vtol_toggle" ? "k" : ""; }
-
-        public static List<VtolBind> Binds(string actionmapsXml) {
-            List<VtolBind> o = new List<VtolBind>();
-            System.Xml.XmlElement prof = null;
-            if (!string.IsNullOrEmpty(actionmapsXml)) {
-                try {
-                    System.Xml.XmlDocument d = new System.Xml.XmlDocument(); d.LoadXml(actionmapsXml);
-                    prof = d.SelectSingleNode("/ActionMaps/ActionProfiles[@profileName='default']") as System.Xml.XmlElement;
-                    if (prof == null) prof = d.SelectSingleNode("/ActionMaps/ActionProfiles") as System.Xml.XmlElement;
-                } catch { prof = null; }
-            }
-            foreach (string act in Actions) {
-                string key = null; bool kbSeen = false;
-                System.Xml.XmlElement ac = prof == null ? null : prof.SelectSingleNode("actionmap[@name='" + Map + "']/action[@name='" + act + "']") as System.Xml.XmlElement;
-                if (ac != null) foreach (System.Xml.XmlNode n in ac.SelectNodes("rebind")) {
-                    string inp = ((System.Xml.XmlElement)n).GetAttribute("input").Trim();
-                    int u = inp.IndexOf('_'); if (u < 0) continue;
-                    string dev = inp.Substring(0, u).ToLowerInvariant(), rest = inp.Substring(u + 1).Trim().ToLowerInvariant();
-                    if (dev.StartsWith("kb")) { if (!kbSeen) { kbSeen = true; key = rest; } }
-                    else if (dev.StartsWith("js") && rest.StartsWith("button")) {
-                        int js, b;
-                        if (int.TryParse(dev.Substring(2), NumberStyles.Integer, CultureInfo.InvariantCulture, out js) &&
-                            int.TryParse(rest.Substring(6), NumberStyles.Integer, CultureInfo.InvariantCulture, out b) && js > 0 && b > 0)
-                            o.Add(new VtolBind { Action = act, Stick = js, Button = b });
-                    }
-                }
-                if (!kbSeen) key = DefaultKey(act);
-                if (!string.IsNullOrEmpty(key)) o.Add(new VtolBind { Action = act, Key = key });
-            }
-            return o;
-        }
-
-        // SC joystick instance -> {vendor id, product id}, from <options type="joystick" instance="1" Product="... {02011D23-...}">
-        // (the GUID's first group is PID (high 4 hex) + VID (low 4 hex))
-        public static Dictionary<int, int[]> Sticks(string actionmapsXml) {
-            Dictionary<int, int[]> o = new Dictionary<int, int[]>();
-            if (string.IsNullOrEmpty(actionmapsXml)) return o;
-            foreach (Match m in Regex.Matches(actionmapsXml, "<options\\s+type=\"joystick\"\\s+instance=\"(\\d+)\"\\s+Product=\"[^\"]*\\{([0-9A-Fa-f]{8})-")) {
-                int inst = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
-                uint g = uint.Parse(m.Groups[2].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
-                if (!o.ContainsKey(inst)) o[inst] = new[] { (int)(g & 0xFFFF), (int)(g >> 16) };
-            }
-            return o;
-        }
-
-        public static bool Apply(bool on, string action) {
-            if (action == "v_vtol_on") return true;
-            if (action == "v_vtol_off") return false;
-            return !on;
         }
     }
 }

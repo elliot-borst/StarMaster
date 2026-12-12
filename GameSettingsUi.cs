@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
@@ -306,68 +305,7 @@ namespace StarMaster {
             }
             return sb.Append('}').ToString();
         }
-        // v151: follow the player's VTOL binds (keyboard + joystick buttons from their actionmaps.xml), because some ships
-        // (e.g. the RSI Galaxy) report VTOL as DEPLOYED whatever its real state. Reads input only (winmm joystick state,
-        // GetAsyncKeyState) - nothing is injected. Counts a press only while Star Citizen is the active window.
-        void VtolWatch() {
-            List<VtolBind> binds = new List<VtolBind>(); Dictionary<int, int[]> sticks = new Dictionary<int, int[]>();
-            Dictionary<int, uint> stickId = new Dictionary<int, uint>();   // SC instance -> winmm id
-            HashSet<string> down = new HashSet<string>();
-            string bindPath = null; DateTime bindStamp = DateTime.MinValue; int lastLoad = 0;
-            while (true) {
-                try {
-                    if (!SecondScreen.Running || !LiveState.InVehicle) { down.Clear(); System.Threading.Thread.Sleep(500); continue; }
-                    if (lastLoad == 0 || unchecked(Environment.TickCount - lastLoad) > 5000) {
-                        lastLoad = Environment.TickCount;
-                        string dir = ScreenDir(), f = dir == null ? null : Path.Combine(dir, Keybinds.Rel);
-                        DateTime st = f != null && File.Exists(f) ? File.GetLastWriteTimeUtc(f) : DateTime.MinValue;
-                        if (f != bindPath || st != bindStamp || stickId.Count == 0) {
-                            string xml = null; try { if (st != DateTime.MinValue) xml = File.ReadAllText(f); } catch { }
-                            binds = VtolTrack.Binds(xml); sticks = VtolTrack.Sticks(xml); bindPath = f; bindStamp = st;
-                            stickId = JoyIds(sticks);
-                        }
-                    }
-                    bool press = false; string pressed = null;
-                    Dictionary<uint, uint> btns = new Dictionary<uint, uint>();
-                    foreach (VtolBind b in binds) {
-                        bool on;
-                        if (b.Key != null) {
-                            byte[] k = RemoteKeys.Parse(b.Key); if (k == null) continue;
-                            on = true; foreach (byte vk in k) if ((JoyNative.GetAsyncKeyState(vk) & 0x8000) == 0) { on = false; break; }
-                        } else {
-                            uint id; if (!stickId.TryGetValue(b.Stick, out id) || b.Button > 32) continue;
-                            uint bits;
-                            if (!btns.TryGetValue(id, out bits)) {
-                                JoyNative.JOYINFOEX ji = new JoyNative.JOYINFOEX(); ji.dwSize = (uint)Marshal.SizeOf(typeof(JoyNative.JOYINFOEX)); ji.dwFlags = 0x80;   // JOY_RETURNBUTTONS
-                                bits = JoyNative.joyGetPosEx(id, ref ji) == 0 ? ji.dwButtons : 0; btns[id] = bits;
-                            }
-                            on = (bits & (1u << (b.Button - 1))) != 0;
-                        }
-                        string tag = b.Action + "|" + (b.Key ?? (b.Stick + ":" + b.Button));
-                        if (on) { if (down.Add(tag) && !press) { press = true; pressed = b.Action; } }
-                        else down.Remove(tag);
-                    }
-                    if (press && Native.ActiveProcessName() == "StarCitizen") LiveState.VtolPress(pressed);
-                } catch { }
-                System.Threading.Thread.Sleep(15);
-            }
-        }
-        // winmm joystick ids for the SC instances, matched by USB vendor + product id (the first match wins for twin sticks)
-        static Dictionary<int, uint> JoyIds(Dictionary<int, int[]> sticks) {
-            Dictionary<int, uint> o = new Dictionary<int, uint>(); HashSet<uint> used = new HashSet<uint>();
-            int n = 16; try { n = (int)Math.Min(JoyNative.joyGetNumDevs(), 16u); } catch { }
-            List<int> keys = new List<int>(sticks.Keys); keys.Sort();
-            foreach (int inst in keys)
-                for (uint id = 0; id < n; id++) {
-                    if (used.Contains(id)) continue;
-                    JoyNative.JOYCAPS c = new JoyNative.JOYCAPS();
-                    if (JoyNative.joyGetDevCaps((UIntPtr)id, ref c, (uint)Marshal.SizeOf(typeof(JoyNative.JOYCAPS))) != 0) continue;
-                    if (c.wMid == sticks[inst][0] && c.wPid == sticks[inst][1]) { o[inst] = id; used.Add(id); break; }
-                }
-            return o;
-        }
         void ScreenInit() {
-            System.Threading.Thread vt = new System.Threading.Thread(VtolWatch); vt.IsBackground = true; vt.Priority = System.Threading.ThreadPriority.BelowNormal; vt.Start();
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
             SecondScreen.Version = Version;
             ScreenApply();
@@ -902,23 +840,5 @@ namespace StarMaster {
                 gsToast.Foreground = Ui.DangerFg; gsToast.Text = "Couldn't save: " + ex.Message;
             }
         }
-    }
-
-    // v151: read-only joystick + keyboard state for the VTOL bind watcher
-    static class JoyNative {
-        [StructLayout(LayoutKind.Sequential)]
-        public struct JOYINFOEX { public uint dwSize, dwFlags, dwXpos, dwYpos, dwZpos, dwRpos, dwUpos, dwVpos, dwButtons, dwButtonNumber, dwPOV, dwReserved1, dwReserved2; }
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        public struct JOYCAPS {
-            public ushort wMid, wPid;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szPname;
-            public uint wXmin, wXmax, wYmin, wYmax, wZmin, wZmax, wNumButtons, wPeriodMin, wPeriodMax, wRmin, wRmax, wUmin, wUmax, wVmin, wVmax, wCaps, wMaxAxes, wNumAxes, wMaxButtons;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string szRegKey;
-            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string szOEMVxD;
-        }
-        [DllImport("winmm.dll")] public static extern uint joyGetPosEx(uint uJoyID, ref JOYINFOEX pji);
-        [DllImport("winmm.dll", CharSet = CharSet.Unicode, EntryPoint = "joyGetDevCapsW")] public static extern uint joyGetDevCaps(UIntPtr uJoyID, ref JOYCAPS pjc, uint cbjc);
-        [DllImport("winmm.dll")] public static extern uint joyGetNumDevs();
-        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
     }
 }

@@ -632,12 +632,13 @@ function render(d) {
     sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
-    // v151: some ships (e.g. the RSI Galaxy) report VTOL DEPLOYED (3) whatever its real state. Trust the game once its
-    // value is anything else or has changed in this ship; otherwise use StarMaster's count of the player's VTOL presses
+    // v152: some ships (e.g. the RSI Galaxy) report VTOL DEPLOYED (3) whatever its real state, and there is no other
+    // VTOL signal (tracking the player's presses was tried in v151 and drifted). Show the game's value only once it is
+    // anything else or has changed in this ship; otherwise no VTOL state at all
     const shipId = g(st, "name") || "";
     if (vtolShip !== shipId) { vtolShip = shipId; vtolFirst = fs.vtol; vtolMoved = false; }
     if (fs.vtol !== vtolFirst) vtolMoved = true;
-    const vtolState = fs.vtol && (fs.vtol !== 3 || vtolMoved) ? fs.vtol : typeof d.vtol_track === "boolean" ? (d.vtol_track ? 3 : 1) : 0;
+    const vtolState = fs.vtol && (fs.vtol !== 3 || vtolMoved) ? fs.vtol : 0;
     if (vtolState) sc.appendChild(pill("VTOL", DEPLOY[vtolState], vtolState === 3 ? "on" : "ready"));
     ctlState("vtol", vtolState === 3 ? "ON" : vtolState ? "OFF" : "", vtolState === 3 ? "on" : "");
     sc.appendChild(pill("Lights", st.lights_enabled ? "On" : "Off", st.lights_enabled ? "on" : ""));

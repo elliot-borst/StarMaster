@@ -138,7 +138,11 @@ namespace StarMaster {
             lock (gate) {
                 object v;
                 tFrame = now;
-                if (m.TryGetValue("vehicle", out v)) { vehicle = (Dictionary<string, object>)v; tVehicle = now; }
+                if (m.TryGetValue("vehicle", out v)) {
+                    vehicle = (Dictionary<string, object>)v; tVehicle = now;
+                    // v151: a new ship starts with VTOL assumed off (the tracked state follows the player's VTOL binds)
+                    string ship = ShipName(vehicle); if (ship != null && ship != vtolShip) { vtolShip = ship; vtolOn = false; }
+                }
                 if (m.TryGetValue("weapons", out v)) { weapons = (Dictionary<string, object>)v; tWeapons = now; }
                 if (m.TryGetValue("actor", out v)) { actor = (Dictionary<string, object>)v; tActor = now; }
                 if (m.TryGetValue("turret", out v)) turret = (Dictionary<string, object>)v;
@@ -152,6 +156,15 @@ namespace StarMaster {
                 }
             }
         }
+        static string vtolShip; static bool vtolOn;
+        static string ShipName(Dictionary<string, object> veh) {
+            object s, n; Dictionary<string, object> sd;
+            if (veh != null && veh.TryGetValue("state", out s) && (sd = s as Dictionary<string, object>) != null && sd.TryGetValue("name", out n)) return n as string;
+            return null;
+        }
+        // v151: the player pressed a VTOL bind while in the game (from MainWindow's bind watcher)
+        public static void VtolPress(string action) { lock (gate) { if (vtolShip != null && Fresh(tVehicle, 2500)) vtolOn = VtolTrack.Apply(vtolOn, action); } }
+        public static bool InVehicle { get { lock (gate) return Fresh(tVehicle, 2500); } }
         // System Monitor numbers (FPS, CPU/GPU load, temperatures, memory, watts), pushed from the UI thread
         public static void SetPerf(Dictionary<string, object> p) { lock (gate) { perf = p; tPerf = Environment.TickCount; } }
 
@@ -163,7 +176,7 @@ namespace StarMaster {
                 o["connected"] = Connected && Fresh(tFrame, 3000);
                 o["status"] = Status;
                 // a frame kind the game stops sending (e.g. the vehicle once you leave the seat) drops out after a few seconds
-                if (Fresh(tVehicle, 2500)) o["vehicle"] = vehicle;
+                if (Fresh(tVehicle, 2500)) { o["vehicle"] = vehicle; o["vtol_track"] = vtolOn; }
                 if (Fresh(tWeapons, 2500)) o["weapons"] = weapons;
                 if (Fresh(tActor, 4000)) o["actor"] = actor;
                 if (turret != null && Fresh(tFrame, 3000)) o["turret"] = turret;

@@ -145,6 +145,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .controls button.alert { border-color: var(--bad); } .controls button.alert em, .controls button.alert .ic { color: var(--bad); } .controls button.alert em::before { background: var(--bad); }
 @media (orientation: portrait) and (max-width: 600px) { .controls button { gap: .1rem; padding: .15rem .25rem; } .controls button { grid-template-columns: minmax(0, auto); } .controls button .ic { display: none; } .controls button b { grid-column: 1; font-size: .74rem; } .controls button kbd { font-size: .56rem; } .controls button em { font-size: .52rem; } .controls button em::before { width: .45rem; height: .45rem; } }
+#shipView .controls button:last-child:nth-child(odd) { grid-column: span 2; }   /* v151: 9 buttons - the last one fills its row */
 .controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
 .controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
 .ctlMsg.bad { color: var(--bad); }
@@ -438,7 +439,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   </section>
 
   <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing Gear</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night Vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing Gear</b><kbd></kbd><em></em></button><button data-act="vtol"><b>VTOL</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night Vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
 
@@ -486,6 +487,7 @@ const ICONS = {
   decoy: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z"/></svg>',
   noise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="2" fill="currentColor"/><path d="M9.5 8a5.5 5.5 0 0 1 0 8M13 5a10 10 0 0 1 0 14M16.5 2.5a14 14 0 0 1 0 19"/></svg>',
   shield: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2 4 5v6.2c0 5 3.4 9.4 8 10.8 4.6-1.4 8-5.8 8-10.8V5z"/></svg>',
+  vtol: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h14M8 9v3M16 9v3M7 15l1.5 3M17 15l-1.5 3M12 13v6"/><path d="M9 5l3-2 3 2"/></svg>',
   lgear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8M8 3h8"/><circle cx="12" cy="16" r="5"/><circle cx="12" cy="16" r="1.5" fill="currentColor"/></svg>',
   bulb: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/></svg>',
   door: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21h16M6.5 21V4l8-1.5V21M14.5 5H18v16"/><circle cx="12" cy="12.5" r="1" fill="currentColor"/></svg>',
@@ -518,7 +520,7 @@ const ICONS = {
     + H("gpu", "GPU", "gpuName") + T("usage", "Usage", "gpu", "%", "bGpu") + T("temp", "Temp", "gpuT", "°C", "bGpuT") + T("bolt", "Power", "gpuW", "W", "bGpuW");
   document.querySelectorAll(".pgrid").forEach(g => g.innerHTML = html); }
 // v142: an icon on every Controls button
-const ACT_IC = { gear: "lgear", lights: "bulb", doors: "door", mode: "mode", lamp: "eye", visor: "hud", decoy: "decoy", noise: "noise", flashlight: "torch", helmet: "helmet" };
+const ACT_IC = { gear: "lgear", vtol: "vtol", lights: "bulb", doors: "door", mode: "mode", lamp: "eye", visor: "hud", decoy: "decoy", noise: "noise", flashlight: "torch", helmet: "helmet" };
 document.querySelectorAll(".controls button[data-act]").forEach(b => { const ic = ACT_IC[b.dataset.act]; if (ic) { const i = document.createElement("i"); i.className = "ic"; i.dataset.ic = ic; b.prepend(i); } });
 document.querySelectorAll(".ic[data-ic]").forEach(e => e.innerHTML = ICONS[e.dataset.ic] || "");
 const LAMP_NAME = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Radar", prox: "Proximity", hit: "Hit", misl: "Missile lock" };
@@ -546,14 +548,14 @@ document.addEventListener("click", ev => {
 function showKeys(k) { document.querySelectorAll(".controls button[data-act]").forEach(b => { const x = k[b.dataset.act], kb = b.querySelector("kbd");
   if (!x) { kb.textContent = ""; kb.className = ""; return; } kb.textContent = x.k || "no key"; kb.className = x.ok ? "" : "none";
   kb.title = x.ok ? "presses " + x.k : x.k ? x.k + " can't be pressed by StarMaster" : "bind a key in Star Citizen's keybindings"; }); }
-function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
+function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, vtol: { k: "K", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
   fetch("/api/keys").then(r => r.json()).then(showKeys).catch(() => {}); }
 loadKeys(); setInterval(loadKeys, 30000);
 function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }
 
 let lastQuantum = null;   // v132: last quantum fuel the game sent
-let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v150: hide a VTOL that never left DEPLOYED
+let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
@@ -630,12 +632,14 @@ function render(d) {
     sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
-    // v150: ships without VTOL (e.g. the RSI Galaxy) still report it DEPLOYED (3), so a VTOL stuck at deployed
-    // since boarding is hidden; it shows once it is anything else or has changed in this ship
+    // v151: some ships (e.g. the RSI Galaxy) report VTOL DEPLOYED (3) whatever its real state. Trust the game once its
+    // value is anything else or has changed in this ship; otherwise use StarMaster's count of the player's VTOL presses
     const shipId = g(st, "name") || "";
     if (vtolShip !== shipId) { vtolShip = shipId; vtolFirst = fs.vtol; vtolMoved = false; }
     if (fs.vtol !== vtolFirst) vtolMoved = true;
-    if (fs.vtol && (fs.vtol !== 3 || vtolMoved)) sc.appendChild(pill("VTOL", DEPLOY[fs.vtol], fs.vtol === 3 ? "on" : "ready"));
+    const vtolState = fs.vtol && (fs.vtol !== 3 || vtolMoved) ? fs.vtol : typeof d.vtol_track === "boolean" ? (d.vtol_track ? 3 : 1) : 0;
+    if (vtolState) sc.appendChild(pill("VTOL", DEPLOY[vtolState], vtolState === 3 ? "on" : "ready"));
+    ctlState("vtol", vtolState === 3 ? "ON" : vtolState ? "OFF" : "", vtolState === 3 ? "on" : "");
     sc.appendChild(pill("Lights", st.lights_enabled ? "On" : "Off", st.lights_enabled ? "on" : ""));
     // LAMP = light amplification (night vision): the pilot's flag, or a turret seat's own
     const lampOn = !!(g(st, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));

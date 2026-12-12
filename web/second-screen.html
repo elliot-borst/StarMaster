@@ -212,7 +212,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .psys em { order: 2; font: 700 .72rem var(--mono); letter-spacing: .06em; font-style: normal; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .35rem; white-space: nowrap; }
 .psys em:empty { display: none; }
 .psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
-.psys b { order: 1; font-weight: 600; font-size: 1rem; line-height: 1.15; color: var(--dim); max-width: 100%; overflow: hidden; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
+.psys b { order: 1; font-weight: 600; font-size: 1rem; line-height: 1.15; color: var(--dim); max-width: 100%; overflow: hidden; hyphens: manual; -webkit-hyphens: manual; overflow-wrap: normal; word-break: normal; text-wrap: balance; }   /* v153: wrap between words only, never mid-word */
 .psys > div.ready b { color: var(--text); } .psys > div.ready em { color: var(--dim); }
 .psys > div.alert { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .psys > div.alert b, .psys > div.alert em { color: #fff; } .psys > div.alert em::before { background: #fff; }

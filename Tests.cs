@@ -118,6 +118,12 @@ namespace StarMaster {
                 Check(pk("left") == "25" && pk("np_4") == "64" && pk("f12") == "7B" && pk("pgdn") == "22", "keys: arrows, numpad, F keys, nav keys");
                 Check(pk("") == "null" && pk(" ") == "null" && pk("mouse1") == "null" && pk("x+n") == "null" && pk("f13") == "null", "keys: unbound / mouse / bad combos -> null");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("vtol"), null) == "k", "keys: VTOL defaults to K");
+                // v155: key-first binds ("f5+lalt") parse with the modifier first; two plain keys still refuse
+                { byte[] kf = RemoteKeys.Parse("f5+lalt"); Check(kf != null && kf.Length == 2 && kf[0] == 0xA4 && kf[1] == 0x74, "keys: f5+lalt -> LAlt, F5"); }
+                Check(RemoteKeys.Parse("a+b") == null, "keys: two plain keys refused");
+                Check(RemoteKeys.Parse("lalt") == null, "keys: a lone modifier refused");
+                Check(RemoteKeys.KeyFor(RemoteKeys.Find("pip_wea_dn"), null) == "f5+lalt" && RemoteKeys.Find("pip_wea_max").HoldMs == 500, "keys: weapon pip binds");
+                { bool dup = false; HashSet<string> ids = new HashSet<string>(); foreach (RemoteAction ra in RemoteKeys.Catalog) if (!ids.Add(ra.Id)) dup = true; Check(!dup, "keys: catalog ids unique"); }
                 RemoteAction gear = RemoteKeys.Find("gear");
                 Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
                 Check(RemoteKeys.Pretty("ralt+l") == "R Alt + L", "keys pretty: modifier + letter");

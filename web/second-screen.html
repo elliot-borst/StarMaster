@@ -312,6 +312,28 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 6; }
   #footView .vital .hero b { font-size: 2.6rem; }
 }
+/* v155: MFD screen (?mfd) - power toggles, engineering pips, shield faces, cockpit MFD pages. Every button presses the
+   player's own bind (same /api/press path as Controls). The game sends no pip levels, so pips are buttons only. */
+a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+#mfdView { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
+#mPips { grid-column: span 2; } #mMfd { grid-column: span 2; }
+.pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) minmax(0, .28fr); gap: .5rem; }
+.pips .controls { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+.pips .piprow { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
+.pips h3 { margin: 0; text-align: center; font-size: .95rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.pips .pw h3 { color: #ff7a59; } .pips .pe h3 { color: var(--warn); } .pips .ps h3 { color: #5fb0ff; }
+.pips button.big b { font-size: 1.6rem; }
+.mnote { flex: none; margin: 0; font-size: .72rem; color: var(--faint); text-align: center; }
+#mPower .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#mShields .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+#mShields .gap { visibility: hidden; }
+#mMfd .controls { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+#mMfd .controls button.nav { border-color: var(--accent2); } #mfdView .controls button { grid-template-columns: minmax(0, auto); } #mfdView .controls button b { grid-column: 1; }
+@media (orientation: portrait) {
+  #mfdView { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .8fr); }
+  #mPips, #mMfd { grid-column: span 2; } #mPower, #mShields { grid-column: span 1; }
+}
+@media (orientation: portrait) and (max-width: 600px) { .pips button.big b { font-size: 1.2rem; } .pips h3 { font-size: .72rem; } .mnote { font-size: .6rem; } }
 </style>
 </head>
 <body>
@@ -320,6 +342,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   <div class="ship"><h1 id="shipName">Connecting…</h1><p id="shipSub">StarMaster Live</p></div>
   <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
   <span class="pill" id="clock">--:--:--</span>
+  <a class="pill" id="viewLink" href="?mfd">MFD</a>
 </header>
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
@@ -443,10 +466,36 @@ header { flex: none; display: flex; align-items: center; justify-content: center
   </section>
 </main>
 
+<!-- v155: MFD screen - open with ?mfd (its own Home Screen icon on a second device). Buttons press the player's binds -->
+<main class="grid hidden" id="mfdView">
+  <section class="card ship-only" id="mPips"><h2><i class="ic" data-ic="bolt"></i>Engineering <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="pips fill">
+      <div class="controls pw"><h3>Weapons</h3><button data-act="pip_wea_up" class="big" data-name="Weapons +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_wea_dn" class="big" data-name="Weapons -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_wea_max" data-hold="1" data-name="Weapons max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_wea_min" data-hold="1" data-name="Weapons min"><b>Min</b><kbd></kbd><em></em></button></div>
+      <div class="controls pe"><h3>Engines</h3><button data-act="pip_eng_up" class="big" data-name="Engines +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_eng_dn" class="big" data-name="Engines -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_eng_max" data-hold="1" data-name="Engines max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_eng_min" data-hold="1" data-name="Engines min"><b>Min</b><kbd></kbd><em></em></button></div>
+      <div class="controls ps"><h3>Shields</h3><button data-act="pip_shi_up" class="big" data-name="Shields +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_shi_dn" class="big" data-name="Shields -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_shi_max" data-hold="1" data-name="Shields max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_shi_min" data-hold="1" data-name="Shields min"><b>Min</b><kbd></kbd><em></em></button></div>
+      <div class="controls piprow"><button data-act="thr_dn" data-name="Power throttle -"><b>Power −</b><kbd></kbd><em></em></button><button data-act="pip_reset"><b>Reset pips</b><kbd></kbd><em></em></button><button data-act="thr_up" data-name="Power throttle +"><b>Power +</b><kbd></kbd><em></em></button></div>
+    </div>
+    <p class="mnote">The game doesn't send pip levels - watch them in the cockpit. Max / Min hold the key.</p>
+  </section>
+  <section class="card ship-only" id="mPower"><h2><i class="ic" data-ic="bolt"></i>Power</h2>
+    <div class="controls fill"><button data-act="pwr_all"><b>Power</b><kbd></kbd><em></em></button><button data-act="pwr_eng"><b>Engines</b><kbd></kbd><em></em></button><button data-act="pwr_shd"><b>Shields</b><kbd></kbd><em></em></button><button data-act="pwr_wpn"><b>Weapons</b><kbd></kbd><em></em></button></div>
+  </section>
+  <section class="card ship-only" id="mShields"><h2>Shield faces <span class="sub">tap a face to boost it</span></h2>
+    <div class="controls fill"><i class="gap"></i><button data-act="shf_forward"><b>Front</b><kbd></kbd><em></em></button><i class="gap"></i><button data-act="shf_left"><b>Left</b><kbd></kbd><em></em></button><button data-act="shf_reset"><b>Reset</b><kbd></kbd><em></em></button><button data-act="shf_right"><b>Right</b><kbd></kbd><em></em></button><button data-act="shf_up"><b>Top</b><kbd></kbd><em></em></button><button data-act="shf_back"><b>Rear</b><kbd></kbd><em></em></button><button data-act="shf_down"><b>Bottom</b><kbd></kbd><em></em></button></div>
+  </section>
+  <section class="card ship-only" id="mMfd"><h2>Cockpit MFD <span class="sub">pages on the screen you're looking at</span></h2>
+    <div class="controls fill"><button data-act="mfd_prev" class="nav"><b>◀ Previous</b><kbd></kbd><em></em></button><button data-act="mfd_self_status"><b>Self Status</b><kbd></kbd><em></em></button><button data-act="mfd_target_status"><b>Target Status</b><kbd></kbd><em></em></button><button data-act="mfd_scanning"><b>Scanning</b><kbd></kbd><em></em></button><button data-act="mfd_configuration"><b>Configuration</b><kbd></kbd><em></em></button><button data-act="mfd_next" class="nav"><b>Next ▶</b><kbd></kbd><em></em></button><button data-act="mfd_comms"><b>Comms</b><kbd></kbd><em></em></button><button data-act="mfd_ifcs"><b>IFCS</b><kbd></kbd><em></em></button><button data-act="mfd_diagnostics"><b>Diagnostics</b><kbd></kbd><em></em></button><button data-act="mfd_resource_network"><b>Power Network</b><kbd></kbd><em></em></button></div>
+  </section>
+</main>
+
 <script>
 {
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
+const mfd = /[?&]mfd/.test(location.search);   // v155: the MFD screen
+document.getElementById("viewLink").textContent = mfd ? "Ship view" : "MFD";
+document.getElementById("viewLink").href = mfd ? (demo ? "?demo" : "./") : (demo ? "?demo&mfd" : "?mfd");
+if (mfd) { document.getElementById("shipView").classList.add("hidden"); document.getElementById("mfdView").classList.remove("hidden"); }
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
 // v129 (owner): short names; ONE Shields tile (generators or emitters on); gravity generators dropped (not a switch you use);
 // the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
@@ -533,7 +582,7 @@ let ctlTimer = 0;
 function ctlNote(btn, ok, msg) {
   btn.classList.remove("sent", "fail"); void btn.offsetWidth; btn.classList.add(ok ? "sent" : "fail");
   setTimeout(() => btn.classList.remove("sent", "fail"), 700);
-  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + btn.querySelector("b").textContent : msg; e.classList.toggle("bad", !ok); });
+  document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = ok ? "sent: " + (btn.dataset.name || btn.querySelector("b").textContent) : msg; e.classList.toggle("bad", !ok); });
   clearTimeout(ctlTimer); ctlTimer = setTimeout(() => document.querySelectorAll(".ctlMsg").forEach(e => { e.textContent = "presses your key in the game"; e.classList.remove("bad"); }), ok ? 1500 : 5000);
 }
 document.addEventListener("click", ev => {
@@ -545,8 +594,10 @@ document.addEventListener("click", ev => {
 });
 
 // v130: which key each button presses (from the player's keybinds), refreshed every 30 s
-function showKeys(k) { document.querySelectorAll(".controls button[data-act]").forEach(b => { const x = k[b.dataset.act], kb = b.querySelector("kbd");
-  if (!x) { kb.textContent = ""; kb.className = ""; return; } kb.textContent = x.k || "no key"; kb.className = x.ok ? "" : "none";
+const MFD_DEMO = { pwr_all: { k: "U", ok: true }, pwr_eng: { k: "I", ok: true }, pwr_shd: { k: "O", ok: true }, pwr_wpn: { k: "P", ok: true }, pip_reset: { k: "F8", ok: true }, thr_up: { k: "F10", ok: true }, thr_dn: { k: "F9", ok: true }, mfd_next: { k: "L Alt + E", ok: true }, mfd_prev: { k: "L Alt + Q", ok: true } };
+[["wea", "F5"], ["eng", "F6"], ["shi", "F7"]].forEach(([s, f]) => { MFD_DEMO["pip_" + s + "_up"] = MFD_DEMO["pip_" + s + "_max"] = { k: f, ok: true }; MFD_DEMO["pip_" + s + "_dn"] = MFD_DEMO["pip_" + s + "_min"] = { k: "L Alt + " + f, ok: true }; });
+function showKeys(k) { if (demo) k = Object.assign({}, MFD_DEMO, k); document.querySelectorAll(".controls button[data-act]").forEach(b => { const x = k[b.dataset.act], kb = b.querySelector("kbd");
+  if (!x) { kb.textContent = ""; kb.className = ""; return; } kb.textContent = x.k ? (b.dataset.hold ? "hold " : "") + x.k : "no key"; kb.className = x.ok ? "" : "none";
   kb.title = x.ok ? "presses " + x.k : x.k ? x.k + " can't be pressed by StarMaster" : "bind a key in Star Citizen's keybindings"; }); }
 function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, vtol: { k: "K", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
   fetch("/api/keys").then(r => r.json()).then(showKeys).catch(() => {}); }
@@ -754,7 +805,10 @@ function render(d) {
 
   // v109: on foot / EVA -> the on-foot view (health big); in a vehicle seat -> the ship view
   const onFoot = connected && !st;
-  $("footView").classList.toggle("hidden", !onFoot); $("shipView").classList.toggle("hidden", onFoot);
+  $("footView").classList.toggle("hidden", mfd || !onFoot); $("shipView").classList.toggle("hidden", mfd || onFoot); $("mfdView").classList.toggle("hidden", !mfd);
+  // v155: MFD screen power toggles show the game's live on / off (only when a power message arrived)
+  { const pw = st && st.power, pst = (id, v) => ctlState(id, pw ? (v ? "ON" : "OFF") : "", pw && v ? "on" : "");
+    pst("pwr_all", pw && pw.powerplants); pst("pwr_eng", pw && pw.engines); pst("pwr_shd", pw && (pw.shield_generators || pw.shield_emitters)); pst("pwr_wpn", pw && pw.weapons); }
   if (onFoot) {
     // v144: every vital = number + bar + a worded state; under 25 % the whole card flashes red
     const frac = gg => gg && gg.max ? (gg.current || 0) / gg.max : null, pct = f => f == null ? "--" : Math.round(f * 100) + "%";

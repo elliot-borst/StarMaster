@@ -277,6 +277,43 @@ namespace StarMaster {
             new RemoteAction("visor", "Visor HUD", Keybinds.VisorMap, Keybinds.VisorAction, "", 80),                     // press, no default key
             new RemoteAction("flashlight", "Flashlight", "player", "toggle_flashlight", "t", 80),                         // press
             new RemoteAction("helmet", "Helmet on / off", "player", "toggleEquipHelmet", "ralt+h", 80),                    // tap
+            // v155: MFD screen - power, engineering pips (taps; Max / Min = hold the same key), shield faces, cockpit MFD pages
+            new RemoteAction("pwr_all", "Power", "spaceship_power", "v_power_toggle", "u", 80),
+            new RemoteAction("pwr_eng", "Engines", "spaceship_power", "v_power_toggle_thrusters", "i", 80),
+            new RemoteAction("pwr_shd", "Shields", "spaceship_power", "v_power_toggle_shields", "o", 80),
+            new RemoteAction("pwr_wpn", "Weapons", "spaceship_power", "v_power_toggle_weapons", "p", 80),
+            new RemoteAction("pip_wea_up", "Weapons +", "spaceship_power", "v_engineering_assignment_weapons_increase", "f5", 80),
+            new RemoteAction("pip_wea_dn", "Weapons -", "spaceship_power", "v_engineering_assignment_weapons_decrease", "f5+lalt", 80),
+            new RemoteAction("pip_wea_max", "Weapons max", "spaceship_power", "v_engineering_assignment_weapons_max", "f5", 500),
+            new RemoteAction("pip_wea_min", "Weapons min", "spaceship_power", "v_engineering_assignment_weapons_min", "f5+lalt", 500),
+            new RemoteAction("pip_eng_up", "Engines +", "spaceship_power", "v_engineering_assignment_engine_increase", "f6", 80),
+            new RemoteAction("pip_eng_dn", "Engines -", "spaceship_power", "v_engineering_assignment_engine_decrease", "f6+lalt", 80),
+            new RemoteAction("pip_eng_max", "Engines max", "spaceship_power", "v_engineering_assignment_engine_max", "f6", 500),
+            new RemoteAction("pip_eng_min", "Engines min", "spaceship_power", "v_engineering_assignment_engine_min", "f6+lalt", 500),
+            new RemoteAction("pip_shi_up", "Shields +", "spaceship_power", "v_engineering_assignment_shields_increase", "f7", 80),
+            new RemoteAction("pip_shi_dn", "Shields -", "spaceship_power", "v_engineering_assignment_shields_decrease", "f7+lalt", 80),
+            new RemoteAction("pip_shi_max", "Shields max", "spaceship_power", "v_engineering_assignment_shields_max", "f7", 500),
+            new RemoteAction("pip_shi_min", "Shields min", "spaceship_power", "v_engineering_assignment_shields_min", "f7+lalt", 500),
+            new RemoteAction("pip_reset", "Reset pips", "spaceship_power", "v_engineering_assignment_reset", "f8", 80),
+            new RemoteAction("thr_up", "Power throttle +", "spaceship_power", "v_power_throttle_up", "f10", 80),
+            new RemoteAction("thr_dn", "Power throttle -", "spaceship_power", "v_power_throttle_down", "f9", 80),
+            new RemoteAction("shf_forward", "Shield front", "spaceship_defensive", "v_shield_raise_level_forward", "", 80),
+            new RemoteAction("shf_back", "Shield rear", "spaceship_defensive", "v_shield_raise_level_back", "", 80),
+            new RemoteAction("shf_left", "Shield left", "spaceship_defensive", "v_shield_raise_level_left", "", 80),
+            new RemoteAction("shf_right", "Shield right", "spaceship_defensive", "v_shield_raise_level_right", "", 80),
+            new RemoteAction("shf_up", "Shield top", "spaceship_defensive", "v_shield_raise_level_up", "", 80),
+            new RemoteAction("shf_down", "Shield bottom", "spaceship_defensive", "v_shield_raise_level_down", "", 80),
+            new RemoteAction("shf_reset", "Shield reset", "spaceship_defensive", "v_shield_reset_level", "", 80),
+            new RemoteAction("mfd_next", "MFD next page", "vehicle_mfd", "v_mfd_interact_cycle_forwards_short", "lalt+e", 80),
+            new RemoteAction("mfd_prev", "MFD previous page", "vehicle_mfd", "v_mfd_interact_cycle_backwards_short", "lalt+q", 80),
+            new RemoteAction("mfd_self_status", "Self status", "vehicle_mfd", "v_mfd_select_view_self_status_short", "", 80),
+            new RemoteAction("mfd_target_status", "Target status", "vehicle_mfd", "v_mfd_select_view_target_status_short", "", 80),
+            new RemoteAction("mfd_scanning", "Scanning", "vehicle_mfd", "v_mfd_select_view_scanning_short", "", 80),
+            new RemoteAction("mfd_configuration", "Configuration", "vehicle_mfd", "v_mfd_select_view_configuration_short", "", 80),
+            new RemoteAction("mfd_comms", "Comms", "vehicle_mfd", "v_mfd_select_view_comms_short", "", 80),
+            new RemoteAction("mfd_ifcs", "Flight (IFCS)", "vehicle_mfd", "v_mfd_select_view_ifcs_short", "", 80),
+            new RemoteAction("mfd_diagnostics", "Diagnostics", "vehicle_mfd", "v_mfd_select_view_diagnostics_short", "", 80),
+            new RemoteAction("mfd_resource_network", "Power network", "vehicle_mfd", "v_mfd_select_view_resource_network_short", "", 80),
         };
         public static RemoteAction Find(string id) { foreach (RemoteAction a in Catalog) if (a.Id == id) return a; return null; }
 
@@ -351,8 +388,11 @@ namespace StarMaster {
                 if (v == 0) return null;
                 keys.Add(v);
             }
-            // the last part is the key; everything before it must be a modifier
-            for (int i = 0; i < keys.Count - 1; i++) if (keys[i] < 0xA0 || keys[i] > 0xA5) return null;
+            // v155: the game writes some binds key-first ("f5+lalt"): exactly one non-modifier, moved to the end
+            int nonMod = -1, count = 0;
+            for (int i = 0; i < keys.Count; i++) if (keys[i] < 0xA0 || keys[i] > 0xA5) { nonMod = i; count++; }
+            if (count != 1) return null;
+            byte key = keys[nonMod]; keys.RemoveAt(nonMod); keys.Add(key);
             return keys.ToArray();
         }
     }

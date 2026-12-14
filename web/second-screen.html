@@ -334,6 +334,42 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
   #mPips, #mMfd { grid-column: span 2; } #mPower, #mShields { grid-column: span 1; }
 }
 @media (orientation: portrait) and (max-width: 600px) { .pips button.big b { font-size: 1.2rem; } .pips h3 { font-size: .72rem; } .mnote { font-size: .6rem; } }
+/* v156: screen setups. One screen = the all-in-one page (unchanged) or the MFD screen. Three screens = the same data split
+   over a Left (engineering), Centre (flight + pilot) and Right (combat) screen. Picked per device from the header menu
+   (remembered on that device) or fixed by the address (?left / ?center / ?right, for kiosk tablets). Left / Right MOVE the
+   existing cards into their own grid on load, so every id stays unique and render() needs no copies. */
+#viewLink { border: 1px solid var(--line2); background: transparent; font: inherit; font-size: .85rem; } #viewLink::after { content: "\25BE"; color: var(--dim); margin-left: .1rem; }
+#scrMenu { position: fixed; inset: 0; z-index: 10; background: rgba(8, 5, 10, .72); display: grid; place-items: center; padding: 1rem; }
+#scrMenu .scrBox { background: var(--card); border: 1px solid var(--line2); border-radius: 1rem; padding: 1rem 1.1rem 1.1rem; width: min(34rem, 100%); display: flex; flex-direction: column; gap: .6rem; }
+#scrMenu h2 { margin: 0; font-size: .8rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+#scrMenu .scrH { margin: .3rem 0 0; font-size: .85rem; color: var(--dim); }
+#scrMenu .scrRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .5rem; }
+#scrMenu a { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .7rem .5rem; border-radius: .7rem; background: var(--card2); border: 1px solid var(--line2); color: var(--text); text-decoration: none; font-weight: 600; font-size: 1rem; -webkit-tap-highlight-color: transparent; }
+#scrMenu a small { font-weight: 500; font-size: .72rem; color: var(--dim); }
+#scrMenu a.cur { border-color: var(--accent); background: #2a1529; }
+#scrMenu .note { text-align: center; }
+/* Centre: the all-in-one page minus what Left / Right show (lamps, power, weapons, shields) */
+body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, body.scr-center #cShields { display: none; }
+@media (orientation: landscape) { body.scr-center #shipView { grid-template-rows: repeat(2, minmax(0, 1fr)); } body.scr-center #cFlight { grid-column: span 2; } }
+@media (orientation: portrait) { body.scr-center #shipView { grid-template-rows: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; } body.scr-center #cFlight, body.scr-center #cPerf { grid-column: span 2; } }
+@media (orientation: portrait) and (max-width: 600px) { body.scr-center #shipView { grid-template-rows: repeat(5, minmax(0, 1fr)); } }
+/* Left (engineering) and Right (combat): 6 columns, a taller top row */
+#leftView, #rightView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
+#leftView > .card, #rightView > .card { order: 0; grid-column: span 2; }
+#leftView #mPips, #rightView #cWeapons { grid-column: span 4; }
+#rightView #cLamps, #rightView #mMfd { grid-column: span 3; }
+#leftView .controls button, #rightView .controls button { grid-template-columns: minmax(0, auto); } #leftView .controls button b, #rightView .controls button b { grid-column: 1; }
+#rCm .controls { grid-template-columns: minmax(0, 1fr); }
+#rCm .controls button { row-gap: .4rem; } #rCm .controls button .ic { display: inline-grid; grid-row: 1; font-size: 2.4rem; }
+#rCm .controls button b { grid-row: 2; font-size: 1.15rem; } #rCm .controls button em { grid-row: 3; font-size: .8rem; } #rCm .controls button kbd { grid-row: 4; }
+@media (orientation: portrait) {
+  #leftView, #rightView { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #leftView { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
+  #rightView { grid-template-rows: minmax(0, 1.4fr) minmax(0, .6fr) minmax(0, .8fr) minmax(0, 1fr); }
+  #leftView > .card { grid-column: span 1; } #leftView #mPips { grid-column: span 2; }
+  #rightView > .card, #rightView #cWeapons, #rightView #cLamps, #rightView #mMfd { grid-column: span 2; }
+  #rCm .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } #rCm .controls button .ic { font-size: 1.8rem; }
+}
 </style>
 </head>
 <body>
@@ -342,8 +378,18 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
   <div class="ship"><h1 id="shipName">Connecting…</h1><p id="shipSub">StarMaster Live</p></div>
   <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
   <span class="pill" id="clock">--:--:--</span>
-  <a class="pill" id="viewLink" href="?mfd">MFD</a>
+  <button class="pill" id="viewLink" type="button" title="Screen setup">All-in-one</button>
 </header>
+
+<!-- v156: screen setup menu (the header pill opens it) -->
+<div id="scrMenu" class="hidden"><div class="scrBox">
+  <h2>Screen setup</h2>
+  <p class="scrH">One screen</p>
+  <div class="scrRow"><a data-scr="">All-in-one<small>everything on one screen</small></a><a data-scr="mfd">MFD<small>pips, power, MFD pages</small></a></div>
+  <p class="scrH">Three screens - pick the one this device is</p>
+  <div class="scrRow"><a data-scr="left">Left<small>engineering</small></a><a data-scr="center">Centre<small>flight + pilot</small></a><a data-scr="right">Right<small>combat</small></a></div>
+  <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address.</p>
+</div></div>
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
@@ -488,14 +534,41 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
   </section>
 </main>
 
+<!-- v156: three-screen setup, Left and Right. The cards are moved in from the views above when the page opens -->
+<main class="grid hidden" id="leftView"></main>
+<main class="grid hidden" id="rightView">
+  <section class="card ship-only" id="rCm"><h2>Countermeasures <span class="sub ctlMsg">presses your key in the game</span></h2>
+    <div class="controls fill"><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
+  </section>
+</main>
+
 <script>
 {
 const $ = id => document.getElementById(id);
 const demo = /[?&]demo/.test(location.search);
-const mfd = /[?&]mfd/.test(location.search);   // v155: the MFD screen
-document.getElementById("viewLink").textContent = mfd ? "Ship view" : "MFD";
-document.getElementById("viewLink").href = mfd ? (demo ? "?demo" : "./") : (demo ? "?demo&mfd" : "?mfd");
+// v156: which screen this is - the address wins (kiosks: ?left / ?center / ?right, and v155's ?mfd), else this device's
+// choice from the header menu, else the all-in-one page
+const SCREENS = { "": "All-in-one", mfd: "MFD", left: "Left", center: "Centre", right: "Right" };
+const scrStore = { get() { try { return localStorage.getItem("sm_screen") || ""; } catch (e) { return ""; } }, set(v) { try { localStorage.setItem("sm_screen", v); } catch (e) {} } };
+const scrUrl = (location.search.match(/[?&](mfd|left|right|center|centre)(?=[&=]|$)/) || [])[1];
+let scr = scrUrl === "centre" ? "center" : scrUrl || scrStore.get(); if (!(scr in SCREENS)) scr = "";
+const mfd = scr === "mfd", split = scr === "left" || scr === "right";   // split = the cards live in Left / Right's own grid
+document.getElementById("viewLink").textContent = SCREENS[scr];
+if (scr) { document.body.classList.add("scr-" + scr); document.title = "StarMaster " + SCREENS[scr]; }
 if (mfd) { document.getElementById("shipView").classList.add("hidden"); document.getElementById("mfdView").classList.remove("hidden"); }
+if (split) {
+  const view = document.getElementById(scr + "View"), cm = document.getElementById("rCm");
+  (scr === "left" ? ["mPips", "mPower", "cPower", "mShields", "cShields"] : ["cWeapons", "rCm", "cLamps", "mMfd"])
+    .forEach(id => view.appendChild(document.getElementById(id)));
+  if (scr !== "right") cm.remove();
+  document.getElementById("shipView").classList.add("hidden"); view.classList.remove("hidden");
+} else document.getElementById("rCm").remove();
+{ const menu = document.getElementById("scrMenu");
+  menu.querySelectorAll("a[data-scr]").forEach(a => { const v = a.dataset.scr; a.classList.toggle("cur", v === scr);
+    a.href = "./" + (v || demo ? "?" + [demo ? "demo" : "", v].filter(Boolean).join("&") : "");
+    a.addEventListener("click", () => scrStore.set(v)); });
+  document.getElementById("viewLink").addEventListener("click", () => menu.classList.remove("hidden"));
+  menu.addEventListener("click", ev => { if (ev.target === menu) menu.classList.add("hidden"); }); }
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
 // v129 (owner): short names; ONE Shields tile (generators or emitters on); gravity generators dropped (not a switch you use);
 // the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
@@ -805,7 +878,7 @@ function render(d) {
 
   // v109: on foot / EVA -> the on-foot view (health big); in a vehicle seat -> the ship view
   const onFoot = connected && !st;
-  $("footView").classList.toggle("hidden", mfd || !onFoot); $("shipView").classList.toggle("hidden", mfd || onFoot); $("mfdView").classList.toggle("hidden", !mfd);
+  $("footView").classList.toggle("hidden", mfd || split || !onFoot); $("shipView").classList.toggle("hidden", mfd || split || onFoot); $("mfdView").classList.toggle("hidden", !mfd);
   // v155: MFD screen power toggles show the game's live on / off (only when a power message arrived)
   { const pw = st && st.power, pst = (id, v) => ctlState(id, pw ? (v ? "ON" : "OFF") : "", pw && v ? "on" : "");
     pst("pwr_all", pw && pw.powerplants); pst("pwr_eng", pw && pw.engines); pst("pwr_shd", pw && (pw.shield_generators || pw.shield_emitters)); pst("pwr_wpn", pw && pw.weapons); }

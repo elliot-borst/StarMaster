@@ -314,6 +314,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 }
 /* v155: MFD screen (?mfd) - power toggles, engineering pips, shield faces, cockpit MFD pages. Every button presses the
    player's own bind (same /api/press path as Controls). The game sends no pip levels, so pips are buttons only. */
+#connPill { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* v157: tap for the full reason */
 a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #mfdView { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
 #mPips { grid-column: span 2; } #mMfd { grid-column: span 2; }
@@ -376,7 +377,7 @@ body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, bod
 <header>
   <div class="logo">✦</div>
   <div class="ship"><h1 id="shipName">Connecting…</h1><p id="shipSub">StarMaster Live</p></div>
-  <span class="pill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
+  <span class="pill" id="connPill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
   <span class="pill" id="clock">--:--:--</span>
   <button class="pill" id="viewLink" type="button" title="Screen setup">All-in-one</button>
 </header>
@@ -681,13 +682,23 @@ function ctlState(id, text, cls) { document.querySelectorAll('.controls button[d
 let lastQuantum = null;   // v132: last quantum fuel the game sent
 let lastHydrogen = null, fuelShip = null;   // v154: last hydrogen fuel the game sent, for this ship
 let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
+let connReason = "", connWord = "Connecting…", connShowing = null;   // v157: full reason behind the one-word status pill
+$("connPill").addEventListener("click", () => {
+  if (!connReason) return;
+  clearTimeout(connShowing); $("connText").textContent = connReason;
+  connShowing = setTimeout(() => { connShowing = null; $("connText").textContent = connWord; }, 4000);
+});
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   const connected = !!d.connected;
   $("connDot").className = "dot " + (connected ? "on" : "warn");
-  $("connText").textContent = connected ? "Live" : (d.status || "Waiting for the game");
+  // v157: one word in the header; tap the pill to read the full reason
+  connReason = connected ? "" : (d.status || "Waiting for the game");
+  $("connPill").title = connReason;
+  connWord = connected ? "Live" : "Offline";
+  if (!connShowing) $("connText").textContent = connWord;
   $("clock").textContent = d.time || "";
   const st = g(d, "vehicle.state"), actor = d.actor || {};
   document.querySelectorAll(".ship-only").forEach(e => e.classList.toggle("dim", !st));
@@ -928,7 +939,7 @@ function connect() {
   es = new EventSource("/api/stream");
   es.onmessage = m => { try { render(JSON.parse(m.data)); } catch (e) {} };
   es.onerror = () => {
-    $("connDot").className = "dot"; $("connText").textContent = "Reconnecting to StarMaster…";
+    $("connDot").className = "dot"; connReason = "Reconnecting to StarMaster"; connWord = "Reconnecting"; if (!connShowing) $("connText").textContent = connWord;
     if (es.readyState === 2 && !retry) retry = setTimeout(() => { retry = null; connect(); }, 3000);
   };
 }

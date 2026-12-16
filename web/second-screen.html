@@ -14,8 +14,8 @@
    label scales with it. Panels clip rather than grow. Single dark theme on purpose (StarMaster's Orchid cockpit look). */
 :root {
   color-scheme: dark;
-  --bg: #0d0a10; --card: #19141c; --card2: #211a25; --inset: #140f17; --line: #2c2331; --line2: #3d3245;
-  --text: #efe6f0; --dim: #a597ad; --faint: #6e6377; --accent: #e47ad0; --accent2: #9b7bff;
+  --bg: #0d0a10; --card: #19141c; --card2: #211a25; --inset: #140f17; --line: #3a2f40; --line2: #4d4057;
+  --text: #f6eef7; --dim: #bcaec4; --faint: #918599; --accent: #e47ad0; --accent2: #9b7bff;
   --good: #6fdc8c; --warn: #ffd34d; --bad: #ff5d5d; --ink: #1c0f1b;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
@@ -699,9 +699,9 @@ function render(d) {
   $("connPill").title = connReason;
   connWord = connected ? "Live" : "Offline";
   if (!connShowing) $("connText").textContent = connWord;
-  $("clock").textContent = d.time || "";
+  $("clock").textContent = d.time || "--:--:--";
   const st = g(d, "vehicle.state"), actor = d.actor || {};
-  document.querySelectorAll(".ship-only").forEach(e => e.classList.toggle("dim", !st));
+  // v158: ship cards are no longer faded out without a ship (owner: half the page looked dull, the rest lit) - their tiles already show the no-data state.
   if (st) {
     $("shipName").textContent = nice(st.class_name || st.name);
     $("shipSub").textContent = [LOCO[g(actor, "state.locomotion") || 0], ROLE[g(actor, "state.crew_role") || 0]].filter(Boolean).join(" · ") || "StarMaster Live";
@@ -800,6 +800,13 @@ function render(d) {
   } else {
     $("shipName").textContent = connected ? (LOCO[g(actor, "state.locomotion") || 0] || "Not in a ship") : "Waiting for the game";
     $("shipSub").textContent = connected ? "Get in a ship to see flight data" : "Turn on game telemetry in StarMaster";
+    // v158: no ship -> placeholder tiles (were faded-out leftovers of the last ship), so the whole page reads the same
+    const ph = (box, list, nameFirst) => { const el = $(box); el.textContent = ""; list.forEach(([, l]) => { const e = document.createElement("div");
+      const b = document.createElement("b"); b.textContent = l; const m = document.createElement("em"); m.textContent = "--";
+      if (nameFirst) { e.appendChild(b); e.appendChild(m); } else { e.appendChild(m); e.appendChild(b); } el.appendChild(e); }); };
+    ph("lamps", LAMPS, true); ph("power", POWER, false); ph("assists", ASSISTS, false);
+    [...$("lamps").children].forEach(e => e.className = "lamp");
+    $("powerSub").textContent = ""; $("assistSub").textContent = ""; $("shipChips").textContent = "";
   }
   const w = d.weapons || {}, wl = $("weapons"); wl.textContent = "";
   $("preset").textContent = w.preset_name || "";
@@ -934,6 +941,7 @@ function render(d) {
 // (Safari) give up on an EventSource after a failed reconnect, so we re-open it ourselves. Once it's back, the first
 // message carries the new version and the page reloads into the new layout - nothing to quit or tap on the iPad.
 let es = null, retry = null;
+try { render({ connected: false, status: "Connecting to StarMaster" }); } catch (e) {}   // v158: draw the no-data tiles before the first message
 function connect() {
   if (es) es.close();
   es = new EventSource("/api/stream");

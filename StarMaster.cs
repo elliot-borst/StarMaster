@@ -197,8 +197,7 @@ namespace StarMaster {
             } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
             string why; bool definite;
             if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) {
-                if (Signing.VerifyInstallerVersion(tmp, info.Version, running, out why)) return tmp;
-                definite = true;   // a property of the signed file: retrying won't change it
+                if (Signing.VerifyInstallerVersion(tmp, info.Version, running, out why, out definite)) return tmp;
             }
             LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
             return null;
@@ -680,7 +679,7 @@ namespace StarMaster {
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
         public const string Version = "169";
-        public const string VersionDate = "2026-12-17";   // bump alongside Version at release time
+        public const string VersionDate = "2026-12-18";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 

@@ -73,14 +73,16 @@ namespace StarMaster {
             return true;
         }
         // The installer's own version info (read only after VerifyOwnerSigned passed, so it is the signed bytes').
-        public static bool VerifyInstallerVersion(string path, int[] tag, int[] running, out string reason) {
+        // definite is false only when the version info couldn't be read (a locked or vanished file): retry next check.
+        public static bool VerifyInstallerVersion(string path, int[] tag, int[] running, out string reason, out bool definite) {
+            definite = true;
             try {
                 FileVersionInfo fv = FileVersionInfo.GetVersionInfo(path);
                 string pv = fv.ProductMajorPart + "." + fv.ProductMinorPart + "." + fv.ProductBuildPart + "." + fv.ProductPrivatePart;
                 // Inno Setup pads its version strings with spaces to a fixed width ("StarMaster" + 50 spaces)
                 string name = fv.ProductName == null ? null : fv.ProductName.TrimEnd(' ', '\0');
                 return InstallerMatchesRelease(name, pv, tag, running, out reason);
-            } catch (Exception ex) { reason = "couldn't read its version (" + ex.Message + ")"; return false; }
+            } catch (Exception ex) { reason = "couldn't read its version (" + ex.Message + ")"; definite = false; return false; }
         }
 
         // definite = the file itself is bad (wrong signer, tampered, unsigned, revoked): don't retry this release.

@@ -50,6 +50,39 @@ namespace StarMaster {
             }
             return count == 1 ? found : null;
         }
+        // ===== Which version is it? (v169, StarMaster #76) =====
+        // The signer check alone would let anyone who can publish a GitHub release serve an OLDER owner-signed installer
+        // as "the update" (a downgrade to a build with a since-fixed bug). Since v169 installer.iss writes the product name
+        // and the release number into the setup's version info, which the Authenticode signature covers; after the
+        // signature check the updater requires that name, the release tag's number, and a number newer than the running
+        // copy (and at least MinInstallerVersion, the first release that carries it). Installers from v168 and older
+        // carry no version info, so none of them can ever be installed by the updater again.
+        public const string InstallerProduct = "StarMaster";
+        public const int MinInstallerVersion = 169;
+        // pure, so Tests.cs can cover it without a signed file. productVersion is the setup's fixed product version
+        // ("169.0.0.0"); tag and running are WholeVersion.Parse results.
+        public static bool InstallerMatchesRelease(string productName, string productVersion, int[] tag, int[] running, out string reason) {
+            reason = "";
+            if (productName != InstallerProduct) { reason = "its version info doesn't name StarMaster (an installer from before v169?)"; return false; }
+            int[] v = WholeVersion.Parse(productVersion);
+            if (v.Length == 0 || WholeVersion.Compare(v, new int[0]) == 0) { reason = "it carries no version number"; return false; }
+            string vs = v[0].ToString();
+            if (tag == null || tag.Length == 0 || WholeVersion.Compare(v, tag) != 0) { reason = "it is version " + vs + ", not the release's"; return false; }
+            if (WholeVersion.Compare(v, new[] { MinInstallerVersion }) < 0) { reason = "it is version " + vs + ", older than v" + MinInstallerVersion; return false; }
+            if (running == null || WholeVersion.Compare(v, running) <= 0) { reason = "it is version " + vs + ", not newer than this copy"; return false; }
+            return true;
+        }
+        // The installer's own version info (read only after VerifyOwnerSigned passed, so it is the signed bytes').
+        public static bool VerifyInstallerVersion(string path, int[] tag, int[] running, out string reason) {
+            try {
+                FileVersionInfo fv = FileVersionInfo.GetVersionInfo(path);
+                string pv = fv.ProductMajorPart + "." + fv.ProductMinorPart + "." + fv.ProductBuildPart + "." + fv.ProductPrivatePart;
+                // Inno Setup pads its version strings with spaces to a fixed width ("StarMaster" + 50 spaces)
+                string name = fv.ProductName == null ? null : fv.ProductName.TrimEnd(' ', '\0');
+                return InstallerMatchesRelease(name, pv, tag, running, out reason);
+            } catch (Exception ex) { reason = "couldn't read its version (" + ex.Message + ")"; return false; }
+        }
+
         // definite = the file itself is bad (wrong signer, tampered, unsigned, revoked): don't retry this release.
         // Otherwise (network, chain building, a vanished file) it's worth retrying at the next check.
         // May block on the network (revocation lookups): never call it on the UI thread.

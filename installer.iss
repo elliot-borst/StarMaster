@@ -37,6 +37,14 @@ SolidCompression=yes
 UninstallDisplayIcon={app}\{#MyAppExe}
 UninstallDisplayName={#MyAppName}
 WizardStyle=modern
+; v169 (#76): the release number + product name go into the setup's version info, which the signature covers; the
+; in-app updater refuses an installer whose version isn't the release tag's and newer than the running copy.
+VersionInfoVersion={#MyAppVersion}
+VersionInfoProductName={#MyAppName}
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
+VersionInfoCompany={#MyAppPublisher}
+VersionInfoDescription={#MyAppName} Setup
 #ifdef Sign
 ; v96: build-installer.ps1 defines Sign and passes the 'sm' sign tool (/Ssm=...) - signs setup + uninstaller
 SignTool=sm

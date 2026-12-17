@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("168.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("168.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("169.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("169.0.0.0")]
 
 namespace StarMaster {
 
@@ -183,8 +183,10 @@ namespace StarMaster {
         public static string LastDownloadError = "";
         public static bool LastDownloadDefinite;   // the download itself is bad (see Signing): don't retry this release
         public static string BlockedTag;   // a release whose installer failed the signature check (this session)
-        // Returns the path of a downloaded installer that is signed by the owner (see Signing), or null.
-        public static string DownloadInstaller(string url) {
+        // Returns the path of a downloaded installer that is signed by the owner AND is the release's own version, newer
+        // than this copy (see Signing), or null.
+        public static string DownloadInstaller(Info info, int[] running) {
+            string url = info.SetupUrl;
             LastDownloadError = ""; LastDownloadDefinite = false;
             string tmp = null;
             try {
@@ -194,7 +196,10 @@ namespace StarMaster {
                 using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
             } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
             string why; bool definite;
-            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) return tmp;
+            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) {
+                if (Signing.VerifyInstallerVersion(tmp, info.Version, running, out why)) return tmp;
+                definite = true;   // a property of the signed file: retrying won't change it
+            }
             LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
             return null;
         }
@@ -674,7 +679,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "168";
+        public const string Version = "169";
         public const string VersionDate = "2026-12-17";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -2202,7 +2207,7 @@ namespace StarMaster {
         // run it fully silent and exit; the installer's [Run] entry relaunches the new version
         // with --minimized. The tray icon is released first so no ghost icon lingers.
         void StartAutoUpdate(Updater.Info info) {
-            if (info.Tag == Updater.BlockedTag) { ShowUpdateStatus("Update " + info.Tag + " blocked: not signed by StarMaster's publisher"); return; }
+            if (info.Tag == Updater.BlockedTag) { ShowUpdateStatus("Update " + info.Tag + " blocked: not a genuine StarMaster release"); return; }
             if (info.SetupUrl == null || !RunningFromInstallDir()) {
                 // Running from anywhere but the install dir (or a release with no setup asset). Since v74 we
                 // don't publish a portable build at all, but the guard stays: a loose copy - an old portable,
@@ -2216,7 +2221,7 @@ namespace StarMaster {
             updating = true;
             ShowUpdateStatus("Updating to " + info.Tag + " - downloading...");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string p = Updater.DownloadInstaller(info.SetupUrl);
+                string p = Updater.DownloadInstaller(info, CurrentVer);
                 Dispatcher.BeginInvoke(new Action(delegate {
                     if (p == null && Updater.LastDownloadError.Length > 0) {
                         // downloaded but failed the signature check: never run it and don't send the user to the Releases

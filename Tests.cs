@@ -290,6 +290,16 @@ namespace StarMaster {
             Check(Signing.UniqueRdn("CN=x\r\nO=y, with comma\r\n", "O") == "y, with comma", "signing: UniqueRdn keeps commas inside a value");
             Check(Signing.UniqueRdn(dnOk + "L=Sydney\r\n", "L") == null, "signing: a repeated attribute is rejected");
             Check(Signing.UniqueRdn("CN=x\r\n", "L") == null, "signing: a missing attribute is null");
+            // v169 (#76): the signed installer's own version must be the release's and newer than the running copy
+            string vr; int[] t170 = WholeVersion.Parse("v170"), run169 = WholeVersion.Parse("169");
+            Check(Signing.InstallerMatchesRelease("StarMaster", "170.0.0.0", t170, run169, out vr), "update: installer = tag, newer than running -> accepted");
+            Check(!Signing.InstallerMatchesRelease("StarMaster", "168.0.0.0", t170, run169, out vr) && vr.Length > 0, "update: older signed installer under a newer tag rejected");
+            Check(!Signing.InstallerMatchesRelease("StarMaster", "169.0.0.0", WholeVersion.Parse("v169"), run169, out vr), "update: same version as running rejected");
+            Check(!Signing.InstallerMatchesRelease("StarMaster", "168.0.0.0", WholeVersion.Parse("v168"), WholeVersion.Parse("150"), out vr), "update: below the hard minimum rejected");
+            Check(!Signing.InstallerMatchesRelease("StarMaster", "171.0.0.0", t170, run169, out vr), "update: version not matching the tag rejected");
+            Check(!Signing.InstallerMatchesRelease("DeviceMaster", "170.0.0.0", t170, run169, out vr), "update: another product's installer rejected");
+            Check(!Signing.InstallerMatchesRelease(null, "0.0.0.0", t170, run169, out vr), "update: installer with no version info (v168 and older) rejected");
+            Check(!Signing.InstallerMatchesRelease("StarMaster", "170.0.0.0", new int[0], run169, out vr), "update: tag without a number rejected");
             string unsignedExe = Path.Combine(Path.GetTempPath(), "StarMaster-test-" + Guid.NewGuid().ToString("N") + ".exe");
             File.WriteAllBytes(unsignedExe, new byte[] { 0x4D, 0x5A, 0, 0 });
             string why; bool definite;

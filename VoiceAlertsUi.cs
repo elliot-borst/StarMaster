@@ -48,7 +48,7 @@ namespace StarMaster {
         void VoiceApply(bool user) {
             VoiceHost.SetOn(voiceOn);
             if (voiceOn) GrpcStream.Start();
-            else if (user && !(screenOn && SecondScreen.Running)) GrpcStream.Stop();   // the second screen may still need it
+            else if (user && !(screenOn && SecondScreen.Running) && !SpawnWanted) GrpcStream.Stop();   // the second screen may still need it
             if (voiceSet != null) voiceSet(voiceOn);
             VoiceRefresh();
         }

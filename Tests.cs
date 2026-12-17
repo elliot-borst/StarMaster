@@ -124,7 +124,8 @@ namespace StarMaster {
                 Check(RemoteKeys.Parse("lalt") == null, "keys: a lone modifier refused");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("pip_wea_dn"), null) == "f5+lalt" && RemoteKeys.Find("pip_wea_max").HoldMs == 500, "keys: weapon pip binds");
                 { bool dup = false; HashSet<string> ids = new HashSet<string>(); foreach (RemoteAction ra in RemoteKeys.Catalog) if (!ids.Add(ra.Id)) dup = true; Check(!dup, "keys: catalog ids unique"); }
-                RemoteAction gear = RemoteKeys.Find("gear");
+                RemoteAction chatA = RemoteKeys.Find("chat"); Check(chatA != null && chatA.Map == "default" && chatA.Action == "toggle_chat" && RemoteKeys.KeyFor(chatA, null) == "f12", "v160 chat toggle defaults to F12");
+            RemoteAction gear = RemoteKeys.Find("gear");
                 Check(gear != null && RemoteKeys.KeyFor(gear, null) == "n", "keys: no actionmaps.xml -> the game's default");
                 Check(RemoteKeys.Pretty("ralt+l") == "R Alt + L", "keys pretty: modifier + letter");
                 Check(RemoteKeys.Pretty("np_4") == "Num 4" && RemoteKeys.Pretty("pgup") == "Page Up" && RemoteKeys.Pretty("f5") == "F5", "keys pretty: numpad, page up, F-key");

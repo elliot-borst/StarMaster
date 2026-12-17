@@ -277,6 +277,7 @@ namespace StarMaster {
             new RemoteAction("visor", "Visor HUD", Keybinds.VisorMap, Keybinds.VisorAction, "", 80),                     // press, no default key
             new RemoteAction("flashlight", "Flashlight", "player", "toggle_flashlight", "t", 80),                         // press
             new RemoteAction("helmet", "Helmet on / off", "player", "toggleEquipHelmet", "ralt+h", 80),                    // tap
+            new RemoteAction("chat", "Chat", "default", "toggle_chat", "f12", 80),                                      // v160, press (hide chat on spawn)
             // v155: MFD screen - power, engineering pips (taps; Max / Min = hold the same key), shield faces, cockpit MFD pages
             new RemoteAction("pwr_all", "Power", "spaceship_power", "v_power_toggle", "u", 80),
             new RemoteAction("pwr_eng", "Engines", "spaceship_power", "v_power_toggle_thrusters", "i", 80),

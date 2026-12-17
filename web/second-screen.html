@@ -940,19 +940,22 @@ function render(d) {
 // v112: keep trying forever. While StarMaster reinstalls itself the server is gone for a few seconds; some browsers
 // (Safari) give up on an EventSource after a failed reconnect, so we re-open it ourselves. Once it's back, the first
 // message carries the new version and the page reloads into the new layout - nothing to quit or tap on the iPad.
-let es = null, retry = null;
+let es = null, retry = null, lastMsg = 0;
 try { render({ connected: false, status: "Connecting to StarMaster" }); } catch (e) {}   // v158: draw the no-data tiles before the first message
 function connect() {
   if (es) es.close();
-  es = new EventSource("/api/stream");
-  es.onmessage = m => { try { render(JSON.parse(m.data)); } catch (e) {} };
+  es = new EventSource("/api/stream"); lastMsg = Date.now();
+  es.onmessage = m => { lastMsg = Date.now(); try { render(JSON.parse(m.data)); } catch (e) {} };
   es.onerror = () => {
     $("connDot").className = "dot"; connReason = "Reconnecting to StarMaster"; connWord = "Reconnecting"; if (!connShowing) $("connText").textContent = connWord;
     if (es.readyState === 2 && !retry) retry = setTimeout(() => { retry = null; connect(); }, 3000);
   };
 }
 // coming back to the page (iPad woke up, app switched back): make sure the stream is alive
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !demo && (!es || es.readyState === 2)) connect(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !demo && (!es || es.readyState === 2 || Date.now() - lastMsg > 6000)) connect(); });
+// v159: StarMaster sends 5 messages a second. A stream can go silent without an error (tablet slept, PC restarted,
+// network changed) and the page then sat on its last state (Offline) until reloaded - reconnect after 6 s of silence
+if (!demo) setInterval(() => { if (es && Date.now() - lastMsg > 6000) { $("connDot").className = "dot"; connReason = "Reconnecting to StarMaster"; connWord = "Reconnecting"; if (!connShowing) $("connText").textContent = connWord; connect(); } }, 2000);
 
 if (demo) {
   // sample data so the page can be previewed without the game

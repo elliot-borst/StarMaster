@@ -694,6 +694,7 @@ function ctlState(id, text, cls) { document.querySelectorAll('.controls button[d
 
 let lastQuantum = null;   // v132: last quantum fuel the game sent
 let lastHydrogen = null, fuelShip = null;   // v154: last hydrogen fuel the game sent, for this ship
+let assistShip = null, assistSeen = {};   // v163: assists this ship has shown working (cruise control reports nothing while off)
 let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
 let connReason = "", connWord = "Connecting…", connShowing = null;   // v157: full reason behind the one-word status pill
 $("connPill").addEventListener("click", () => {
@@ -804,11 +805,16 @@ function render(d) {
     if (dr.open_state) sc.appendChild(pill("Doors", dr.open_state === 1 ? "Open" : "Closed", dr.open_state === 2 ? "on" : "ready"));
     if (dr.lock_state) sc.appendChild(pill("Door Locks", dr.lock_state === 2 ? "Locked" : "Unlocked", dr.lock_state === 2 ? "on" : "ready"));
     const se = g(st, "flight.settings") || {}, as = $("assists"); as.textContent = "";
+    // remembered per ship model on this device, so cruise control shows OFF (not N/A) from the next boarding on
+    const aKey = "sm_assists_" + (st.class_name || shipId);
+    if (assistShip !== aKey) { assistShip = aKey; try { assistSeen = JSON.parse(localStorage.getItem(aKey) || "{}"); } catch (e) { assistSeen = {}; } }
+    let aNew = false; ASSISTS.forEach(([k]) => { const a = se[k] || {}; if ((a.enabled || a.active) && !assistSeen[k]) { assistSeen[k] = true; aNew = true; } });
+    if (aNew && !demo) try { localStorage.setItem(aKey, JSON.stringify(assistSeen)); } catch (e) {}
     // v129: same tiles as Power - ON (green), OFF (available, dark), N/A (the ship doesn't offer it, dashed)
-    ASSISTS.forEach(([k, l]) => { const a = se[k] || {}, e = document.createElement("div"); e.className = a.active ? "on" : a.enabled ? "" : "na";
-      const m = document.createElement("em"); m.textContent = a.active ? "ON" : a.enabled ? "OFF" : "N/A"; const b = document.createElement("b"); b.textContent = l;
-      e.title = a.active ? "on" : a.enabled ? "available, off" : "not available on this ship"; e.appendChild(m); e.appendChild(b); as.appendChild(e); });
-    const aOn = ASSISTS.filter(([k]) => (se[k] || {}).active).length, aAv = ASSISTS.filter(([k]) => (se[k] || {}).enabled || (se[k] || {}).active).length;
+    ASSISTS.forEach(([k, l]) => { const a = se[k] || {}, e = document.createElement("div"); const avail = a.enabled || assistSeen[k]; e.className = a.active ? "on" : avail ? "" : "na";
+      const m = document.createElement("em"); m.textContent = a.active ? "ON" : avail ? "OFF" : "N/A"; const b = document.createElement("b"); b.textContent = l;
+      e.title = a.active ? "on" : avail ? "available, off" : "not available on this ship"; e.appendChild(m); e.appendChild(b); as.appendChild(e); });
+    const aOn = ASSISTS.filter(([k]) => (se[k] || {}).active).length, aAv = ASSISTS.filter(([k]) => (se[k] || {}).enabled || (se[k] || {}).active || assistSeen[k]).length;
     $("assistSub").textContent = g(st, "flight.settings") ? aOn + " of " + aAv + " on" : "";
   } else {
     $("shipName").textContent = connected ? (LOCO[g(actor, "state.locomotion") || 0] || "Not in a ship") : "Waiting for the game";

@@ -11,3 +11,4 @@ dist/
 # Scratch / temp
 _test.ps1
 *.bak
+screens.json

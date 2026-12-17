@@ -147,6 +147,17 @@ namespace StarMaster {
                 Check(Keybinds.GetKb(dm, "spaceship_general", "v_toggle_all_doors") == "insert" && Keybinds.GetKb(dm, "vehicle_general", "v_toggle_all_doors") == "insert" && dm.Split(new[] { "js2_ " }, StringSplitOptions.None).Length == 3, "doors: Insert in both maps, joystick rebinds kept");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("doors"), dm) == "insert" && RemoteKeys.Parse("insert") != null, "doors: the Doors button presses Insert after the auto-bind");
                 foreach (RemoteAction ra in RemoteKeys.Catalog) Check(ra.Default.Length == 0 || RemoteKeys.Parse(ra.Default) != null, "keys: default for " + ra.Id + " parses");
+                // v171: Screen Designer layouts are checked as JSON before they're stored
+                Check(JsonCheck.IsObject("{}") && JsonCheck.IsObject(" {\"center\":{\"pages\":[{\"id\":\"ship\",\"land\":{\"cols\":4,\"rows\":[1,0.78,1.22e0]}}]},\"x\":[true,false,null,\"a\\\"b\\u00e9\"]}\r\n"), "json: valid layout objects pass");
+                Check(!JsonCheck.IsObject("") && !JsonCheck.IsObject("[]") && !JsonCheck.IsObject("{") && !JsonCheck.IsObject("{}x") && !JsonCheck.IsObject("{\"a\":01}") && !JsonCheck.IsObject("{\"a\":[1,]}") && !JsonCheck.IsObject("{'a':1}") && !JsonCheck.IsObject("{\"a\":\"\n\"}") && !JsonCheck.IsObject("{\"a\":tru}"), "json: broken JSON is refused");
+                Check(!JsonCheck.IsObject(new string('[', 40).Insert(0, "{\"a\":") + new string(']', 40) + "}"), "json: nesting deeper than 32 is refused");
+                { string dir = Path.Combine(Path.GetTempPath(), "sm-layouts-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                  try { SecondScreen.InitLayouts(Path.Combine(dir, "screens.json")); string st0 = SecondScreen.LayoutsStamp;
+                    Check(SecondScreen.ReadLayouts() == "{}", "layouts: no file reads as {}");
+                    Check(SecondScreen.SaveLayouts("{\"left\":{\"pages\":[]}}") == null && SecondScreen.ReadLayouts() == "{\"left\":{\"pages\":[]}}" && SecondScreen.LayoutsStamp != st0, "layouts: save, read back, stamp changes");
+                    Check(SecondScreen.SaveLayouts("{\"right\":1}") == null && SecondScreen.ReadLayouts() == "{\"right\":1}", "layouts: a second save replaces the file");
+                    Check(SecondScreen.SaveLayouts("nope") != null && SecondScreen.SaveLayouts(new string(' ', SecondScreen.MaxLayouts + 1)) != null && SecondScreen.ReadLayouts() == "{\"right\":1}", "layouts: bad or oversized saves are refused and keep the file");
+                  } finally { SecondScreen.LayoutsPath = null; try { Directory.Delete(dir, true); } catch { } } }
                 Check(SecondScreen.AllowedHost("192.168.86.20:8420", null) && SecondScreen.AllowedHost("[fd7a:115c::1]:8420", null) && SecondScreen.AllowedHost("localhost:8420", null) && SecondScreen.AllowedHost("astralhorizon", null), "host: IPs and single-label names are allowed");
                 Check(SecondScreen.AllowedHost("astralhorizon.daggertooth-bebop.ts.net:8420", "astralhorizon.daggertooth-bebop.ts.net"), "host: this PC's MagicDNS name is allowed");
                 Check(!SecondScreen.AllowedHost("evil.example.com:8420", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("other.daggertooth-bebop.ts.net", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("", null) && !SecondScreen.AllowedHost("x.ts.net", null), "host: other names are refused (DNS rebinding)");

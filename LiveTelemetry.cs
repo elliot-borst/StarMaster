@@ -173,6 +173,7 @@ namespace StarMaster {
                 o["events"] = new List<Dictionary<string, object>>(events);
                 o["time"] = DateTime.Now.ToString("HH:mm:ss");
                 o["version"] = SecondScreen.Version;
+                o["layouts"] = SecondScreen.LayoutsStamp;   // v171: changes when a Screen Designer layout is saved -> pages reload into it
                 TelemetrySchema.Json(sb, o);
             }
             return sb.ToString();
@@ -287,6 +288,57 @@ namespace StarMaster {
 
     // The web server the second screen / iPad opens: GET / (the page), /api/state (JSON), /api/stream (live, Server-Sent
     // Events). Reachable from the home network + Tailscale only (`LocalPeer`). Served by http.sys (HttpListener) since v116, so it needs admin (it only starts elevated).
+    // v171: a strict JSON syntax check (no values kept) for the Screen Designer's saved layouts
+    public static class JsonCheck {
+        public static bool IsObject(string s) {
+            if (s == null) return false; int i = 0; Ws(s, ref i);
+            if (i >= s.Length || s[i] != '{') return false;
+            if (!Value(s, ref i, 0)) return false; Ws(s, ref i); return i == s.Length;
+        }
+        static void Ws(string s, ref int i) { while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++; }
+        static bool Value(string s, ref int i, int depth) {
+            if (depth > 32) return false; Ws(s, ref i); if (i >= s.Length) return false;
+            char ch = s[i];
+            if (ch == '{' || ch == '[') {
+                char end = ch == '{' ? '}' : ']'; i++; Ws(s, ref i);
+                if (i < s.Length && s[i] == end) { i++; return true; }
+                while (true) {
+                    if (ch == '{') { Ws(s, ref i); if (!Str(s, ref i)) return false; Ws(s, ref i); if (i >= s.Length || s[i] != ':') return false; i++; }
+                    if (!Value(s, ref i, depth + 1)) return false; Ws(s, ref i);
+                    if (i >= s.Length) return false;
+                    if (s[i] == ',') { i++; continue; }
+                    if (s[i] == end) { i++; return true; }
+                    return false;
+                }
+            }
+            if (ch == '"') return Str(s, ref i);
+            foreach (string w in new[] { "true", "false", "null" }) if (string.CompareOrdinal(s, i, w, 0, w.Length) == 0) { i += w.Length; return true; }
+            return Num(s, ref i);
+        }
+        static bool Str(string s, ref int i) {
+            if (i >= s.Length || s[i] != '"') return false; i++;
+            while (i < s.Length) {
+                char ch = s[i++];
+                if (ch == '"') return true;
+                if (ch < ' ') return false;
+                if (ch == '\\') {
+                    if (i >= s.Length) return false; char e = s[i++];
+                    if (e == 'u') { if (i + 4 > s.Length) return false; for (int k = 0; k < 4; k++) if (Uri.IsHexDigit(s[i + k]) == false) return false; i += 4; }
+                    else if ("\"\\/bfnrt".IndexOf(e) < 0) return false;
+                }
+            }
+            return false;
+        }
+        static bool Num(string s, ref int i) {
+            int st = i; if (i < s.Length && s[i] == '-') i++;
+            int d = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == d) return false;
+            if (s[d] == '0' && i - d > 1) return false;
+            if (i < s.Length && s[i] == '.') { i++; int f = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == f) return false; }
+            if (i < s.Length && (s[i] == 'e' || s[i] == 'E')) { i++; if (i < s.Length && (s[i] == '+' || s[i] == '-')) i++; int x = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == x) return false; }
+            return i > st;
+        }
+    }
+
     public static class SecondScreen {
         public static int Port = 8420;
         public static string Host = "+";   // tests use localhost (no admin needed)
@@ -302,7 +354,37 @@ namespace StarMaster {
         public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
         public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
         public static Func<string, string> Names;   // v141: GET /api/names?c=<class>,<class> -> {"<class>":{"n":"Deadbolt IV Cannon","s":"Deadbolt-4"},...}
-        public static Action UpdateRequested;   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
+        public static Action UpdateRequested;
+        // v171: Screen Designer layouts - one JSON object {"<screen>": layout, ...} in screens.json next to the exe
+        public static string LayoutsPath;
+        public const int MaxLayouts = 256 * 1024;
+        static readonly object layoutsLock = new object();
+        static string layoutsStamp = "0";
+        public static string LayoutsStamp { get { return layoutsStamp; } }
+        public static void InitLayouts(string path) {
+            LayoutsPath = path;
+            try { if (File.Exists(path)) layoutsStamp = File.GetLastWriteTimeUtc(path).Ticks.ToString(CultureInfo.InvariantCulture); } catch { }
+        }
+        public static string ReadLayouts() {
+            lock (layoutsLock) {
+                try { string p = LayoutsPath; if (p != null && File.Exists(p)) { string s = File.ReadAllText(p, Encoding.UTF8); if (JsonCheck.IsObject(s)) return s; } } catch { }
+                return "{}";
+            }
+        }
+        // null = saved, else why not. Written to a temp file first so a crash can't leave half a file.
+        public static string SaveLayouts(string json) {
+            if (json == null || json.Length > MaxLayouts) return "too big";
+            if (!JsonCheck.IsObject(json)) return "not a layout";
+            lock (layoutsLock) {
+                try {
+                    string p = LayoutsPath; if (p == null) return "StarMaster can't save layouts";
+                    string tmp = p + ".tmp"; File.WriteAllText(tmp, json, new UTF8Encoding(false));
+                    if (File.Exists(p)) File.Replace(tmp, p, null); else File.Move(tmp, p);
+                    layoutsStamp = DateTime.UtcNow.Ticks.ToString(CultureInfo.InvariantCulture);
+                    return null;
+                } catch (Exception ex) { return ex.Message; }
+            }
+        }   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
         public static int Clients { get { return clients; } }
         // someone's watching (an open live stream, or a request in the last 10 s) - the System Monitor keeps sampling for them
@@ -333,6 +415,7 @@ namespace StarMaster {
                 if (!LocalPeer(peer)) { c.Response.Abort(); return; }
                 string path = c.Request.Url.AbsolutePath;
                 if (path == "/api/press") { DoPress(c); return; }
+                if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
                 if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
@@ -344,6 +427,7 @@ namespace StarMaster {
                     Action a = UpdateRequested; if (a != null) a();
                     Send(c, 200, "application/json", "{\"checking\":true}"); return;
                 }
+                if (path == "/api/layouts") { Send(c, 200, "application/json", ReadLayouts()); return; }
                 if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
                 if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
@@ -360,6 +444,20 @@ namespace StarMaster {
             string id = c.Request.QueryString["id"] ?? "";
             Func<string, string> p = Press; string why = p == null ? "StarMaster can't press keys right now" : p(id);
             Send(c, 200, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
+        }
+        // v171: Screen Designer save - same guards as a key press (POST + our header + a Host we know), size-capped
+        static void DoSaveLayouts(HttpListenerContext c) {
+            if (c.Request.Headers["X-StarMaster"] != "layouts" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
+            if (c.Request.ContentLength64 > MaxLayouts) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+            string body;
+            using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
+                char[] buf = new char[MaxLayouts + 1]; int n = 0, k;
+                while (n < buf.Length && (k = rd.Read(buf, n, buf.Length - n)) > 0) n += k;
+                if (n > MaxLayouts) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+                body = new string(buf, 0, n);
+            }
+            string why = SaveLayouts(body);
+            Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
         static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
         public static bool AllowedHost(string hostHeader, string magicDns) {

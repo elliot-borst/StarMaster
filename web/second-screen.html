@@ -258,6 +258,26 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .hidden { display: none !important; }
+/* v171: Screen Designer */
+body.designing header { display: none !important; }
+#dzBar { flex: none; order: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem .7rem; padding: .5rem .6rem; background: var(--card); border: 1px solid var(--line2); border-radius: .8rem; font-size: max(.85rem, 13px); }
+#dzBar .grp { display: inline-flex; align-items: center; gap: .35rem; color: var(--dim); }
+#dzBar button, #dzAdd button { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .5rem; padding: .5rem .85rem; min-width: 2.7rem; cursor: pointer; }
+#dzBar button.cur, #dzBar button.pri { border-color: var(--accent); background: #2a1529; font-weight: 650; }
+#dzMsg { flex-basis: 100%; text-align: center; color: var(--warn); min-height: 1.1em; }
+#dzMsg:empty { display: none; }
+#dzLayer { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+.dzc { position: absolute; border: 1px dashed var(--line2); border-radius: .6rem; }
+.dz { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 2px dashed var(--accent); border-radius: .8rem; background: rgba(30, 12, 30, .72); display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; padding: .45rem; cursor: move; }
+.dz.drag { border-style: solid; background: rgba(60, 22, 56, .82); z-index: 2; } .dz.bad { border-color: var(--bad); background: rgba(70, 12, 16, .82); }
+.dz span { font-weight: 650; font-size: max(.95rem, 14px); padding: .2rem .5rem; background: var(--card); border-radius: .4rem; }
+.dz button.x { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .5rem; width: 2.4rem; height: 2.4rem; flex: none; cursor: pointer; }
+.dz .rs { position: absolute; right: .25rem; bottom: .25rem; width: 2.4rem; height: 2.4rem; border-right: .3rem solid var(--accent); border-bottom: .3rem solid var(--accent); border-radius: 0 0 .6rem 0; cursor: nwse-resize; }
+#dzAdd { position: fixed; inset: 0; z-index: 10; background: rgba(8, 5, 10, .72); display: grid; place-items: center; padding: 1rem; }
+#dzAdd .scrBox { background: var(--card); border: 1px solid var(--line2); border-radius: 1rem; padding: 1rem 1.1rem 1.1rem; width: min(40rem, 100%); display: flex; flex-direction: column; gap: .7rem; }
+#dzAdd h2 { margin: 0; font-size: .8rem; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+#dzAdd .dzList { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: .5rem; }
+#dzAdd .note { color: var(--dim); margin: 0; }
 .hero { display: flex; flex-direction: column; justify-content: center; gap: .6rem; }
 .hero b { font: 700 4.2rem/1 var(--mono); font-variant-numeric: tabular-nums; }
 .health .hero b { font-size: 6rem; }
@@ -427,6 +447,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <div class="scrRow"><a data-scr="">All-in-one<small>everything on one screen</small></a><a data-scr="mfd">MFD<small>pips, power, MFD pages</small></a></div>
   <p class="scrH">Three screens - pick the one this device is</p>
   <div class="scrRow"><a data-scr="left">Left<small>engineering</small></a><a data-scr="center">Centre<small>flight + pilot</small></a><a data-scr="right">Right<small>combat</small></a></div>
+  <div class="scrRow"><a id="designLink">Design this screen<small>move, resize, add and remove panels</small></a></div>
   <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address.</p>
 </div></div>
 
@@ -626,12 +647,12 @@ const LAYOUTS = {
     ["mMfd", [2, 2, 2, 1], [1, 3, 2, 1]] ] }] } };
 const VIEWS = ["shipView", "footView", "mfdView", "leftView", "rightView"];
 const stash = document.createElement("div"); stash.id = "stash"; stash.hidden = true; document.body.appendChild(stash);
-const layout = LAYOUTS[scr] || LAYOUTS[""];
+let layout = LAYOUTS[scr] || LAYOUTS[""], designPage = null;   // v171: designPage = the page the Screen Designer shows
 let layoutKey = "", layoutFoot = false;
 const layoutBucket = () => innerWidth > innerHeight ? "land" : innerWidth <= 600 ? "phone" : "port";
 function applyLayout(onFoot) {
   layoutFoot = !!onFoot;
-  const page = layout.pages.find(p => p.when === (onFoot ? "foot" : "ship")) || layout.pages.find(p => p.when === "always") || layout.pages[0];
+  const page = designPage || layout.pages.find(p => p.when === (onFoot ? "foot" : "ship")) || layout.pages.find(p => p.when === "always") || layout.pages[0];
   const b = layoutBucket(), key = page.id + "/" + b; if (key === layoutKey) return; layoutKey = key;
   const gi = { land: 0, port: 1, phone: 2 }[b], grid = page[b] || page.port || page.land, view = document.getElementById(page.view);
   VIEWS.forEach(v => { const el = document.getElementById(v); [...el.children].forEach(c => { if (c.classList.contains("card")) stash.appendChild(c); }); el.classList.toggle("hidden", v !== page.view); });
@@ -642,10 +663,138 @@ function applyLayout(onFoot) {
 }
 addEventListener("resize", () => applyLayout(layoutFoot));
 applyLayout(false);
+// v171: Screen Designer. ?design (or Screen setup > Design this screen) edits this screen's layout in place:
+// drag a panel to move it, drag its corner to resize, x removes it, Add panel brings one back, columns / rows +/-.
+// Edits apply to the shape the device is held in (landscape / portrait / phone). Save stores it in StarMaster
+// (screens.json), so every device showing this screen gets it; Reset goes back to the built-in default.
+const designing = /[?&]design(?=[&=]|$)/.test(location.search);
+let savedLayouts = {}, layoutsStamp = null;
+const clone = o => JSON.parse(JSON.stringify(o));
+const okGrid = g => !!g && Number.isInteger(g.cols) && g.cols >= 1 && g.cols <= 24 && Array.isArray(g.rows) && g.rows.length >= 1 && g.rows.length <= 24
+  && g.rows.every(f => typeof f === "number" && f > 0 && f <= 10);
+const okRect = r => Array.isArray(r) && r.length === 4 && r.every(n => Number.isInteger(n) && n >= 1 && n <= 24);
+const validLayout = o => !!o && Array.isArray(o.pages) && o.pages.length >= 1 && o.pages.length <= 6 && o.pages.every(p => !!p && typeof p.id === "string"
+  && ["ship", "foot", "always"].includes(p.when) && VIEWS.includes(p.view) && okGrid(p.land) && (p.port == null || okGrid(p.port)) && (p.phone == null || okGrid(p.phone))
+  && Array.isArray(p.panels) && p.panels.every(e => Array.isArray(e) && e.length >= 2 && e.length <= 4 && typeof e[0] === "string" && e.slice(1).every(okRect)));
+const designUrl = on => "./" + ((on || scr || demo) ? "?" + [demo ? "demo" : "", scr, on ? "design" : ""].filter(Boolean).join("&") : "");
+if (designing) { document.body.classList.add("designing"); document.documentElement.classList.add("designing"); }
+(location.protocol.startsWith("http") ? fetch("api/layouts", { cache: "no-store" }) : Promise.reject()).then(r => r.ok ? r.json() : {}).then(o => {
+  savedLayouts = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  if (validLayout(savedLayouts[scr])) { layout = savedLayouts[scr]; layoutKey = ""; applyLayout(layoutFoot); }
+}).catch(() => {}).then(() => { if (designing) startDesign(); });
+
+function startDesign() {
+  layout = clone(layout); designPage = layout.pages.find(p => p.when !== "foot") || layout.pages[0]; layoutKey = ""; applyLayout(false);
+  const bar = document.createElement("div"); bar.id = "dzBar"; document.body.appendChild(bar);
+  const layer = document.createElement("div"); layer.id = "dzLayer"; document.body.appendChild(layer);
+  const addBox = document.createElement("div"); addBox.id = "dzAdd"; addBox.className = "hidden"; document.body.appendChild(addBox);
+  const BUCKET = { land: "Landscape", port: "Portrait", phone: "Narrow portrait" }, WHEN = { ship: "In a ship", foot: "On foot", always: "All the time" };
+  let msgT = 0, resetArmed = 0, msg = ["", false];
+  const showMsg = () => { const m = $("dzMsg"); if (m) { m.textContent = msg[0]; m.style.color = msg[1] ? "var(--good)" : ""; } };
+  const say = (t, ok) => { msg = [t || "", !!ok]; showMsg(); clearTimeout(msgT); if (t) msgT = setTimeout(() => { msg = ["", false]; showMsg(); }, 5000); };
+  const btn = (label, fn, cls) => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; if (cls) b.className = cls; b.addEventListener("click", fn); return b; };
+  // this page in the shape the device is held in; fill in any per-shape copies so edits only touch this shape
+  const ensure = b => { const gi = { land: 0, port: 1, phone: 2 }[b], pg = designPage;
+    if (!pg[b]) pg[b] = clone(pg.port || pg.land);
+    pg.panels.forEach(p => { if (!p[2]) p[2] = clone(p[1]); if (gi === 2 && !p[3]) p[3] = clone(p[2]); });
+    return { b, gi, grid: pg[b], rect: p => p[1 + gi] }; };
+  const cur = () => ensure(layoutBucket());
+  const NAMES = { mPower: "Power switches", cPower: "Power status", cEvents: "Status", mPips: "Engineering" };
+  const name = id => { if (NAMES[id]) return NAMES[id]; const h = $(id) && $(id).querySelector("h2"); const t = h ? [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ").trim() : "";
+    return t || id; };
+  const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+  const fits = (c, r, skip) => r[0] + r[2] - 1 <= c.grid.cols && r[1] + r[3] - 1 <= c.grid.rows.length
+    && designPage.panels.every(p => p === skip || !overlaps(c.rect(p), r));
+  const freeIn = c => { for (let y = 1; y <= c.grid.rows.length; y++) for (let x = 1; x <= c.grid.cols; x++) if (fits(c, [x, y, 1, 1])) return [x, y, 1, 1]; return null; };
+  const reflow = () => { layoutKey = ""; applyLayout(false); draw(); };
+  // grid tracks in screen pixels
+  const tracks = () => { const v = $(designPage.view), cs = getComputedStyle(v), vr = v.getBoundingClientRect();
+    const run = (list, start, gap) => { let at = start; return list.trim().split(/\s+/).map(parseFloat).map(sz => { const t = [at, sz]; at += sz + gap; return t; }); };
+    return { c: run(cs.gridTemplateColumns, vr.left, parseFloat(cs.columnGap) || 0), r: run(cs.gridTemplateRows, vr.top, parseFloat(cs.rowGap) || 0) }; };
+  const box = (t, r) => { const c0 = t.c[r[0] - 1], c1 = t.c[r[0] + r[2] - 2], r0 = t.r[r[1] - 1], r1 = t.r[r[1] + r[3] - 2];
+    return { left: c0[0], top: r0[0], width: c1[0] + c1[1] - c0[0], height: r1[0] + r1[1] - r0[0] }; };
+  const place = (el, b) => { el.style.left = b.left + "px"; el.style.top = b.top + "px"; el.style.width = b.width + "px"; el.style.height = b.height + "px"; };
+  const cellAt = (list, v) => { for (let i = 0; i < list.length; i++) if (v < list[i][0] + list[i][1] + 4) return i + 1; return list.length; };
+  function drawBar() {
+    const c = cur(); bar.textContent = "";
+    const t = document.createElement("b"); t.textContent = "Designing " + SCREENS[scr] + " · " + BUCKET[c.b]; bar.appendChild(t);
+    if (layout.pages.length > 1) { const g = document.createElement("span"); g.className = "grp";
+      layout.pages.forEach(p => g.appendChild(btn(WHEN[p.when] || p.id, () => { designPage = p; reflow(); }, p === designPage ? "cur" : ""))); bar.appendChild(g); }
+    const step = (label, val, dec, inc) => { const g = document.createElement("span"); g.className = "grp"; g.append(label);
+      g.appendChild(btn("−", dec)); const n = document.createElement("b"); n.textContent = val; g.appendChild(n); g.appendChild(btn("+", inc)); bar.appendChild(g); };
+    step("Columns", c.grid.cols, () => { if (c.grid.cols <= 1) return;
+        if (designPage.panels.some(p => { const r = c.rect(p); return r[0] + r[2] - 1 >= c.grid.cols; })) return say("Move panels out of the last column first.");
+        c.grid.cols--; reflow(); },
+      () => { if (c.grid.cols >= 24) return; c.grid.cols++; reflow(); });
+    step("Rows", c.grid.rows.length, () => { if (c.grid.rows.length <= 1) return;
+        if (designPage.panels.some(p => { const r = c.rect(p); return r[1] + r[3] - 1 >= c.grid.rows.length; })) return say("Move panels out of the bottom row first.");
+        c.grid.rows.pop(); reflow(); },
+      () => { if (c.grid.rows.length >= 24) return; c.grid.rows.push(1); reflow(); });
+    bar.appendChild(btn("Even rows", () => { c.grid.rows = c.grid.rows.map(() => 1); reflow(); }));
+    bar.appendChild(btn("Add panel", openAdd));
+    bar.appendChild(btn(resetArmed ? "Tap again to reset" : "Reset to default", () => {
+      if (!resetArmed) { resetArmed = setTimeout(() => { resetArmed = 0; drawBar(); }, 3000); drawBar(); return; }
+      clearTimeout(resetArmed); resetArmed = 0; const all = clone(savedLayouts); delete all[scr]; save(all, "Reset to the default layout."); }));
+    bar.appendChild(btn("Cancel", () => { location.href = designUrl(false); }));
+    bar.appendChild(btn("Save", () => { const all = clone(savedLayouts); all[scr] = layout; save(all, "Saved."); }, "pri"));
+    const m = document.createElement("span"); m.id = "dzMsg"; bar.appendChild(m); showMsg();
+  }
+  function save(all, done) {
+    fetch("api/layouts", { method: "POST", headers: { "Content-Type": "application/json", "X-StarMaster": "layouts" }, body: JSON.stringify(all) })
+      .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok || j.ok === false) throw new Error(j.msg || j.error || ("StarMaster said " + r.status)); }))
+      .then(() => { say(done, true); setTimeout(() => { location.href = designUrl(false); }, 600); })
+      .catch(e => say("Couldn't save: " + (e && e.message || "no link to StarMaster")));
+  }
+  function openAdd() {
+    const c = cur(), foot = designPage.when === "foot", placed = new Set(designPage.panels.map(p => p[0]));
+    const ids = [...document.querySelectorAll("main .card[id], #stash .card[id]")].map(e => e.id)
+      .filter(id => !placed.has(id) && /^f[A-Z]/.test(id) === foot);
+    addBox.textContent = ""; const inner = document.createElement("div"); inner.className = "scrBox"; addBox.appendChild(inner);
+    const h = document.createElement("h2"); h.textContent = "Add a panel"; inner.appendChild(h);
+    const row = document.createElement("div"); row.className = "dzList"; inner.appendChild(row);
+    if (!ids.length) { const p = document.createElement("p"); p.className = "note"; p.textContent = "Every panel is already on this page."; inner.appendChild(p); }
+    ids.forEach(id => row.appendChild(btn(name(id), () => {
+      addBox.classList.add("hidden");
+      if (!freeIn(c)) return say("No free space - add a row or a column first.");
+      // a free cell in every shape (the other shapes get a new row if they're full), so it never lands on another panel
+      const e = [id]; ["land", "port", "phone"].forEach((b, gi) => { const k = ensure(b); let r = freeIn(k); if (!r) { k.grid.rows.push(1); r = [1, k.grid.rows.length, 1, 1]; } e[1 + gi] = r; });
+      designPage.panels.push(e); reflow(); })));
+    inner.appendChild(btn("Close", () => addBox.classList.add("hidden")));
+    addBox.classList.remove("hidden");
+  }
+  addBox.addEventListener("click", ev => { if (ev.target === addBox) addBox.classList.add("hidden"); });
+  function draw() {
+    drawBar(); layer.textContent = ""; const c = cur(), t = tracks();
+    for (let y = 1; y <= c.grid.rows.length; y++) for (let x = 1; x <= c.grid.cols; x++) { const d = document.createElement("div"); d.className = "dzc"; place(d, box(t, [x, y, 1, 1])); layer.appendChild(d); }
+    designPage.panels.forEach(p => {
+      const d = document.createElement("div"); d.className = "dz"; place(d, box(t, c.rect(p)));
+      const lab = document.createElement("span"); lab.textContent = name(p[0]); d.appendChild(lab);
+      const x = btn("✕", () => { designPage.panels.splice(designPage.panels.indexOf(p), 1); reflow(); }, "x"); d.appendChild(x);
+      const rs = document.createElement("i"); rs.className = "rs"; d.appendChild(rs);
+      d.addEventListener("pointerdown", ev => {
+        if (ev.target === x) return; ev.preventDefault();
+        const resize = ev.target === rs, r0 = c.rect(p).slice(), sx = cellAt(t.c, ev.clientX), sy = cellAt(t.r, ev.clientY);
+        let next = r0, ok = true; d.setPointerCapture(ev.pointerId); d.classList.add("drag");
+        const move = e => { const cx = cellAt(t.c, e.clientX), cy = cellAt(t.r, e.clientY);
+          next = resize ? [r0[0], r0[1], Math.max(1, Math.min(c.grid.cols - r0[0] + 1, cx - r0[0] + 1)), Math.max(1, Math.min(c.grid.rows.length - r0[1] + 1, cy - r0[1] + 1))]
+            : [Math.max(1, Math.min(c.grid.cols - r0[2] + 1, r0[0] + cx - sx)), Math.max(1, Math.min(c.grid.rows.length - r0[3] + 1, r0[1] + cy - sy)), r0[2], r0[3]];
+          ok = fits(c, next, p); d.classList.toggle("bad", !ok); place(d, box(t, next)); };
+        const up = () => { d.removeEventListener("pointermove", move); d.removeEventListener("pointerup", up); d.removeEventListener("pointercancel", up);
+          if (ok && next.join() !== r0.join()) { const r = c.rect(p); r.splice(0, 4, ...next); reflow(); }
+          else { if (!ok) say("Panels can't overlap - it went back."); draw(); } };
+        d.addEventListener("pointermove", move); d.addEventListener("pointerup", up); d.addEventListener("pointercancel", up);
+      });
+      layer.appendChild(d);
+    });
+  }
+  addEventListener("resize", () => requestAnimationFrame(draw));
+  draw();
+}
 { const menu = document.getElementById("scrMenu");
   menu.querySelectorAll("a[data-scr]").forEach(a => { const v = a.dataset.scr; a.classList.toggle("cur", v === scr);
     a.href = "./" + (v || demo ? "?" + [demo ? "demo" : "", v].filter(Boolean).join("&") : "");
     a.addEventListener("click", () => scrStore.set(v)); });
+  { const a = document.getElementById("designLink"); if (a) a.href = designUrl(true); }
   document.getElementById("viewLink").addEventListener("click", () => menu.classList.remove("hidden"));
   menu.addEventListener("click", ev => { if (ev.target === menu) menu.classList.add("hidden"); }); }
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];
@@ -769,7 +918,7 @@ let lastHydrogen = null, fuelShip = null;   // v154: last hydrogen fuel the game
 let assistShip = null, assistSeen = {};   // v163: assists this ship has shown working (cruise control reports nothing while off)
 let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
 const smSet = (word, cls) => { $("smDot").className = "dot " + cls; $("smText").textContent = word; };   // v166: the StarMaster link pill
-const setDark = on => { document.body.classList.toggle("dark", on); document.documentElement.classList.toggle("dark", on); };   // v165
+const setDark = on => { if (designing) on = false; document.body.classList.toggle("dark", on); document.documentElement.classList.toggle("dark", on); };   // v165
 let connReason = "", connWord = "Connecting…", connShowing = null;   // v157: full reason behind the one-word status pill
 $("connPill").addEventListener("click", () => {
   if (!connReason) return;
@@ -780,6 +929,8 @@ const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it ser
 function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
+  // v171: a layout was saved (on any device): load it - unless this page is the one designing
+  if (!designing && d.layouts != null) { if (layoutsStamp == null) layoutsStamp = d.layouts; else if (d.layouts !== layoutsStamp) { location.reload(); return; } }
   const connected = !!d.connected;
   $("connDot").className = "dot " + (connected ? "on" : "bad");   // v167: red when the game is offline
   // v157: one word in the header; tap the pill to read the full reason

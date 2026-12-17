@@ -39,15 +39,17 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .pill { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; color: var(--dim); white-space: nowrap; flex: none; }
 /* v164 (owner): header = three equal pills centred - connection | player (seated / pilot) | screen setup.
    No logo, ship name or clock (the elements stay, hidden, so the script needs no changes). */
-header { display: grid; grid-template-columns: repeat(3, minmax(0, 13rem)); justify-content: center; }
+header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; }   /* v166: StarMaster | Star Citizen | player | screen */
+.spill { padding-top: .25rem !important; padding-bottom: .25rem !important; } .spill .pv { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; min-width: 0; }
+.spill small { font-size: max(.62rem, 10px); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
 header .logo, header .ship, header #clock { display: none !important; }
 header .pill { justify-content: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: max(.9rem, var(--minfs)); padding: .45rem .8rem; }
 /* v165 (owner): no game = a black screen with just the status pill in the middle (the screens give off no light) */
 html.dark, html.dark body { background: #000; }
 body.dark main { display: none !important; }
 body.dark header { flex: 1; display: flex; align-items: center; justify-content: center; }
-body.dark header > :not(#connPill) { display: none !important; }
-body.dark #connPill { background: #000; border-color: #2a222e; color: #8a7f90; }
+body.dark header > :not(#connPill):not(#smPill) { display: none !important; } body.dark header { gap: .8rem; }
+body.dark #smPill, body.dark #connPill { background: #000; border-color: #2a222e; color: #8a7f90; }
 #plrText, #connText { overflow: hidden; text-overflow: ellipsis; }
 .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.on { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
@@ -433,7 +435,8 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
 <header>
   <div class="logo">✦</div>
   <div class="ship"><h1 id="shipName">Connecting…</h1><p id="shipSub">StarMaster Live</p></div>
-  <span class="pill" id="connPill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
+  <span class="pill spill" id="smPill" title="The link from this screen to StarMaster on the PC"><span class="dot warn" id="smDot"></span><span class="pv"><small>StarMaster</small><span id="smText">Connecting</span></span></span>
+  <span class="pill spill" id="connPill"><span class="dot" id="connDot"></span><span class="pv"><small>Star Citizen</small><span id="connText">--</span></span></span>
   <span class="pill" id="plrPill" title="Where you are and your seat"><span id="plrText">--</span></span>
   <span class="pill" id="clock">--:--:--</span>
   <button class="pill" id="viewLink" type="button" title="Screen setup">All-in-one</button>
@@ -746,6 +749,7 @@ let lastQuantum = null;   // v132: last quantum fuel the game sent
 let lastHydrogen = null, fuelShip = null;   // v154: last hydrogen fuel the game sent, for this ship
 let assistShip = null, assistSeen = {};   // v163: assists this ship has shown working (cruise control reports nothing while off)
 let vtolShip = null, vtolFirst = 0, vtolMoved = false;   // v151: VTOL value the game sent on boarding, and whether it has changed since
+const smSet = (word, cls) => { $("smDot").className = "dot " + cls; $("smText").textContent = word; };   // v166: the StarMaster link pill
 const setDark = on => { document.body.classList.toggle("dark", on); document.documentElement.classList.toggle("dark", on); };   // v165
 let connReason = "", connWord = "Connecting…", connShowing = null;   // v157: full reason behind the one-word status pill
 $("connPill").addEventListener("click", () => {
@@ -758,11 +762,11 @@ function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   const connected = !!d.connected;
-  $("connDot").className = "dot " + (connected ? "on" : "warn");
+  $("connDot").className = "dot" + (connected ? " on" : "");
   // v157: one word in the header; tap the pill to read the full reason
   connReason = connected ? "" : (d.status || "Waiting for the game");
   $("connPill").title = connReason;
-  connWord = connected ? "Live" : "Offline"; setDark(!connected);
+  connWord = connected ? "Live" : "Offline"; setDark(!connected); if (!demo || connected) smSet("Connected", "on");
   if (!connShowing) $("connText").textContent = connWord;
   $("clock").textContent = d.time || "--:--:--";
   const st = g(d, "vehicle.state"), actor = d.actor || {};
@@ -1013,13 +1017,14 @@ function render(d) {
 // (Safari) give up on an EventSource after a failed reconnect, so we re-open it ourselves. Once it's back, the first
 // message carries the new version and the page reloads into the new layout - nothing to quit or tap on the iPad.
 let es = null, retry = null, lastMsg = 0;
-try { render({ connected: false, status: "Connecting to StarMaster" }); } catch (e) {}   // v158: draw the no-data tiles before the first message
+try { render({ connected: false, status: "Connecting to StarMaster" }); } catch (e) {}
+if (!demo) { smSet("Connecting", "warn"); $("connText").textContent = connWord = "--"; }   // v158: draw the no-data tiles before the first message
 function connect() {
   if (es) es.close();
   es = new EventSource("/api/stream"); lastMsg = Date.now();
   es.onmessage = m => { lastMsg = Date.now(); try { render(JSON.parse(m.data)); } catch (e) {} };
   es.onerror = () => {
-    $("connDot").className = "dot"; connReason = "Reconnecting to StarMaster"; connWord = "Reconnecting"; setDark(true); if (!connShowing) $("connText").textContent = connWord;
+    $("connDot").className = "dot"; connReason = "No link to StarMaster, so the game state is unknown"; connWord = "--"; smSet("Reconnecting", "warn"); setDark(true); if (!connShowing) $("connText").textContent = connWord;
     if (es.readyState === 2 && !retry) retry = setTimeout(() => { retry = null; connect(); }, 3000);
   };
 }
@@ -1027,7 +1032,7 @@ function connect() {
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !demo && (!es || es.readyState === 2 || Date.now() - lastMsg > 6000)) connect(); });
 // v159: StarMaster sends 5 messages a second. A stream can go silent without an error (tablet slept, PC restarted,
 // network changed) and the page then sat on its last state (Offline) until reloaded - reconnect after 6 s of silence
-if (!demo) setInterval(() => { if (es && Date.now() - lastMsg > 6000) { $("connDot").className = "dot"; connReason = "Reconnecting to StarMaster"; connWord = "Reconnecting"; setDark(true); if (!connShowing) $("connText").textContent = connWord; connect(); } }, 2000);
+if (!demo) setInterval(() => { if (es && Date.now() - lastMsg > 6000) { $("connDot").className = "dot"; connReason = "No link to StarMaster, so the game state is unknown"; connWord = "--"; smSet("Reconnecting", "warn"); setDark(true); if (!connShowing) $("connText").textContent = connWord; connect(); } }, 2000);
 
 if (demo) {
   // sample data so the page can be previewed without the game

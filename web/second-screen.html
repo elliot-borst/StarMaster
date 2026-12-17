@@ -324,8 +324,9 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 #mfdView { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
 #mPips { grid-column: span 2; } #mMfd { grid-column: span 2; }
-.pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) minmax(0, .28fr); gap: .5rem; }
-.pips .controls { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.5fr) minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); }
+.pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: .5rem; }   /* v162: Max / + / - per system only (owner) */
+.pips .controls { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); }
+.pips button.max b { font-size: 1.35rem; letter-spacing: .04em; }
 .pips .piprow { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
 .pips h3 { margin: 0; text-align: center; font-size: .95rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .pips .pw h3 { color: #ff7a59; } .pips .pe h3 { color: var(--warn); } .pips .ps h3 { color: #5fb0ff; }
@@ -530,12 +531,11 @@ html.scr-left #power > div:first-child b { font-size: 1.1rem; }
 <main class="grid hidden" id="mfdView">
   <section class="card ship-only" id="mPips"><h2><i class="ic" data-ic="bolt"></i>Engineering <span class="sub ctlMsg">presses your key in the game</span></h2>
     <div class="pips fill">
-      <div class="controls pw"><h3>Weapons</h3><button data-act="pip_wea_up" class="big" data-name="Weapons +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_wea_dn" class="big" data-name="Weapons -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_wea_max" data-hold="1" data-name="Weapons max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_wea_min" data-hold="1" data-name="Weapons min"><b>Min</b><kbd></kbd><em></em></button></div>
-      <div class="controls pe"><h3>Engines</h3><button data-act="pip_eng_up" class="big" data-name="Engines +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_eng_dn" class="big" data-name="Engines -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_eng_max" data-hold="1" data-name="Engines max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_eng_min" data-hold="1" data-name="Engines min"><b>Min</b><kbd></kbd><em></em></button></div>
-      <div class="controls ps"><h3>Shields</h3><button data-act="pip_shi_up" class="big" data-name="Shields +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_shi_dn" class="big" data-name="Shields -"><b>−</b><kbd></kbd><em></em></button><button data-act="pip_shi_max" data-hold="1" data-name="Shields max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_shi_min" data-hold="1" data-name="Shields min"><b>Min</b><kbd></kbd><em></em></button></div>
-      <div class="controls piprow"><button data-act="thr_dn" data-name="Power throttle -"><b>Power −</b><kbd></kbd><em></em></button><button data-act="pip_reset"><b>Reset pips</b><kbd></kbd><em></em></button><button data-act="thr_up" data-name="Power throttle +"><b>Power +</b><kbd></kbd><em></em></button></div>
+      <div class="controls pw"><h3>Weapons</h3><button data-act="pip_wea_max" data-hold="1" class="max" data-name="Weapons max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_wea_up" class="big" data-name="Weapons +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_wea_dn" class="big" data-name="Weapons -"><b>−</b><kbd></kbd><em></em></button></div>
+      <div class="controls pe"><h3>Engines</h3><button data-act="pip_eng_max" data-hold="1" class="max" data-name="Engines max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_eng_up" class="big" data-name="Engines +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_eng_dn" class="big" data-name="Engines -"><b>−</b><kbd></kbd><em></em></button></div>
+      <div class="controls ps"><h3>Shields</h3><button data-act="pip_shi_max" data-hold="1" class="max" data-name="Shields max"><b>Max</b><kbd></kbd><em></em></button><button data-act="pip_shi_up" class="big" data-name="Shields +"><b>+</b><kbd></kbd><em></em></button><button data-act="pip_shi_dn" class="big" data-name="Shields -"><b>−</b><kbd></kbd><em></em></button></div>
     </div>
-    <p class="mnote">The game doesn't send pip levels - watch them in the cockpit. Max / Min hold the key.</p>
+    <p class="mnote">The game doesn't send pip levels - watch them in the cockpit. Max holds the key.</p>
   </section>
   <section class="card ship-only" id="mPower"><h2><i class="ic" data-ic="bolt"></i>Power</h2>
     <div class="controls fill"><button data-act="pwr_all"><b>Power</b><kbd></kbd><em></em></button><button data-act="pwr_eng"><b>Engines</b><kbd></kbd><em></em></button><button data-act="pwr_shd"><b>Shields</b><kbd></kbd><em></em></button><button data-act="pwr_wpn"><b>Weapons</b><kbd></kbd><em></em></button></div>

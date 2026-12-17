@@ -156,6 +156,8 @@ namespace StarMaster {
         public static void SetPerf(Dictionary<string, object> p) { lock (gate) { perf = p; tPerf = Environment.TickCount; } }
 
         static bool Fresh(int t, int ms) { return t != 0 && unchecked(Environment.TickCount - t) < ms; }
+        // v160: the game is sending the player's own data = spawned into the universe (not the menu or a loading screen)
+        public static bool ActorFresh(int ms) { lock (gate) return Connected && Fresh(tActor, ms); }
         public static string Json() {
             StringBuilder sb = new StringBuilder(2048);
             Dictionary<string, object> o = new Dictionary<string, object>();
@@ -183,6 +185,7 @@ namespace StarMaster {
         public const string Host = "127.0.0.1"; public const int Port = 2942;
         const string Path = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream";
         static Thread thread; static volatile bool run; static volatile int gen;
+        public static bool Running { get { return run; } }
         // v146: a generation number, so a quick Stop + Start (second screen and voice alerts share this stream) can't leave
         // the old thread running next to the new one
         static bool Live(int g) { return run && g == gen; }

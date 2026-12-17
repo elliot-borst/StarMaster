@@ -189,7 +189,58 @@ namespace StarMaster {
             hkKbDrop.OnChange = delegate (string k) { monHotkey = HkKey(k); HotkeyChanged(); };
             hc.Children.Add(hkKbDrop);
             hr.Children.Add(hc); s.Children.Add(hr);
+            // v160: hide chat / the visor HUD once each time you spawn in (both start switched on every launch)
+            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
+            s.Children.Add(new TextBlock { Text = "When you spawn in", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
+                Text = "The game always starts with chat and the visor HUD on. StarMaster can press their keys once for you, a few seconds after you load into the universe (it waits until Star Citizen is the active window). Needs game telemetry on." });
+            s.Children.Add(SpawnRow("Hide chat", "presses your chat toggle (F12 by default)", spawnChatOff, delegate (bool v) { spawnChatOff = v; SpawnChanged(); }));
+            s.Children.Add(SpawnRow("Hide visor HUD", "presses your Visor HUD key (set above)", spawnHudOff, delegate (bool v) { spawnHudOff = v; SpawnChanged(); }));
+            spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Text = spawnLast };
+            s.Children.Add(spawnStatus);
             card.Child = s; return card;
+        }
+        // ---------- v160: hide chat / visor HUD on spawn ----------
+        bool spawnChatOff, spawnHudOff; TextBlock spawnStatus; string spawnLast = "";
+        int spawnDonePid, spawnSeen;   // the game process we already did it for; when its player data first arrived
+        bool SpawnWanted { get { return spawnChatOff || spawnHudOff; } }
+        FrameworkElement SpawnRow(string label, string sub, bool on, Action<bool> changed) {
+            Grid g = new Grid { Margin = new Thickness(0, 14, 0, 0) };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.Children.Add(new TextBlock { Text = label, Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            StackPanel c = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(c, 1);
+            Action<bool> set; c.Children.Add(Toggle(on, changed, out set)); c.Children.Add(Sp(12));
+            c.Children.Add(new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+            g.Children.Add(c); return g;
+        }
+        void SpawnChanged() {
+            if (SpawnWanted) GrpcStream.Start();
+            else if (!voiceOn && !(screenOn && SecondScreen.Running)) GrpcStream.Stop();
+            SaveConfig();
+        }
+        // every second (MonTick): once per game process, after the player's data has been arriving for 8 s
+        // (chat and HUD are up by then) and Star Citizen is in front, press the chosen keys
+        void SpawnTick() {
+            if (!SpawnWanted) return;
+            if (!GrpcStream.Running) GrpcStream.Start();
+            int pid = 0;
+            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) pid = ps[0].Id; } catch { }
+            if (pid == 0) { spawnSeen = 0; return; }
+            if (pid == spawnDonePid) return;
+            if (!LiveState.ActorFresh(3000)) { spawnSeen = 0; return; }
+            int now = Environment.TickCount;
+            if (spawnSeen == 0) { spawnSeen = now; return; }
+            if (unchecked(now - spawnSeen) < 8000 || Native.ActiveProcessName() != "StarCitizen") return;
+            spawnDonePid = pid;
+            bool chat = spawnChatOff, hud = spawnHudOff;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                List<string> done = new List<string>(), fail = new List<string>();
+                if (chat) { string r = ScreenPress("chat"); if (r == null) done.Add("chat"); else fail.Add(r); }
+                if (chat && hud) System.Threading.Thread.Sleep(400);
+                if (hud) { string r = ScreenPress("visor"); if (r == null) done.Add("visor HUD"); else fail.Add(r); }
+                string msg = (done.Count > 0 ? "Hid " + string.Join(" and ", done) + " at " + DateTime.Now.ToString("HH:mm") : "") + (fail.Count > 0 ? (done.Count > 0 ? ". " : "") + string.Join(". ", fail) : "");
+                Dispatcher.BeginInvoke(new Action(delegate { spawnLast = msg; if (spawnStatus != null) { spawnStatus.Text = msg; spawnStatus.Foreground = fail.Count > 0 ? Ui.Warn : Ui.Good; } }));
+            });
         }
         // ---------- Telemetry (v103): the game's local telemetry service, used by live HUD / second-screen tools ----------
         Action<bool> telSet, telHeaderSet; TextBlock telCfgLine, telEnvLine, telStatus; Border telCfgDot, telEnvDot;
@@ -322,7 +373,7 @@ namespace StarMaster {
                         SecondScreen.Start(); GrpcStream.Start(); ScreenRefresh();
                     }));
                 });
-            } else { SecondScreen.Stop(); if (!voiceOn) GrpcStream.Stop(); }   // v146: voice alerts read the same stream
+            } else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) GrpcStream.Stop(); }   // v146: voice alerts read the same stream
             ScreenRefresh();
         }
         void ScreenRefresh() {

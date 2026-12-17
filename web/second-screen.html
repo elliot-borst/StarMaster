@@ -25,6 +25,7 @@
 html.scr-left, html.scr-right {
   font-size: clamp(12px, 1.3vmin + 0.95vmax, 20px);
 }
+html.scr-center { font-size: clamp(11px, 1vmin + .7vmax, 15px); }   /* v164: Centre holds 6 cards - bigger text */
 html.scr-mfd { font-size: clamp(12px, 1.3vmin + 0.95vmax, 15px); }   /* MFD has more rows in its Engineering card */
 @media (orientation: landscape) { html.scr-left, html.scr-right { font-size: clamp(12px, 1.3vmin + 0.95vmax, 15px); } }   /* landscape cards are short and wide */
 * { box-sizing: border-box; min-width: 0; }
@@ -36,6 +37,12 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .ship h1 { margin: 0; font-size: 1.35rem; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ship p { margin: 0; color: var(--dim); font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pill { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; color: var(--dim); white-space: nowrap; flex: none; }
+/* v164 (owner): header = three equal pills centred - connection | player (seated / pilot) | screen setup.
+   No logo, ship name or clock (the elements stay, hidden, so the script needs no changes). */
+header { display: grid; grid-template-columns: repeat(3, minmax(0, 13rem)); justify-content: center; }
+header .logo, header .ship, header #clock { display: none !important; }
+header .pill { justify-content: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: max(.9rem, var(--minfs)); padding: .45rem .8rem; }
+#plrText, #connText { overflow: hidden; text-overflow: ellipsis; }
 .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.on { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .dot.warn { background: var(--warn); }
@@ -150,7 +157,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em, .controls button.on .ic { color: var(--good); }
 .controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .controls button.alert { border-color: var(--bad); } .controls button.alert em, .controls button.alert .ic { color: var(--bad); } .controls button.alert em::before { background: var(--bad); }
-@media (orientation: portrait) and (max-width: 600px) { .controls button { gap: .1rem; padding: .15rem .25rem; } .controls button { grid-template-columns: minmax(0, auto); } .controls button .ic { display: none; } .controls button b { grid-column: 1; font-size: .74rem; } .controls button kbd { font-size: .56rem; } .controls button em { font-size: .52rem; } .controls button em::before { width: .45rem; height: .45rem; } }
+@media (orientation: portrait) and (max-width: 600px) { .controls button { gap: .1rem; padding: .15rem .25rem; } .controls button { grid-template-columns: minmax(0, auto); } .controls button .ic { display: none; } .controls button b { grid-column: 1; font-size: max(.74rem, var(--minfs)); } .controls button kbd { font-size: .56rem; } .controls button em { font-size: .52rem; } .controls button em::before { width: .45rem; height: .45rem; } }
 #shipView .controls button:last-child:nth-child(odd) { grid-column: span 2; }   /* v151: 9 buttons - the last one fills its row */
 .controls button.sent { background: #12201a; border-color: var(--good); color: var(--good); }
 .controls button.fail { background: #2a1416; border-color: var(--bad); color: var(--bad); }
@@ -231,6 +238,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 @media (orientation: portrait) and (max-width: 600px) { .psys b { font-size: .8rem; } .psys em { font-size: .6rem; } .psys > div { padding: .25rem .4rem; } }
 .psys > div.na { background: transparent; border-style: dashed; } .psys > div.na b { color: var(--faint); }  /* v129: assist the ship doesn't have */
 #shipChips { display: flex; flex-direction: column; gap: .3rem; min-height: 0; }
+.flwrap { grid-template-columns: minmax(0, 1fr) 6.6rem; }   /* v164: wider state column for the text floor */
 #shipChips > div { flex: 1 1 0; min-height: 0; border-radius: .5rem; padding: .1rem .4rem; gap: .15rem; }
 #shipChips b { font-size: .72rem; } #shipChips em { font-size: .56rem; gap: .25rem; } #shipChips em::before { width: .5rem; height: .5rem; }
 @media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } .fl { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } #shipChips b { font-size: .62rem; } #shipChips em { font-size: .5rem; gap: .2rem; } #shipChips em::before { width: .45rem; height: .45rem; } #shipChips > div { gap: .05rem; padding: 0 .25rem; } .fl .fhero b { font-size: 1.5rem; } }
@@ -356,11 +364,27 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #scrMenu a small { font-weight: 500; font-size: .72rem; color: var(--dim); }
 #scrMenu a.cur { border-color: var(--accent); background: #2a1529; }
 #scrMenu .note { text-align: center; }
-/* Centre: the all-in-one page minus what Left / Right show (lamps, power, weapons, shields) */
-body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, body.scr-center #cShields { display: none; }
-@media (orientation: landscape) { body.scr-center #shipView { grid-template-rows: repeat(2, minmax(0, 1fr)); } body.scr-center #cFlight { grid-column: span 2; } }
-@media (orientation: portrait) { body.scr-center #shipView { grid-template-rows: repeat(3, minmax(0, 1fr)); grid-auto-flow: dense; } body.scr-center #cFlight, body.scr-center #cPerf { grid-column: span 2; } }
-@media (orientation: portrait) and (max-width: 600px) { body.scr-center #shipView { grid-template-rows: repeat(5, minmax(0, 1fr)); } }
+/* v164 (owner): Centre = Shields (big, room for shield HP when the game sends it) + Fuel, Health, Flight assists, Performance,
+   Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
+body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, body.scr-center #cFlight, body.scr-center #cEvents { display: none; }
+body.scr-center #cShields { order: 1; grid-column: span 2; } body.scr-center #cFuel { order: 2; } body.scr-center #cPilot { order: 3; }
+body.scr-center #cAssist { order: 4; } body.scr-center #cPerf { order: 5; } body.scr-center #cControls { order: 6; }
+body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+body.scr-center #shipView .controls button:last-child { grid-column: auto; }
+@media (orientation: landscape) { body.scr-center #shipView { grid-template-rows: repeat(2, minmax(0, 1fr)); } body.scr-center #cControls { grid-column: span 2; } }
+@media (orientation: portrait) { body.scr-center #shipView { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr); } body.scr-center #cControls { grid-column: span 3; }
+  body.scr-center #cControls .controls { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  body.scr-center .pgrid b { font-size: 1.1rem; } body.scr-center .pgrid > .pfps b { font-size: 2rem; } body.scr-center .pgrid span .ic { display: none; } body.scr-center .psys b { font-size: .88rem; } }
+@media (orientation: portrait) and (max-width: 600px) { body.scr-center #shipView { grid-template-rows: repeat(4, minmax(0, 1fr)); } body.scr-center #cControls { grid-column: span 2; }
+  body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
+/* Shields card: faces + (Centre only) a column of what the game does send - generators, emitters, the SHLD lamp */
+.shwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; } .shwrap > .shgrid { min-height: 0; }
+.shinfo { display: none; }
+body.scr-center .shwrap { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
+body.scr-center .shinfo { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+body.scr-center .shgrid b { font-size: 2rem; } body.scr-center .shgrid span { font-size: .95rem; } body.scr-center .shgrid .bar { height: .6rem; }
+body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
+.psys > div.warn { border-color: var(--warn); } .psys > div.warn em { color: var(--warn); } .psys > div.warn em::before { background: var(--warn); } .psys > div.warn b { color: var(--text); }
 /* Left (engineering) and Right (combat): 6 columns, a taller top row */
 #leftView, #rightView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
 #leftView > .card, #rightView > .card { order: 0; grid-column: span 2; }
@@ -372,7 +396,7 @@ body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, bod
 #rCm .controls button b { grid-row: 2; font-size: 1.15rem; } #rCm .controls button em { grid-row: 3; font-size: .8rem; } #rCm .controls button kbd { grid-row: 4; }
 @media (orientation: portrait) {
   #leftView, #rightView { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #leftView { grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr); }
+  #leftView { grid-template-rows: minmax(0, .95fr) minmax(0, .8fr) minmax(0, 1.45fr); }   /* v164: Flight + Status get the most room */
   #rightView { grid-template-rows: minmax(0, 1.4fr) minmax(0, .6fr) minmax(0, .8fr) minmax(0, 1fr); }
   #leftView > .card { grid-column: span 1; } #leftView #mPips { grid-column: span 2; }
   #rightView > .card, #rightView #cWeapons, #rightView #cLamps, #rightView #mMfd { grid-column: span 2; }
@@ -383,8 +407,20 @@ body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, bod
   #rCm .controls button em { grid-column: 1 / -1; grid-row: 2; } #rCm .controls button kbd { grid-column: 1 / -1; grid-row: 3; }
 }
 #mMfd .controls button b { white-space: normal; text-wrap: balance; }   /* v161: two-word page names wrap instead of cutting off */
-/* v161: the tall Power tile is narrow on the Left screen */
-html.scr-left #power > div:first-child b { font-size: 1.1rem; }
+/* v164: Flight on the Left screen - readouts on top, ship-state tiles as a strip underneath (the column is narrow) */
+@media (orientation: portrait) {
+#leftView .flwrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+#leftView #shipChips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(2.6rem, auto); } #leftView #shipChips > div { padding: .15rem .3rem; gap: .1rem; } #leftView #shipChips b { white-space: nowrap; }
+#leftView .fl { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+#leftView .fl em, #leftView #gBar { display: none; } }
+@media (orientation: landscape) { #leftView { grid-template-rows: minmax(0, .9fr) minmax(0, 1.1fr); } #leftView .fl em, #leftView #gBar { display: none; } #leftView #shipChips b { white-space: nowrap; } }
+#leftView .sgrid b { font-size: 1.6rem; }
+/* v164 (owner): no key labels on the buttons (only "no key" warnings stay) */
+.controls button kbd:not(.none) { display: none; }
+/* v164 (owner): a minimum text size - small labels never drop below --minfs */
+:root { --minfs: 11px; } html.scr-left, html.scr-right, html.scr-center, html.scr-mfd { --minfs: 13px; }
+:is(.card h2, .fl span, .fl em, .wstats span, .wtop .chip, .weapons:not(.two) .weapon .st, .controls button em, .controls button kbd, .mnote, .boost em,
+  #cLamps .lamp em, .psys em, #shipChips b, .shgrid em, .sgrid em, .note) { font-size: max(.72rem, var(--minfs)) !important; }
 </style>
 </head>
 <body>
@@ -392,6 +428,7 @@ html.scr-left #power > div:first-child b { font-size: 1.1rem; }
   <div class="logo">✦</div>
   <div class="ship"><h1 id="shipName">Connecting…</h1><p id="shipSub">StarMaster Live</p></div>
   <span class="pill" id="connPill"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
+  <span class="pill" id="plrPill" title="Where you are and your seat"><span id="plrText">--</span></span>
   <span class="pill" id="clock">--:--:--</span>
   <button class="pill" id="viewLink" type="button" title="Screen setup">All-in-one</button>
 </header>
@@ -504,13 +541,13 @@ html.scr-left #power > div:first-child b { font-size: 1.1rem; }
   </section>
 
   <section class="card ship-only" id="cShields"><h2><i class="ic" data-ic="shield"></i>Shields <span class="sub">HP not sent by the game yet</span></h2>
-    <div class="shgrid fill">
+    <div class="shwrap fill"><div class="shgrid">
       <div class="ph" style="grid-area:1/2"><span>Front</span><b>--</b><div class="bar"><i></i></div></div>
       <div class="ph" style="grid-area:2/1"><span>Left</span><b>--</b><div class="bar"><i></i></div></div>
       <div style="grid-area:2/2"><span>Shields</span><em id="shState"></em></div>
       <div class="ph" style="grid-area:2/3"><span>Right</span><b>--</b><div class="bar"><i></i></div></div>
       <div class="ph" style="grid-area:3/2"><span>Rear</span><b>--</b><div class="bar"><i></i></div></div>
-    </div>
+    </div><div class="shinfo psys" id="shInfo"></div></div>
   </section>
 
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
@@ -572,7 +609,7 @@ if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.c
 if (mfd) { document.getElementById("shipView").classList.add("hidden"); document.getElementById("mfdView").classList.remove("hidden"); }
 if (split) {
   const view = document.getElementById(scr + "View"), cm = document.getElementById("rCm");
-  (scr === "left" ? ["mPips", "mPower", "cPower", "mShields", "cShields"] : ["cWeapons", "rCm", "cLamps", "mMfd"])
+  (scr === "left" ? ["mPips", "mPower", "mShields", "cFlight", "cEvents"] : ["cWeapons", "rCm", "cLamps", "mMfd"])   // v164: Flight + Status here, Shields to Centre
     .forEach(id => view.appendChild(document.getElementById(id)));
   if (scr !== "right") cm.remove();
   document.getElementById("shipView").classList.add("hidden"); view.classList.remove("hidden");
@@ -588,6 +625,13 @@ const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool"
 // the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
 const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
 const powerOn = (pw, ks) => ks.some(k => pw[k]);
+// v164: Shields card side column (Centre) - the shield data the game does send
+const shInfo = (pw, lv) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
+  const tile = (name, word, cls) => { const e = document.createElement("div"); e.className = cls; const b = document.createElement("b"); b.textContent = name;
+    const m = document.createElement("em"); m.textContent = word; e.appendChild(b); e.appendChild(m); box.appendChild(e); };
+  const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];
+  tile("Generators", ...onOff("shield_generators")); tile("Emitters", ...onOff("shield_emitters"));
+  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : lv > 0 ? ["OK", "on"] : ["--", ""])); };
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed Limiter"],["ifcs_cruise_mode","Cruise Control"],["ifcs_proximity_assist","Proximity Assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity"],["ifcs_wind_compensation","Wind"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
@@ -719,6 +763,7 @@ function render(d) {
   if (st) {
     $("shipName").textContent = nice(st.class_name || st.name);
     $("shipSub").textContent = [LOCO[g(actor, "state.locomotion") || 0], ROLE[g(actor, "state.crew_role") || 0]].filter(Boolean).join(" · ") || "StarMaster Live";
+    $("plrText").textContent = [LOCO[g(actor, "state.locomotion") || 0], ROLE[g(actor, "state.crew_role") || 0]].filter(Boolean).join(" · ") || "In a ship";
     const ins = g(st, "flight.instruments") || {}, fs = g(st, "flight.state") || {};
     // v122 Flight card
     const spd = Math.abs(ins.speed || 0) < 0.05 ? 0 : ins.speed;
@@ -764,7 +809,7 @@ function render(d) {
     { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level
       const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
       const [w, c] = lv >= 5 ? ["critical", "bad"] : lv >= 3 ? ["warning", "warn"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
-      e.textContent = w; e.className = c; }
+      e.textContent = w; e.className = c; shInfo(pwS, lv); }
     const pw = st.power || {};
     // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);
     // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all
@@ -819,11 +864,12 @@ function render(d) {
   } else {
     $("shipName").textContent = connected ? (LOCO[g(actor, "state.locomotion") || 0] || "Not in a ship") : "Waiting for the game";
     $("shipSub").textContent = connected ? "Get in a ship to see flight data" : "Turn on game telemetry in StarMaster";
+    $("plrText").textContent = connected ? (LOCO[g(actor, "state.locomotion") || 0] || "No player") : "No player";
     // v158: no ship -> placeholder tiles (were faded-out leftovers of the last ship), so the whole page reads the same
     const ph = (box, list, nameFirst) => { const el = $(box); el.textContent = ""; list.forEach(([, l]) => { const e = document.createElement("div");
       const b = document.createElement("b"); b.textContent = l; const m = document.createElement("em"); m.textContent = "--";
       if (nameFirst) { e.appendChild(b); e.appendChild(m); } else { e.appendChild(m); e.appendChild(b); } el.appendChild(e); }); };
-    ph("lamps", LAMPS, true); ph("power", POWER, false); ph("assists", ASSISTS, false);
+    ph("lamps", LAMPS, true); ph("power", POWER, false); ph("assists", ASSISTS, false); shInfo(null, 0); $("shState").textContent = "--"; $("shState").className = "";
     [...$("lamps").children].forEach(e => e.className = "lamp");
     $("powerSub").textContent = ""; $("assistSub").textContent = ""; $("shipChips").textContent = "";
   }

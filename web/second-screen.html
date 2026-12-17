@@ -40,7 +40,10 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 /* v164 (owner): header = three equal pills centred - connection | player (seated / pilot) | screen setup.
    No logo, ship name or clock (the elements stay, hidden, so the script needs no changes). */
 header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; }   /* v166: StarMaster | Star Citizen | player | screen */
-.spill { padding-top: .25rem !important; padding-bottom: .25rem !important; } .spill .pv { display: flex; flex-direction: column; align-items: flex-start; line-height: 1.15; min-width: 0; }
+/* v167 (owner): rounded-rectangle pills, centred text, room between caption and word, padding off the border */
+header .pill { border-radius: .6rem; } .spill { padding: .35rem 1rem !important; gap: .65rem; }
+.spill .pv { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .2rem; line-height: 1.1; min-width: 0; }
+.dot.bad { background: var(--bad); box-shadow: 0 0 .4rem var(--bad); }
 .spill small { font-size: max(.62rem, 10px); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
 header .logo, header .ship, header #clock { display: none !important; }
 header .pill { justify-content: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: max(.9rem, var(--minfs)); padding: .45rem .8rem; }
@@ -49,7 +52,7 @@ html.dark, html.dark body { background: #000; }
 body.dark main { display: none !important; }
 body.dark header { flex: 1; display: flex; align-items: center; justify-content: center; }
 body.dark header > :not(#connPill):not(#smPill) { display: none !important; } body.dark header { gap: .8rem; }
-body.dark #smPill, body.dark #connPill { background: #000; border-color: #2a222e; color: #8a7f90; }
+body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: center; background: #000; border-color: #2a222e; color: #8a7f90; }
 #plrText, #connText { overflow: hidden; text-overflow: ellipsis; }
 .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.on { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
@@ -762,7 +765,7 @@ function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   const connected = !!d.connected;
-  $("connDot").className = "dot" + (connected ? " on" : "");
+  $("connDot").className = "dot " + (connected ? "on" : "bad");   // v167: red when the game is offline
   // v157: one word in the header; tap the pill to read the full reason
   connReason = connected ? "" : (d.status || "Waiting for the game");
   $("connPill").title = connReason;

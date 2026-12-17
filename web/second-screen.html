@@ -62,10 +62,9 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .dot.warn { background: var(--warn); }
 .grid { flex: 1; min-height: 0; display: grid; gap: .6rem; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
 /* v141 (owner): landscape middle row (lamps, power, assists) shorter, bottom row (weapons, shields) taller */
-@media (orientation: landscape) { #shipView { grid-template-rows: minmax(0, 1fr) minmax(0, .78fr) minmax(0, 1.22fr); } #cAssist .psys > div { gap: .2rem; padding: .15rem .35rem; } #cAssist .psys b { font-size: .86rem; line-height: 1.05; } }
+@media (orientation: landscape) { #cAssist .psys > div { gap: .2rem; padding: .15rem .35rem; } #cAssist .psys b { font-size: .86rem; line-height: 1.05; } }
 @media (orientation: portrait) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); } }
 @media (orientation: portrait) and (max-width: 600px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(6, minmax(0, 1fr)); } #clock { display: none; }
-  #shipView { grid-template-rows: repeat(7, minmax(0, 1fr)); grid-auto-flow: dense; } #cFlight, #cControls { grid-column: span 2; }
   /* v141: the phone packs 13 slots into 7 rows - compact the dense cards */
   #cControls .controls { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
   .weapons.two .am { display: none; } .weapons.two .weapon.sn { grid-template-columns: minmax(0, 1fr) auto; padding-left: .45rem; } .weapons.two .weapon.sn .sz { display: none; }
@@ -77,7 +76,6 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .card.span2 { grid-column: span 2; }
 /* v141 (owner): landscape ship view order - Fuel | Flight | Status | Health, Power | Lamps (wide) | Assists, Performance | Weapons | Shields | Controls.
    Portrait / phone keep the source order (their column counts differ). */
-@media (orientation: landscape) { #cFuel { order: 1; } #cFlight { order: 2; } #cEvents { order: 3; } #cPilot { order: 4; } #cPower { order: 5; } #cLamps { order: 6; } #cAssist { order: 7; } #cPerf { order: 8; } #cWeapons { order: 9; } #cShields { order: 10; } #cControls { order: 11; } }
 .card h2 { flex: none; margin: 0; font-size: .72rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); display: flex; align-items: center; gap: .5rem; white-space: nowrap; }
 .card h2 .sub { margin-left: auto; letter-spacing: 0; text-transform: none; font-weight: 500; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; }
 .fill { flex: 1; min-height: 0; overflow: hidden; }
@@ -323,29 +321,18 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 /* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
    Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
    rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
-#footView { grid-template-columns: repeat(60, minmax(0, 1fr)); }
-#footView .vital { grid-column: span 12; } #footView .mid { grid-column: span 20; }
-#footView .perf { grid-column: span 40; } #footView .side { grid-column: span 20; }
 #footView .vital .hero b { font-size: 4.2rem; }
 @media (orientation: portrait) {
-  #footView { grid-template-columns: repeat(30, minmax(0, 1fr)); }
-  #footView .vital { grid-column: span 6; } #footView .mid { grid-column: span 10; }
-  #footView .perf { grid-column: span 30; } #footView .side { grid-column: span 30; }
   #footView .vital .hero b { font-size: 3.2rem; }
 }
 /* phone: the five vitals stay equal, three per row (the 6th slot is Temperature) */
 @media (orientation: portrait) and (max-width: 600px) {
-  #footView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); }
-  #footView .vital, #footView #fTempCard { grid-column: span 2; } #footView .mid { grid-column: span 3; }
-  #footView .perf { grid-column: span 6; } #footView .side { grid-column: span 6; }
   #footView .vital .hero b { font-size: 2.6rem; }
 }
 /* v155: MFD screen (?mfd) - power toggles, engineering pips, shield faces, cockpit MFD pages. Every button presses the
    player's own bind (same /api/press path as Controls). The game sends no pip levels, so pips are buttons only. */
 #connPill { cursor: pointer; -webkit-tap-highlight-color: transparent; }   /* v157: tap for the full reason */
 a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap-highlight-color: transparent; }
-#mfdView { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
-#mPips { grid-column: span 2; } #mMfd { grid-column: span 2; }
 .pips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); gap: .5rem; }   /* v162: Max / + / - per system only (owner) */
 .pips .controls { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); }
 .pips button.max b { font-size: 1.35rem; letter-spacing: .04em; }
@@ -360,8 +347,6 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #mMfd .controls { grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); }
 #mMfd .controls button.nav { border-color: var(--accent2); } #mfdView .controls button { grid-template-columns: minmax(0, auto); } #mfdView .controls button b { grid-column: 1; }
 @media (orientation: portrait) {
-  #mfdView { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, .8fr); }
-  #mPips, #mMfd { grid-column: span 2; } #mPower, #mShields { grid-column: span 1; }
 }
 @media (orientation: portrait) and (max-width: 600px) { .pips button.big b { font-size: 1.2rem; } .pips h3 { font-size: .72rem; } .mnote { font-size: .6rem; } }
 /* v156: screen setups. One screen = the all-in-one page (unchanged) or the MFD screen. Three screens = the same data split
@@ -380,16 +365,12 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #scrMenu .note { text-align: center; }
 /* v164 (owner): Centre = Shields (big, room for shield HP when the game sends it) + Fuel, Health, Flight assists, Performance,
    Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
-body.scr-center #cLamps, body.scr-center #cPower, body.scr-center #cWeapons, body.scr-center #cFlight, body.scr-center #cEvents { display: none; }
-body.scr-center #cShields { order: 1; grid-column: span 2; } body.scr-center #cFuel { order: 2; } body.scr-center #cPilot { order: 3; }
-body.scr-center #cAssist { order: 4; } body.scr-center #cPerf { order: 5; } body.scr-center #cControls { order: 6; }
 body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 body.scr-center #shipView .controls button:last-child { grid-column: auto; }
-@media (orientation: landscape) { body.scr-center #shipView { grid-template-rows: repeat(2, minmax(0, 1fr)); } body.scr-center #cControls { grid-column: span 2; } }
-@media (orientation: portrait) { body.scr-center #shipView { grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .9fr); } body.scr-center #cControls { grid-column: span 3; }
+@media (orientation: portrait) {
   body.scr-center #cControls .controls { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
   body.scr-center .pgrid b { font-size: 1.1rem; } body.scr-center .pgrid > .pfps b { font-size: 2rem; } body.scr-center .pgrid span .ic { display: none; } body.scr-center .psys b { font-size: .88rem; } }
-@media (orientation: portrait) and (max-width: 600px) { body.scr-center #shipView { grid-template-rows: repeat(4, minmax(0, 1fr)); } body.scr-center #cControls { grid-column: span 2; }
+@media (orientation: portrait) and (max-width: 600px) {
   body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; } }
 /* Shields card: faces + (Centre only) a column of what the game does send - generators, emitters, the SHLD lamp */
 .shwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; } .shwrap > .shgrid { min-height: 0; }
@@ -400,20 +381,11 @@ body.scr-center .shgrid b { font-size: 2rem; } body.scr-center .shgrid span { fo
 body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
 .psys > div.warn { border-color: var(--warn); } .psys > div.warn em { color: var(--warn); } .psys > div.warn em::before { background: var(--warn); } .psys > div.warn b { color: var(--text); }
 /* Left (engineering) and Right (combat): 6 columns, a taller top row */
-#leftView, #rightView { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); }
-#leftView > .card, #rightView > .card { order: 0; grid-column: span 2; }
-#leftView #mPips, #rightView #cWeapons { grid-column: span 4; }
-#rightView #cLamps, #rightView #mMfd { grid-column: span 3; }
 #leftView .controls button, #rightView .controls button { grid-template-columns: minmax(0, auto); } #leftView .controls button b, #rightView .controls button b { grid-column: 1; }
 #rCm .controls { grid-template-columns: minmax(0, 1fr); }
 #rCm .controls button { row-gap: .4rem; } #rCm .controls button .ic { display: inline-grid; grid-row: 1; font-size: 2.4rem; }
 #rCm .controls button b { grid-row: 2; font-size: 1.15rem; } #rCm .controls button em { grid-row: 3; font-size: .8rem; } #rCm .controls button kbd { grid-row: 4; }
 @media (orientation: portrait) {
-  #leftView, #rightView { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #leftView { grid-template-rows: minmax(0, .95fr) minmax(0, .8fr) minmax(0, 1.45fr); }   /* v164: Flight + Status get the most room */
-  #rightView { grid-template-rows: minmax(0, 1.4fr) minmax(0, .6fr) minmax(0, .8fr) minmax(0, 1fr); }
-  #leftView > .card { grid-column: span 1; } #leftView #mPips { grid-column: span 2; }
-  #rightView > .card, #rightView #cWeapons, #rightView #cLamps, #rightView #mMfd { grid-column: span 2; }
   #rCm .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   /* v161: icon beside the name so the bigger tablet text fits the short row */
   #rCm .controls button { grid-template-columns: auto minmax(0, auto); row-gap: .25rem; }
@@ -464,16 +436,16 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <section class="card vital" id="fHealthCard"><h2><i class="ic" data-ic="heart"></i>Health</h2>
     <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div><em class="stw" id="fwHealth"></em></div>
   </section>
-  <section class="card vital"><h2><i class="ic" data-ic="food"></i>Hunger</h2>
+  <section class="card vital" id="fHungerCard"><h2><i class="ic" data-ic="food"></i>Hunger</h2>
     <div class="hero fill"><b id="fHunger">--</b><div class="bar tall" id="fbHunger"><i></i></div><em class="stw" id="fwHunger"></em></div>
   </section>
-  <section class="card vital"><h2><i class="ic" data-ic="drop"></i>Thirst</h2>
+  <section class="card vital" id="fThirstCard"><h2><i class="ic" data-ic="drop"></i>Thirst</h2>
     <div class="hero fill"><b id="fThirst">--</b><div class="bar tall" id="fbThirst"><i></i></div><em class="stw" id="fwThirst"></em></div>
   </section>
   <section class="card vital" id="fOxyCard"><h2><i class="ic" data-ic="o2"></i>Oxygen</h2>
     <div class="hero fill"><b id="fOxy">--</b><div class="bar tall" id="fbOxy"><i></i></div><em class="stw" id="fwOxy"></em></div>
   </section>
-  <section class="card vital"><h2><i class="ic" data-ic="pulse"></i>Heart rate</h2>
+  <section class="card vital" id="fHeartCard"><h2><i class="ic" data-ic="pulse"></i>Heart rate</h2>
     <div class="hero fill"><b id="fHeart">--<small>bpm</small></b><div class="bar tall" id="fbHeart"><i></i></div><em class="stw" id="fwHeart"></em></div>
   </section>
   <!-- v144 (owner): the middle row uses the ship Status tiles - icon + label, value, light + state word -->
@@ -483,7 +455,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
       <div><span><i class="ic" data-ic="sun"></i>Outside</span><b id="fOut">--</b><em id="fwOut"></em></div>
     </div>
   </section>
-  <section class="card mid"><h2><i class="ic" data-ic="air"></i>Environment</h2>
+  <section class="card mid" id="fEnvCard"><h2><i class="ic" data-ic="air"></i>Environment</h2>
     <div class="sgrid fill">
       <div><span><i class="ic" data-ic="grav"></i>Gravity</span><b id="fGrav">--</b><em id="fwGrav"></em></div>
       <div><span><i class="ic" data-ic="air"></i>Air</span><b id="fAir">--</b><em id="fwAir"></em></div>
@@ -491,17 +463,17 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
       <div><span><i class="ic" data-ic="press"></i>Pressure</span><b id="fPress">--</b><em id="fwPress"></em></div>
     </div>
   </section>
-  <section class="card mid"><h2><i class="ic" data-ic="walk"></i>Status</h2>
+  <section class="card mid" id="fStatusCard"><h2><i class="ic" data-ic="walk"></i>Status</h2>
     <div class="sgrid fill" style="grid-template-columns:1fr 1fr">
       <div><span><i class="ic" data-ic="walk"></i>Where</span><b id="fLoco">--</b><em id="fwLoco"></em></div>
       <div><span><i class="ic" data-ic="coin"></i>Wallet</span><b id="fUec">--</b><em>aUEC</em></div>
     </div>
   </section>
-  <section class="card perf"><h2>Performance <span class="sub">from StarMaster</span></h2>
+  <section class="card perf" id="fPerfCard"><h2>Performance <span class="sub">from StarMaster</span></h2>
     <div class="pgrid fill">
     </div>
   </section>
-  <section class="card side"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
+  <section class="card side" id="fCtlCard"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
     <div class="controls fill" style="grid-template-columns:repeat(auto-fit,minmax(7rem,1fr))"><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="flashlight"><b>Flashlight</b><kbd></kbd><em></em></button><button data-act="helmet"><b>Helmet</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
@@ -618,17 +590,58 @@ const SCREENS = { "": "All-in-one", mfd: "MFD", left: "Left", center: "Centre", 
 const scrStore = { get() { try { return localStorage.getItem("sm_screen") || ""; } catch (e) { return ""; } }, set(v) { try { localStorage.setItem("sm_screen", v); } catch (e) {} } };
 const scrUrl = (location.search.match(/[?&](mfd|left|right|center|centre)(?=[&=]|$)/) || [])[1];
 let scr = scrUrl === "centre" ? "center" : scrUrl || scrStore.get(); if (!(scr in SCREENS)) scr = "";
-const mfd = scr === "mfd", split = scr === "left" || scr === "right";   // split = the cards live in Left / Right's own grid
 document.getElementById("viewLink").textContent = SCREENS[scr];
 if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.classList.add("scr-" + scr); document.title = "StarMaster " + SCREENS[scr]; }
-if (mfd) { document.getElementById("shipView").classList.add("hidden"); document.getElementById("mfdView").classList.remove("hidden"); }
-if (split) {
-  const view = document.getElementById(scr + "View"), cm = document.getElementById("rCm");
-  (scr === "left" ? ["mPips", "mPower", "mShields", "cFlight", "cEvents"] : ["cWeapons", "rCm", "cLamps", "mMfd"])   // v164: Flight + Status here, Shields to Centre
-    .forEach(id => view.appendChild(document.getElementById(id)));
-  if (scr !== "right") cm.remove();
-  document.getElementById("shipView").classList.add("hidden"); view.classList.remove("hidden");
-} else document.getElementById("rCm").remove();
+// v169: screens are DATA. A layout = pages (ship / foot / always); a page = a grid (columns + row weights per orientation:
+// land, port, and phone = portrait up to 600 px wide, falling back to port) and panels placed on it as [x, y, w, h] in grid
+// cells (1-based). Panels are the cards in the markup, by id; a card not on the shown page waits in a hidden stash so
+// render() can still update it. These defaults reproduce the v168 screens; the Screen Designer (next) will edit copies.
+const L = (cols, ...rows) => ({ cols, rows }), ones = n => Array(n).fill(1);
+const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(15, 1, 1, 1), port: L(15, 1, 1, 1, 1), phone: L(6, ...ones(5)), panels: [
+  ["fHealthCard", [1, 1, 3, 1], [1, 1, 3, 1], [1, 1, 2, 1]], ["fHungerCard", [4, 1, 3, 1], [4, 1, 3, 1], [3, 1, 2, 1]],
+  ["fThirstCard", [7, 1, 3, 1], [7, 1, 3, 1], [5, 1, 2, 1]], ["fOxyCard", [10, 1, 3, 1], [10, 1, 3, 1], [1, 2, 2, 1]],
+  ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fTempCard", [1, 2, 5, 1], [1, 2, 5, 1], [5, 2, 2, 1]],
+  ["fEnvCard", [6, 2, 5, 1], [6, 2, 5, 1], [1, 3, 3, 1]], ["fStatusCard", [11, 2, 5, 1], [11, 2, 5, 1], [4, 3, 3, 1]],
+  ["fPerfCard", [1, 3, 10, 1], [1, 3, 15, 1], [1, 4, 6, 1]], ["fCtlCard", [11, 3, 5, 1], [1, 4, 15, 1], [1, 5, 6, 1]] ] };
+const LAYOUTS = {
+  "": { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, .78, 1.22), port: L(3, 1, 1, 1, 1), phone: L(2, ...ones(7)), panels: [
+    ["cFuel", [1, 1, 1, 1], [2, 1, 1, 1], [1, 2, 1, 1]], ["cFlight", [2, 1, 1, 1], [1, 1, 1, 1], [1, 1, 2, 1]],
+    ["cEvents", [3, 1, 1, 1], [2, 4, 1, 1], [2, 6, 1, 1]], ["cPilot", [4, 1, 1, 1], [3, 1, 1, 1], [2, 2, 1, 1]],
+    ["cPower", [1, 2, 1, 1], [3, 2, 1, 1], [1, 4, 1, 1]], ["cLamps", [2, 2, 2, 1], [1, 2, 2, 1], [1, 3, 2, 1]],
+    ["cAssist", [4, 2, 1, 1], [1, 3, 1, 1], [2, 4, 1, 1]], ["cPerf", [1, 3, 1, 1], [3, 3, 1, 1], [2, 5, 1, 1]],
+    ["cWeapons", [2, 3, 1, 1], [2, 3, 1, 1], [1, 5, 1, 1]], ["cShields", [3, 3, 1, 1], [1, 4, 1, 1], [1, 6, 1, 1]],
+    ["cControls", [4, 3, 1, 1], [3, 4, 1, 1], [1, 7, 2, 1]] ] }, FOOT_PAGE] },
+  center: { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, 1), port: L(3, 1.25, 1, .9), phone: L(2, ...ones(4)), panels: [
+    ["cShields", [1, 1, 2, 1], [1, 1, 2, 1], [1, 1, 2, 1]], ["cFuel", [3, 1, 1, 1], [3, 1, 1, 1], [1, 2, 1, 1]],
+    ["cPilot", [4, 1, 1, 1], [1, 2, 1, 1], [2, 2, 1, 1]], ["cAssist", [1, 2, 1, 1], [2, 2, 1, 1], [1, 3, 1, 1]],
+    ["cPerf", [2, 2, 1, 1], [3, 2, 1, 1], [2, 3, 1, 1]], ["cControls", [3, 2, 2, 1], [1, 3, 3, 1], [1, 4, 2, 1]] ] }, FOOT_PAGE] },
+  left: { pages: [{ id: "main", when: "always", view: "leftView", land: L(6, .9, 1.1), port: L(2, .95, .8, 1.45), panels: [
+    ["mPips", [1, 1, 4, 1], [1, 1, 2, 1]], ["mPower", [5, 1, 2, 1], [1, 2, 1, 1]], ["mShields", [1, 2, 2, 1], [2, 2, 1, 1]],
+    ["cFlight", [3, 2, 2, 1], [1, 3, 1, 1]], ["cEvents", [5, 2, 2, 1], [2, 3, 1, 1]] ] }] },
+  right: { pages: [{ id: "main", when: "always", view: "rightView", land: L(6, 1.3, 1), port: L(2, 1.4, .6, .8, 1), panels: [
+    ["cWeapons", [1, 1, 4, 1], [1, 1, 2, 1]], ["rCm", [5, 1, 2, 1], [1, 2, 2, 1]], ["cLamps", [1, 2, 3, 1], [1, 3, 2, 1]],
+    ["mMfd", [4, 2, 3, 1], [1, 4, 2, 1]] ] }] },
+  mfd: { pages: [{ id: "main", when: "always", view: "mfdView", land: L(3, 1.3, 1), port: L(2, 1.35, 1, .8), panels: [
+    ["mPips", [1, 1, 2, 1], [1, 1, 2, 1]], ["mPower", [3, 1, 1, 1], [1, 2, 1, 1]], ["mShields", [1, 2, 1, 1], [2, 2, 1, 1]],
+    ["mMfd", [2, 2, 2, 1], [1, 3, 2, 1]] ] }] } };
+const VIEWS = ["shipView", "footView", "mfdView", "leftView", "rightView"];
+const stash = document.createElement("div"); stash.id = "stash"; stash.hidden = true; document.body.appendChild(stash);
+const layout = LAYOUTS[scr] || LAYOUTS[""];
+let layoutKey = "", layoutFoot = false;
+const layoutBucket = () => innerWidth > innerHeight ? "land" : innerWidth <= 600 ? "phone" : "port";
+function applyLayout(onFoot) {
+  layoutFoot = !!onFoot;
+  const page = layout.pages.find(p => p.when === (onFoot ? "foot" : "ship")) || layout.pages.find(p => p.when === "always") || layout.pages[0];
+  const b = layoutBucket(), key = page.id + "/" + b; if (key === layoutKey) return; layoutKey = key;
+  const gi = { land: 0, port: 1, phone: 2 }[b], grid = page[b] || page.port || page.land, view = document.getElementById(page.view);
+  VIEWS.forEach(v => { const el = document.getElementById(v); [...el.children].forEach(c => { if (c.classList.contains("card")) stash.appendChild(c); }); el.classList.toggle("hidden", v !== page.view); });
+  view.style.gridTemplateColumns = "repeat(" + grid.cols + ", minmax(0, 1fr))";
+  view.style.gridTemplateRows = grid.rows.map(f => "minmax(0, " + f + "fr)").join(" ");
+  page.panels.forEach(p => { const el = document.getElementById(p[0]); if (!el) return; const c = p[1 + gi] || p[2] || p[1];
+    el.style.gridArea = c[1] + " / " + c[0] + " / span " + c[3] + " / span " + c[2]; view.appendChild(el); });
+}
+addEventListener("resize", () => applyLayout(layoutFoot));
+applyLayout(false);
 { const menu = document.getElementById("scrMenu");
   menu.querySelectorAll("a[data-scr]").forEach(a => { const v = a.dataset.scr; a.classList.toggle("cur", v === scr);
     a.href = "./" + (v || demo ? "?" + [demo ? "demo" : "", v].filter(Boolean).join("&") : "");
@@ -978,7 +991,7 @@ function render(d) {
 
   // v109: on foot / EVA -> the on-foot view (health big); in a vehicle seat -> the ship view
   const onFoot = connected && !st;
-  $("footView").classList.toggle("hidden", mfd || split || !onFoot); $("shipView").classList.toggle("hidden", mfd || split || onFoot); $("mfdView").classList.toggle("hidden", !mfd);
+  applyLayout(onFoot);   // v169: which page of this screen's layout, placed from LAYOUTS
   // v155: MFD screen power toggles show the game's live on / off (only when a power message arrived)
   { const pw = st && st.power, pst = (id, v) => ctlState(id, pw ? (v ? "ON" : "OFF") : "", pw && v ? "on" : "");
     pst("pwr_all", pw && pw.powerplants); pst("pwr_eng", pw && pw.engines); pst("pwr_shd", pw && (pw.shield_generators || pw.shield_emitters)); pst("pwr_wpn", pw && pw.weapons); }

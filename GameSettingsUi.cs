@@ -202,7 +202,9 @@ namespace StarMaster {
         }
         // ---------- v160: hide chat / visor HUD on spawn ----------
         bool spawnChatOff, spawnHudOff; TextBlock spawnStatus; string spawnLast = "";
-        int spawnDonePid, spawnSeen;   // the game process we already did it for; when its player data first arrived
+        int spawnSeen;   // when the player data first arrived
+        string spawnDone = null;   // null = not in config yet (first launch of v172): adopt a game that is already running instead of pressing mid-game
+          // v172: the game process we already did it for (pid:start ticks), in config so a StarMaster restart (an update) mid-game doesn't press the keys again and turn chat back on
         bool SpawnWanted { get { return spawnChatOff || spawnHudOff; } }
         FrameworkElement SpawnRow(string label, string sub, bool on, Action<bool> changed) {
             Grid g = new Grid { Margin = new Thickness(0, 14, 0, 0) };
@@ -223,15 +225,16 @@ namespace StarMaster {
         void SpawnTick() {
             if (!SpawnWanted) return;
             if (!GrpcStream.Running) GrpcStream.Start();
-            int pid = 0;
-            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) pid = ps[0].Id; } catch { }
-            if (pid == 0) { spawnSeen = 0; return; }
-            if (pid == spawnDonePid) return;
+            int pid = 0; string key = "";
+            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) { pid = ps[0].Id; key = pid.ToString(); try { key += ":" + ps[0].StartTime.ToUniversalTime().Ticks; } catch { } } } catch { }
+            if (pid == 0) { spawnSeen = 0; if (spawnDone == null) spawnDone = ""; return; }
+            if (spawnDone == null) { spawnDone = key; SaveConfig(); return; }
+            if (key == spawnDone) return;
             if (!LiveState.ActorFresh(3000)) { spawnSeen = 0; return; }
             int now = Environment.TickCount;
             if (spawnSeen == 0) { spawnSeen = now; return; }
             if (unchecked(now - spawnSeen) < 8000 || Native.ActiveProcessName() != "StarCitizen") return;
-            spawnDonePid = pid;
+            spawnDone = key; SaveConfig();
             bool chat = spawnChatOff, hud = spawnHudOff;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 List<string> done = new List<string>(), fail = new List<string>();

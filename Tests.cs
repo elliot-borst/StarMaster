@@ -205,6 +205,19 @@ namespace StarMaster {
                 string off = Telemetry.SetCfg(on, false);
                 Check(!Telemetry.CfgOn(off) && off.Contains("grpc.client.server.enabled = 0"), "tel: SetCfg(false) switches both to 0");
                 Check(!Telemetry.CfgOn("grpc.client.server.enabled = 1\n"), "tel: only one of the two CVars = off");
+                // v181 (5.0): the telemetry passphrase
+                string np = Telemetry.NewPass();
+                Check(np.Length == 24 && Telemetry.ValidPass(np) && np != Telemetry.NewPass(), "tel: NewPass makes a valid random passphrase");
+                Check(!Telemetry.ValidPass("") && !Telemetry.ValidPass("has space") && !Telemetry.ValidPass(new string((char)97, 129)) && Telemetry.ValidPass(new string((char)97, 128)) && !Telemetry.ValidPass("caf\u00e9"), "tel: ValidPass = 1-128 printable ASCII, no spaces");
+                string wp = Telemetry.SetPass(on, "Abc123");
+                Check(Telemetry.ReadPass(wp) == "Abc123" && wp.Contains("server.game.telemetry.passphrase = Abc123") && Telemetry.CfgOn(wp), "tel: SetPass writes the passphrase, keeps the rest");
+                Check(Telemetry.ReadPass(Telemetry.SetPass(wp, "Other")) == "Abc123", "tel: SetPass keeps a passphrase that is already there");
+                Check(Telemetry.ReadPass("server.game.telemetry.passphrase = \"Quoted1\"\n") == "Quoted1" && Telemetry.ReadPass("server.game.telemetry.passphrase =\n") == null && Telemetry.ReadPass("x = 1\n") == null, "tel: ReadPass strips quotes, empty = none");
+                Check(Telemetry.ReadPass("server.game.telemetry.passphrase = a\nserver.game.telemetry.passphrase = b\n") == "b", "tel: ReadPass last assignment wins");
+                byte[] tr = System.Text.Encoding.ASCII.GetBytes("\u0000\u000bgrpc-status\u000216");
+                Check(GrpcStream.Refusal(tr, 0, tr.Length, true).Contains("refused StarMaster") && GrpcStream.Refusal(tr, 0, tr.Length, false).Contains("wants a passphrase"), "tel: grpc-status 16 = passphrase refused / missing");
+                byte[] tr14 = System.Text.Encoding.ASCII.GetBytes("\u0000\u000bgrpc-status\u000214");
+                Check(GrpcStream.Refusal(tr14, 0, tr14.Length, true).Contains("no passphrase yet") && GrpcStream.Refusal(new byte[] { 0x88 }, 0, 1, true).Contains("refused"), "tel: grpc-status 14 / unreadable status");
                 Check(GameSettings.Find("WindowMode").Default == "0" && GameSettings.Find("VSync").Default == "1" && GameSettings.Find("Upscaling").Default == "0", "gs: verified defaults");
             }
 

@@ -1195,16 +1195,19 @@ const shInfo = (pw, lv, hull, onS) => { shMid(pw, hull); const box = $("shInfo")
   const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];
   tile("Generators", ...onOff("shield_generators")); tile("Emitters", ...onOff("shield_emitters"));
   if (hull != null) tile("Hull " + Math.round(hull * 100) + "%", hull < 0.25 ? "CRITICAL" : hull < 0.5 ? "DAMAGED" : "OK", hull < 0.25 ? "alert" : hull < 0.5 ? "warn" : "on"); };   // v173: 5.0 hull health
-// v173 (5.0): shield level + per-face values (0..1). The game's face order isn't known yet, so faces are numbered, not named.
+// v173 (5.0): shield level + per-face values (0..1). v181: RSI's SDK docs give the order - Front, Back, Left, Right - and the
+// count: 1 (bubble), 2 (front / back) or 4 (quadrant). Tiles shF0..3 are Front, Left, Right, Rear.
 const FACE_NAMES = ["Front", "Left", "Right", "Rear"];
+const FACE_OF = { 1: [0, 0, 0, 0], 2: [0, -1, -1, 1], 4: [0, 2, 3, 1] };   // tile -> index in the game's faces list
 function shieldFaces(sh) {
   const faces = sh && Array.isArray(sh.faces) ? sh.faces : null, lvl = sh ? sh.level : undefined, has = !!sh;
-  for (let i = 0; i < 4; i++) { const el = $("shF" + i); if (!el) continue; const v = faces && i < faces.length ? faces[i] : null;
-    el.classList.toggle("ph", v == null); el.querySelector("span").textContent = faces ? (i < faces.length ? "Face " + (i + 1) : "--") : FACE_NAMES[i];
+  const map = faces ? (FACE_OF[faces.length] || [0, 2, 3, 1]) : null;
+  for (let i = 0; i < 4; i++) { const el = $("shF" + i); if (!el) continue; const k = map ? map[i] : -1, v = k >= 0 && k < faces.length ? faces[k] : null;
+    el.classList.toggle("ph", v == null); el.querySelector("span").textContent = FACE_NAMES[i];
     el.querySelector("b").textContent = v == null ? "--" : pct(v); setBarEl(el.querySelector(".bar"), v == null ? 0 : v);
     el.querySelector(".bar").className = "bar" + (v == null ? "" : v < 0.25 ? " bad" : v < 0.5 ? " warn" : " good"); }
   const L = $("shLevel"); if (L) { L.classList.toggle("hidden", !has); L.textContent = has ? pct(lvl || 0) : ""; }
-  const sub = $("shSub"); if (sub) sub.textContent = !has ? "HP not sent by the game yet" : faces ? faces.length + " face" + (faces.length === 1 ? "" : "s") + " · order not confirmed yet" : "level";
+  const sub = $("shSub"); if (sub) sub.textContent = !has ? "HP not sent by the game yet" : faces ? (faces.length === 1 ? "bubble shield" : faces.length === 2 ? "front / back" : faces.length + " faces") : "level";
 }
 const setBarEl = (bar, f) => { if (!bar) return; const i = bar.querySelector("i"); if (i) i.style.width = Math.max(0, Math.min(1, f || 0)) * 100 + "%"; };
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed Limiter"],["ifcs_cruise_mode","Cruise Control"],["ifcs_proximity_assist","Proximity Assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity"],["ifcs_wind_compensation","Wind"]];
@@ -1360,7 +1363,8 @@ function render(d) {
   // v157: one word in the header; tap the pill to read the full reason
   connReason = connected ? "" : (d.status || "Waiting for the game");
   $("connPill").title = connReason;
-  connWord = connected ? "Live" : "Offline"; setDark(!connected); if (!demo || connected) smSet("Connected", "on");
+  const gs = g(d, "game.state");   // v181 (5.0): 1 main menu, 2 loading, 3 in game
+  connWord = !connected ? "Offline" : gs === 1 || gs === "FRONT_END" ? "Main menu" : gs === 2 || gs === "LOADING" ? "Loading" : "Live"; setDark(!connected); if (!demo || connected) smSet("Connected", "on");
   if (!connShowing) $("connText").textContent = connWord;
   $("clock").textContent = d.time || "--:--:--";
   const st = g(d, "vehicle.state"), actor = d.actor || {};

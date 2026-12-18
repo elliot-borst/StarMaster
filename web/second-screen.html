@@ -55,7 +55,10 @@ html.dark, html.dark body { background: #000; }
 body { background-image: var(--bgimg, none); } body.dark { background-image: none !important; }   /* v172: a theme's backdrop gradient */
 body.dark main { display: none !important; }
 body.dark header { flex: 1; display: flex; align-items: center; justify-content: center; }
-body.dark header > :not(#connPill):not(#smPill) { display: none !important; } body.dark header { gap: .8rem; }
+body.dark header > :not(#connPill):not(#smPill):not(#dzOpenRow) { display: none !important; } body.dark header { gap: .8rem; flex-wrap: wrap; align-content: center; }
+/* v175: a Customise button under the two status pills while the screen is dark, so a layout can be designed without the game */
+#dzOpenRow { display: none; } body.dark:not(.designing) #dzOpenRow { display: flex; flex-basis: 100%; justify-content: center; }
+#dzOpenRow button { font: inherit; font-size: max(.9rem, var(--minfs)); min-width: 11.5rem; padding: .55rem 1rem; border-radius: .6rem; background: #000; border: 1px solid #2a222e; color: #8a7f90; cursor: pointer; }
 body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: center; background: #000; border-color: #2a222e; color: #8a7f90; }
 #plrText, #connText { overflow: hidden; text-overflow: ellipsis; }
 .dot { width: .6rem; height: .6rem; border-radius: 50%; background: var(--faint); flex: none; }
@@ -485,6 +488,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <span class="pill" id="plrPill" title="Where you are and your seat"><span id="plrText">--</span></span>
   <span class="pill" id="clock">--:--:--</span>
   <button class="pill" id="viewLink" type="button" title="Screen setup">All-in-one</button>
+  <div id="dzOpenRow"><button type="button" id="dzOpen" title="Design this screen - works without the game">Customise</button></div>
 </header>
 
 <!-- v156: screen setup menu (the header pill opens it) -->
@@ -1139,6 +1143,7 @@ function startDesign() {
     a.href = "./" + (v || demo ? "?" + [demo ? "demo" : "", v].filter(Boolean).join("&") : "");
     a.addEventListener("click", () => scrStore.set(v)); });
   { const a = document.getElementById("designLink"); if (a) a.href = designUrl(true); }
+  { const o = document.getElementById("dzOpen"); if (o) o.onclick = () => { location.href = designUrl(true); }; }
   // v172: theme picker - applies here at once and is saved in StarMaster with the layouts, so every screen follows
   { const g = document.getElementById("thGrid");
     Object.keys(THEMES).forEach(id => { const x = THEMES[id], b = document.createElement("button"); b.type = "button"; b.dataset.th = id; b.title = x[0];

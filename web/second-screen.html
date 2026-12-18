@@ -164,6 +164,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 #footView .controls button b { grid-column: 1; grid-row: 2; font-size: 1.05rem; } #footView .controls button em { grid-row: 3; } #footView .controls button kbd { grid-row: 4; }
 .controls button .ic { grid-column: 1; grid-row: 1; font-size: 1.2rem; color: var(--dim); transition: color .15s; }
 .controls button b { grid-column: 2; grid-row: 1; font-size: .95rem; font-weight: 600; line-height: 1.1; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.scr-center .controls button b { white-space: normal; text-overflow: clip; text-wrap: balance; }   /* v179: narrow Centre buttons wrap between words instead of cutting Landing Gear / Night Vision */
 .controls button em { font: 700 .66rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--faint); white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: .3rem; max-width: 100%; }
 .controls button em:empty { display: none; }
 .controls button em::before { content: ""; width: .6rem; height: .6rem; border-radius: 50%; background: var(--line2); flex: none; }
@@ -446,8 +447,11 @@ body.scr-center #shipView .controls button:last-child { grid-column: auto; }
 /* Shields card: faces + (Centre only) a column of what the game does send - generators, emitters (+ hull on 5.0) */
 .shwrap { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45rem; } .shwrap > .shgrid { min-height: 0; }
 .shinfo { display: none; }
-body.scr-center .shwrap { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); }
-body.scr-center .shinfo { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, minmax(0, 1fr)); }
+/* v179 (owner): Centre - generators / emitters sit inside the middle Shields tile, hull (5.0) in the bottom-right corner, the cross centred in the card */
+body.scr-center .shwrap { justify-items: center; } body.scr-center .shgrid { width: 100%; max-width: 40rem; height: 100%; }
+.shsys { display: none; } body.scr-center .shsys { display: flex; flex-wrap: wrap; justify-content: center; gap: .1rem .6rem; }
+.shsys em { font-size: .62rem; } .shsys em.on { color: var(--good); } .shsys em.on::before { background: var(--good); box-shadow: 0 0 .4rem var(--good); }
+#shHull b { font-size: 1.15rem; }
 body.scr-center .shgrid b { font-size: 2rem; } body.scr-center .shgrid span { font-size: .95rem; } body.scr-center .shgrid .bar { height: .6rem; }
 body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
 .psys > div.warn { border-color: var(--warn); } .psys > div.warn em { color: var(--warn); } .psys > div.warn em::before { background: var(--warn); } .psys > div.warn b { color: var(--text); }
@@ -606,9 +610,10 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
     <div class="shwrap fill"><div class="shgrid">
       <div class="ph" id="shF0" style="grid-area:1/2"><span>Front</span><b>--</b><div class="bar"><i></i></div></div>
       <div class="ph" id="shF1" style="grid-area:2/1"><span>Left</span><b>--</b><div class="bar"><i></i></div></div>
-      <div style="grid-area:2/2"><span>Shields</span><b id="shLevel" class="hidden"></b><em id="shState"></em></div>
+      <div style="grid-area:2/2" class="shmid"><span>Shields</span><b id="shLevel" class="hidden"></b><em id="shState"></em><div class="shsys" id="shSys"></div></div>
       <div class="ph" id="shF2" style="grid-area:2/3"><span>Right</span><b>--</b><div class="bar"><i></i></div></div>
       <div class="ph" id="shF3" style="grid-area:3/2"><span>Rear</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="hidden" id="shHull" style="grid-area:3/3"><span>Hull</span><b></b><div class="bar"><i></i></div></div>
     </div><div class="shinfo psys" id="shInfo"></div></div>
   </section>
 
@@ -1176,8 +1181,15 @@ const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool"
 // the game sends no quantum-drive power state, so there is no Quantum tile. Power plant first = the big tile on the left.
 const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
 const powerOn = (pw, ks) => ks.some(k => pw[k]);
+// v179: Centre - generators / emitters inside the middle tile, hull in the corner tile
+const shMid = (pw, hull) => { const s = $("shSys"); if (s) { s.textContent = "";
+    [["Gen", "shield_generators"], ["Emit", "shield_emitters"]].forEach(([n, k]) => { const e = document.createElement("em");
+      const on = pw ? !!pw[k] : null; e.textContent = n; e.title = (n === "Gen" ? "Shield generators " : "Shield emitters ") + (on == null ? "--" : on ? "on" : "off"); if (on) e.className = "on"; s.appendChild(e); }); }
+  const h = $("shHull"); if (!h) return; h.classList.toggle("hidden", hull == null || !document.body.classList.contains("scr-center"));
+  if (hull != null) { h.querySelector("b").textContent = Math.round(hull * 100) + "%"; const i = h.querySelector(".bar i"); i.style.width = Math.max(0, Math.min(1, hull)) * 100 + "%";
+    h.querySelector(".bar").className = "bar" + (hull < 0.25 ? " bad" : hull < 0.5 ? " warn" : ""); } };
 // v164: Shields card side column (Centre) - the shield data the game does send
-const shInfo = (pw, lv, hull, onS) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
+const shInfo = (pw, lv, hull, onS) => { shMid(pw, hull); const box = $("shInfo"); if (!box) return; box.textContent = "";
   const tile = (name, word, cls) => { const e = document.createElement("div"); e.className = cls; const b = document.createElement("b"); b.textContent = name;
     const m = document.createElement("em"); m.textContent = word; e.appendChild(b); e.appendChild(m); box.appendChild(e); };
   const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];

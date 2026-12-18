@@ -95,6 +95,7 @@ namespace StarMaster {
             gsTimer.Tick += delegate { GsStatus(); };
             StartVisorAutoBind();
             Loaded += delegate { TelRefresh(); };   // sets the top-bar telemetry switch from the real files
+            GrpcStream.PassSource = TelPassForGame;   // v181: 5.0 passphrase
             Loaded += delegate { ScreenInit(); };   // v106: the second-screen web page (starts if it was on)
             Loaded += delegate { VoiceInit(); };    // v146: voice alerts (start if they were on)
             gsTimer.Tick += delegate { if (voicePanel != null && voicePanel.Visibility == Visibility.Visible) VoiceRefresh(); };
@@ -246,7 +247,27 @@ namespace StarMaster {
             });
         }
         // ---------- Telemetry (v103): the game's local telemetry service, used by live HUD / second-screen tools ----------
-        Action<bool> telSet, telHeaderSet; TextBlock telCfgLine, telEnvLine, telStatus; Border telCfgDot, telEnvDot;
+        Action<bool> telSet, telHeaderSet; TextBlock telCfgLine, telEnvLine, telPassLine, telStatus; Border telCfgDot, telEnvDot, telPassDot;
+        // v181 (Star Citizen 5.0): StarMaster's telemetry passphrase (config tel_pass), written into user.cfg with the switch
+        string telPass = "";
+        string TelPass() { if (!Telemetry.ValidPass(telPass)) { telPass = Telemetry.NewPass(); SaveConfig(); } return telPass; }
+        // the passphrase the running game uses: its channel's user.cfg, else ours (called by GrpcStream on each connect, off the UI thread)
+        string TelPassForGame() {
+            try { string dir = ScreenDir(); string p = dir == null ? null : Path.Combine(dir, "user.cfg"); if (p != null && File.Exists(p)) { string pp = Telemetry.ReadPass(File.ReadAllText(p)); if (pp != null) return pp; } } catch { }
+            return Telemetry.ValidPass(telPass) ? telPass : null;
+        }
+        // players who switched telemetry on before v181 get a passphrase too (only while the game is closed)
+        void TelPassMigrate() {
+            if (scRoot == null || ScRunning()) return;
+            string root = scRoot.Text.Trim();
+            foreach (string ch in TelChannels()) {
+                try {
+                    string p = Path.Combine(root, ch, "user.cfg"); if (!File.Exists(p)) continue;
+                    string text = File.ReadAllText(p);
+                    if (Telemetry.CfgOn(text) && Telemetry.ReadPass(text) == null) File.WriteAllText(p, Telemetry.SetPass(text, TelPass()));
+                } catch { }
+            }
+        }
         FrameworkElement TelemetryPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
             StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
@@ -262,6 +283,8 @@ namespace StarMaster {
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
             lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
             lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); ((TextBlock)telEnvLine).MaxWidth = 560;
+            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); ((TextBlock)telPassLine).MaxWidth = 560;
+            telPassLine.ToolTip = "Star Citizen 5.0 only lets apps read telemetry with this passphrase. StarMaster puts it in user.cfg for you; other apps (such as RSI's Telemetry Viewer) need it too.";
             s.Children.Add(lines);
             telStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
             s.Children.Add(Note("After switching it on or off, fully quit the RSI Launcher (from the tray too) and start it again - the game only picks up the Windows setting from a freshly started launcher. Can't be changed while the game is running."));
@@ -417,6 +440,12 @@ namespace StarMaster {
             telCfgLine.Text = "user.cfg: " + (on.Count + off.Count == 0 ? "no channels found" : (on.Count > 0 ? "on for " + string.Join(", ", on.ToArray()) : "off") + (on.Count > 0 && off.Count > 0 ? "  ·  off for " + string.Join(", ", off.ToArray()) : ""));
             telEnvDot.Background = env ? Ui.Good : Ui.Faint;
             telEnvLine.Text = "Windows setting (" + Telemetry.EnvVar + "): " + (env ? "on" : "off");
+            if (telPassLine != null) {
+                string pp = null;
+                foreach (string ch in on) { try { pp = Telemetry.ReadPass(File.ReadAllText(Path.Combine(root, ch, "user.cfg"))); } catch { } if (pp != null) break; }
+                telPassDot.Background = pp != null ? Ui.Good : Ui.Faint;
+                telPassLine.Text = "Passphrase (Star Citizen 5.0): " + (pp ?? (on.Count > 0 ? "not set yet - it's added once the game is closed" : "set when you switch telemetry on"));
+            }
             telSet(cfgAll && env);
         }
         void TelWrite(bool on, bool fromHeader) {
@@ -432,7 +461,8 @@ namespace StarMaster {
                 try {
                     string p = Path.Combine(root, ch, "user.cfg");
                     string text = File.Exists(p) ? File.ReadAllText(p) : "";
-                    File.WriteAllText(p, Telemetry.SetCfg(text, on)); n++;
+                    text = Telemetry.SetCfg(text, on); if (on) text = Telemetry.SetPass(text, TelPass());   // v181: 5.0 needs a passphrase
+                    File.WriteAllText(p, text); n++;
                 } catch (Exception ex) { err = ch + ": " + ex.Message; }
             }
             try { Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
@@ -466,6 +496,7 @@ namespace StarMaster {
         }
         void VisorAutoBind() {
             if (scRoot == null || ScRunning()) return;
+            TelPassMigrate();
             // Visor HUD -> Left Arrow (v102); skipped while StarMaster's own overlay hotkey is Left (it would swallow the key)
             string visor = visorAutoDone, doors = doorsAutoDone;
             if (!(monHotkeyOn && string.Equals(monHotkey, "Left", StringComparison.OrdinalIgnoreCase)))

@@ -438,8 +438,30 @@ namespace StarMaster {
             s.Write(h, 0, 9); if (len > 0) s.Write(payload, 0, len);
         }
         static byte[] U32(int v) { return new byte[] { (byte)((v >> 24) & 0x7F), (byte)(v >> 16), (byte)(v >> 8), (byte)v }; }
-        static void Lit(List<byte> blk, byte prefix, string value) {   // HPACK literal value (no Huffman), lengths here are < 127
-            byte[] v = Encoding.ASCII.GetBytes(value); blk.Add(prefix); blk.Add((byte)v.Length); blk.AddRange(v);
+        static void Lit(List<byte> blk, byte prefix, string value) {   // HPACK literal value (no Huffman)
+            byte[] v = Encoding.ASCII.GetBytes(value); blk.Add(prefix); HInt(blk, v.Length); blk.AddRange(v);
+        }
+        static void HInt(List<byte> blk, int n) {   // HPACK integer with a 7-bit prefix (H bit 0)
+            if (n < 127) { blk.Add((byte)n); return; }
+            blk.Add(127); n -= 127; while (n >= 128) { blk.Add((byte)(n % 128 + 128)); n /= 128; } blk.Add((byte)n);
+        }
+        // v181 (5.0): the passphrase the game wants ("authorization: Bearer <it>"); set by MainWindow (running channel's user.cfg)
+        public static Func<string> PassSource;
+        // a trailers-only answer (no data) = the game refused the call; grpc-status read when it is sent as plain text
+        public static string Refusal(byte[] blk, int off, int len, bool havePass) {
+            int code = -1; byte[] key = Encoding.ASCII.GetBytes("grpc-status");
+            for (int i = off; i + key.Length + 2 <= off + len; i++) {
+                int k = 0; while (k < key.Length && blk[i + k] == key[k]) k++;
+                if (k < key.Length) continue;
+                int p = i + key.Length, l = blk[p]; if ((l & 0x80) != 0 || l < 1 || l > 2 || p + 1 + l > off + len) break;
+                int v = 0; for (int j = 0; j < l; j++) { int d = blk[p + 1 + j] - '0'; if (d < 0 || d > 9) { v = -1; break; } v = v * 10 + d; }
+                code = v; break;
+            }
+            if (code == 16 || (code < 0 && havePass)) return havePass ? "the game refused StarMaster's passphrase - switch Game telemetry off and on in StarMaster, then restart the game" : "the game wants a passphrase - switch Game telemetry off and on in StarMaster, then restart the game";
+            if (code == 14) return "the game has no passphrase yet";
+            if (code == 8) return "too many wrong passphrases - retrying";
+            if (code < 0) return "the game wants a passphrase - switch Game telemetry off and on in StarMaster, then restart the game";
+            return "the game ended the stream (gRPC status " + code + ")";
         }
         static void ReadExact(Stream s, byte[] buf, int n) { int got = 0; while (got < n) { int r = s.Read(buf, got, n - got); if (r <= 0) throw new IOException("connection closed"); got += r; } }
 
@@ -450,6 +472,8 @@ namespace StarMaster {
                 tc.EndConnect(ar); tc.NoDelay = true; tc.ReceiveTimeout = 10000;
                 NetworkStream s = tc.GetStream();
                 object wlock = new object();
+                string pass = null; try { if (PassSource != null) pass = PassSource(); } catch { }
+                bool gotData = false;
                 lock (wlock) {
                     byte[] pre = Encoding.ASCII.GetBytes("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"); s.Write(pre, 0, pre.Length);
                     // SETTINGS: ENABLE_PUSH = 0, INITIAL_WINDOW_SIZE = 2^31-1 (so the stream is never throttled)
@@ -461,6 +485,7 @@ namespace StarMaster {
                     Lit(blk, 0x01, Host + ":" + Port);                   // :authority
                     blk.Add(0x0F); blk.Add(0x10); byte[] ct = Encoding.ASCII.GetBytes("application/grpc"); blk.Add((byte)ct.Length); blk.AddRange(ct);   // content-type (static 31)
                     blk.Add(0x00); blk.Add(2); blk.AddRange(Encoding.ASCII.GetBytes("te")); blk.Add(8); blk.AddRange(Encoding.ASCII.GetBytes("trailers"));
+                    if (!string.IsNullOrEmpty(pass)) { blk.Add(0x0F); Lit(blk, 0x08, "Bearer " + pass); }   // authorization = static 23: 0x0F 0x08, literal not indexed
                     Frame(s, 1, 0x4, 1, blk.ToArray());                // HEADERS, END_HEADERS
                     Frame(s, 0, 0x1, 1, new byte[5]);                  // DATA: empty TelemetryStreamRequest, END_STREAM
                     s.Flush();
@@ -478,13 +503,13 @@ namespace StarMaster {
                     if (type == 0 && sid == 1) {   // DATA
                         int off = 0, n = len;
                         if ((flags & 0x8) != 0) { int pad = payload[0]; off = 1; n = len - 1 - pad; }
-                        acc.Write(payload, off, n); consumed += len;
+                        acc.Write(payload, off, n); consumed += len; gotData = true;
                         if (!Live(g)) return;   // stopped (or restarted) while blocked in a read: drop the frame
                         Drain(acc);
                         if (consumed > (8 << 20)) { lock (wlock) { Frame(s, 8, 0, 0, U32((int)consumed)); Frame(s, 8, 0, 1, U32((int)consumed)); s.Flush(); } consumed = 0; }
                         if ((flags & 0x1) != 0) throw new IOException("the game ended the stream");
                     } else if (type == 1 || type == 9) {   // HEADERS / CONTINUATION (response headers, or trailers = the end)
-                        if ((flags & 0x1) != 0 && sid == 1) throw new IOException("the game ended the stream");
+                        if ((flags & 0x1) != 0 && sid == 1) throw new IOException(gotData ? "the game ended the stream" : Refusal(payload, 0, len, !string.IsNullOrEmpty(pass)));
                     } else if (type == 4) {   // SETTINGS
                         if ((flags & 0x1) == 0) lock (wlock) { Frame(s, 4, 0x1, 0, null); s.Flush(); }
                     } else if (type == 6) {   // PING

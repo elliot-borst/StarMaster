@@ -75,6 +75,19 @@ namespace StarMaster {
             return found;
         }
 
+        // v181: a CVar's text value (last assignment wins, quotes stripped); null when absent or empty
+        public static string ReadStr(string cfgText, string name) {
+            string found = null; if (cfgText == null) return null;
+            foreach (string raw in Normalize(cfgText).Split('\n')) {
+                string key = KeyOf(raw);
+                if (key == null || !string.Equals(key, name, StringComparison.OrdinalIgnoreCase)) continue;
+                string v = raw.Substring(raw.IndexOf('=') + 1).Trim();
+                if (v.Length >= 2 && (v[0] == '"' || v[0] == '\'') && v[v.Length - 1] == v[0]) v = v.Substring(1, v.Length - 2);
+                found = v.Length == 0 ? null : v;
+            }
+            return found;
+        }
+
         // CRLF and lone-CR endings both become LF, so a bare-\r file (old/foreign editors) can't glue
         // two settings into one "line" (which would make Merge silently drop the second one).
         static string Normalize(string text) { return text.Replace("\r\n", "\n").Replace('\r', '\n'); }
@@ -83,7 +96,9 @@ namespace StarMaster {
         // (case-insensitive), drops any later duplicates (the file is last-wins, so a stale duplicate
         // below would defeat the write), appends when absent. Every other line is kept as-is; line
         // endings are normalised to the platform's (same format EnsureLanguageLine writes).
-        public static string Merge(string cfgText, string name, int value) {
+        public static string Merge(string cfgText, string name, int value) { return MergeStr(cfgText, name, value.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
+        // v181: the same, for a text value (the 5.0 telemetry passphrase)
+        public static string MergeStr(string cfgText, string name, string value) {
             string line = name + " = " + value;
             StringBuilder sb = new StringBuilder(); bool replaced = false;
             string[] lines = Normalize(cfgText == null ? "" : cfgText).Split('\n');

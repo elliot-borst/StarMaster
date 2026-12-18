@@ -98,6 +98,23 @@ namespace StarMaster {
             foreach (string n in CVarNames) cfgText = CVars.Merge(cfgText, n, on ? 1 : 0);
             return cfgText;
         }
+        // v181 (Star Citizen 5.0): every call to the telemetry service must send "authorization: Bearer <passphrase>".
+        // The game takes it from this CVar (else it makes one and keeps it in the player's profile, where we can't read it),
+        // so StarMaster writes its own into user.cfg. A passphrase already in the file (the player's own) is kept.
+        public const string PassVar = "server.game.telemetry.passphrase";
+        public static string ReadPass(string cfgText) { string p = CVars.ReadStr(cfgText, PassVar); return ValidPass(p) ? p : null; }
+        public static bool ValidPass(string p) {   // up to 128 printable ASCII characters (RSI's docs)
+            if (string.IsNullOrEmpty(p) || p.Length > 128) return false;
+            foreach (char c in p) if (c < 0x21 || c > 0x7E) return false;   // no spaces either: user.cfg would trim them
+            return true;
+        }
+        public static string SetPass(string cfgText, string pass) { return ReadPass(cfgText) != null ? cfgText : CVars.MergeStr(cfgText, PassVar, pass); }
+        public static string NewPass() {
+            const string abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+            byte[] r = new byte[24]; using (System.Security.Cryptography.RandomNumberGenerator g = System.Security.Cryptography.RandomNumberGenerator.Create()) g.GetBytes(r);
+            char[] c = new char[r.Length]; for (int i = 0; i < r.Length; i++) c[i] = abc[r[i] % abc.Length];
+            return new string(c);
+        }
         public static bool EnvOn() {
             try { string v = Environment.GetEnvironmentVariable(EnvVar, EnvironmentVariableTarget.User); return v != null && v.Trim().ToLowerInvariant() == "true"; } catch { return false; }
         }

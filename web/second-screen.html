@@ -52,6 +52,7 @@ header .logo, header .ship, header #clock { display: none !important; }
 header .pill { justify-content: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: max(.9rem, var(--minfs)); padding: .45rem .8rem; }
 /* v165 (owner): no game = a black screen with just the status pill in the middle (the screens give off no light) */
 html.dark, html.dark body { background: #000; }
+body { background-image: var(--bgimg, none); } body.dark { background-image: none !important; }   /* v172: a theme's backdrop gradient */
 body.dark main { display: none !important; }
 body.dark header { flex: 1; display: flex; align-items: center; justify-content: center; }
 body.dark header > :not(#connPill):not(#smPill) { display: none !important; } body.dark header { gap: .8rem; }
@@ -107,7 +108,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .bar.good i { background: var(--good); } .bar.bad i { background: var(--bad); }
 .lamps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .4rem; }
 .lamp { border-radius: .55rem; display: grid; place-items: center; font: 700 .8rem var(--mono); letter-spacing: .05em; background: var(--inset); border: 1px solid var(--line); color: var(--faint); }
-.lamp.nominal { color: var(--good); border-color: #2c4a35; background: #12201a; }
+.lamp.nominal { color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
 .lamp.minor { color: #1d1500; background: var(--warn); border-color: var(--warn); }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
 .lamp.flash { animation: flash 1s steps(2, start) infinite; }
@@ -115,7 +116,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 @media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert, .big > div.low, .sgrid > div.low { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
-.chip.on { color: var(--good); border-color: #2c4a35; background: #12201a; }
+.chip.on { color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
 .chip.ready { color: var(--text); border-color: var(--line2); background: var(--card2); }
 .chip.off { text-decoration: line-through; }
 /* v123: weapons grouped by type - one full-width row per type, a status light per gun */
@@ -166,7 +167,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .controls button kbd { font: 600 .68rem var(--mono); color: var(--dim); background: var(--inset); border: 1px solid var(--line2); border-bottom-width: 2px; border-radius: .35rem; padding: .05rem .4rem; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .controls button kbd:empty { display: none; }
 .controls button kbd.none { color: var(--warn); border-color: var(--warn); }
-.controls button.on { border-color: #2c4a35; background: #12201a; } .controls button.on em, .controls button.on .ic { color: var(--good); }
+.controls button.on { border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); } .controls button.on em, .controls button.on .ic { color: var(--good); }
 .controls button.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .controls button.alert { border-color: var(--bad); } .controls button.alert em, .controls button.alert .ic { color: var(--bad); } .controls button.alert em::before { background: var(--bad); }
 @media (orientation: portrait) and (max-width: 600px) { .controls button { gap: .1rem; padding: .15rem .25rem; } .controls button { grid-template-columns: minmax(0, auto); } .controls button .ic { display: none; } .controls button b { grid-column: 1; font-size: max(.74rem, var(--minfs)); } .controls button kbd { font-size: .56rem; } .controls button em { font-size: .52rem; } .controls button em::before { width: .45rem; height: .45rem; } }
@@ -242,7 +243,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .psys > div.alert { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .psys > div.alert b, .psys > div.alert em { color: #fff; } .psys > div.alert em::before { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .psys > div.alert { animation: none; } }
-.psys > div.on { border-color: #2c4a35; background: #12201a; }
+.psys > div.on { border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
 .psys > div.on em { color: var(--good); } .psys > div.on em::before { background: var(--good); box-shadow: 0 0 .5rem var(--good); }
 .psys > div.on b { color: var(--text); }
 #power { grid-template-rows: repeat(3, minmax(0, 1fr)); }
@@ -263,12 +264,12 @@ body.designing header { display: none !important; }
 #dzBar { flex: none; order: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem .7rem; padding: .5rem .6rem; background: var(--card); border: 1px solid var(--line2); border-radius: .8rem; font-size: max(.85rem, 13px); }
 #dzBar .grp { display: inline-flex; align-items: center; gap: .35rem; color: var(--dim); }
 #dzBar button, #dzAdd button { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .5rem; padding: .5rem .85rem; min-width: 2.7rem; cursor: pointer; }
-#dzBar button.cur, #dzBar button.pri { border-color: var(--accent); background: #2a1529; font-weight: 650; }
+#dzBar button.cur, #dzBar button.pri { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); font-weight: 650; }
 #dzMsg { flex-basis: 100%; text-align: center; color: var(--warn); min-height: 1.1em; }
 #dzMsg:empty { display: none; }
 #dzLayer { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
 .dzc { position: absolute; border: 1px dashed var(--line2); border-radius: .6rem; }
-.dz { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 2px dashed var(--accent); border-radius: .8rem; background: rgba(30, 12, 30, .72); display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; padding: .45rem; cursor: move; }
+.dz { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 2px dashed var(--accent); border-radius: .8rem; background: color-mix(in srgb, var(--bg) 72%, transparent); display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; padding: .45rem; cursor: move; }
 .dz.drag { border-style: solid; background: rgba(60, 22, 56, .82); z-index: 2; } .dz.bad { border-color: var(--bad); background: rgba(70, 12, 16, .82); }
 .dz span { font-weight: 650; font-size: max(.95rem, 14px); padding: .2rem .5rem; background: var(--card); border-radius: .4rem; }
 .dz button.x { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .5rem; width: 2.4rem; height: 2.4rem; flex: none; cursor: pointer; }
@@ -381,8 +382,15 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #scrMenu .scrRow { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: .5rem; }
 #scrMenu a { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .7rem .5rem; border-radius: .7rem; background: var(--card2); border: 1px solid var(--line2); color: var(--text); text-decoration: none; font-weight: 600; font-size: 1rem; -webkit-tap-highlight-color: transparent; }
 #scrMenu a small { font-weight: 500; font-size: .72rem; color: var(--dim); }
-#scrMenu a.cur { border-color: var(--accent); background: #2a1529; }
+#scrMenu a.cur { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
 #scrMenu .note { text-align: center; }
+/* v172: themes */
+#scrMenu .scrBox { width: min(46rem, 100%); }
+#scrMenu .thGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.2rem, 1fr)); gap: .4rem; }
+#scrMenu .thGrid button { font: inherit; font-size: max(.8rem, 12px); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .45rem .5rem; display: flex; flex-direction: column; align-items: center; gap: .3rem; cursor: pointer; }
+#scrMenu .thGrid button.cur { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); font-weight: 650; }
+#scrMenu .thGrid i { display: flex; gap: .2rem; } #scrMenu .thGrid i b { width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid #ffffff33; }
+#scrMenu .scrBox, #dzAdd .scrBox, #dzBar { background: linear-gradient(var(--card), var(--card)), var(--bg); }   /* v172: opaque even when a theme has see-through panels */
 /* v164 (owner): Centre = Shields (big, room for shield HP when the game sends it) + Fuel, Health, Flight assists, Performance,
    Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
 body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
@@ -448,7 +456,9 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <p class="scrH">Three screens - pick the one this device is</p>
   <div class="scrRow"><a data-scr="left">Left<small>engineering</small></a><a data-scr="center">Centre<small>flight + pilot</small></a><a data-scr="right">Right<small>combat</small></a></div>
   <div class="scrRow"><a id="designLink">Design this screen<small>move, resize, add and remove panels</small></a></div>
-  <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address.</p>
+  <p class="scrH">Theme - every screen</p>
+  <div class="thGrid" id="thGrid"></div>
+  <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address. Themes other than Orchid are from VerseMFD by VerseGuide (MIT).</p>
 </div></div>
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
@@ -668,6 +678,60 @@ applyLayout(false);
 // Edits apply to the shape the device is held in (landscape / portrait / phone). Save stores it in StarMaster
 // (screens.json), so every device showing this screen gets it; Reset goes back to the built-in default.
 const designing = /[?&]design(?=[&=]|$)/.test(location.search);
+/* v172: colour themes. Orchid is StarMaster's own; the rest are the colour sets of VerseMFD's themes (dark variant of the
+   light ones - the screens shouldn't light up a dark room), mapped onto the page's colours. Fields: name, screen, panel,
+   card, line, edge, text, label, dim, accent, lit, ok, warning, danger, ink, backdrop from, backdrop to.
+   VerseMFD themes (https://gitlab.com/verseguide/VerseMFD, themes/ and marketplace/amber):
+   MIT License
+   
+   Copyright (c) 2026 LordSkippy
+   
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+   
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+   
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+*/
+const THEMES = {
+  "orchid": ["Orchid", "#0d0a10", "#19141c", "#211a25", "#3a2f40", "#4d4057", "#f6eef7", "#bcaec4", "#918599", "#e47ad0", "#9b7bff", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1c0f1b", "#0d0a10", "#0d0a10"],
+"default": ["Default","#08111d","#0e1a2b","#12213a","#1c3150","#22395a","#ffffff","#7d92ad","#5d7190","#4db3e3","#4db3e3","#3ddc84","#ffc107","#ff5c8d","#04111f","#0c1828","#060d17"],
+  "bridge": ["Bridge","#000000","#000000","#000000","#ff9966","#664466","#ffcc99","#9999ff","#7a7aaa","#ff9900","#99ccff","#99ccff","#ffcc33","#dd6644","#000000","#000000","#000000"],
+  "cockpit": ["Cockpit","#030c0e","#0a262bd9",null,"#4fd6d0","#4fd6d0","#dcfff2","#4fd6d0bf","#3a7276","#dcfff2","#dcfff2","#8dffb5","#ece8a0","#ff6e4a","#062022","#030c0e","#030c0e"],
+  "frost": ["Frost","#191c3a","#14163a66","#ffffff12","#ffffff4d","#ffffff00","#ffffff","#ffffffc7","#ffffff73","#7df2c6","#7df2c6","#7df2c6","#ffd36b","#ff7a95","#15172e","#1a1446","#0b2747"],
+  "holo": ["Holo","#010409","#03141fb8",null,"#36e8ff","#36e8ff","#e6fdff","#40d4f0b0","#2b7488","#6ff2ff","#6ff2ff","#6dffb0","#ff9a2e","#ff4a6a","#00121a","#010409","#010409"],
+  "neon": ["Neon","#020309","#060c1f66","#2a9dff12","#2a9dff","#2a9dff59","#eaf4ff","#55aaffc8","#34508f","#ff4fc8","#3ab4ff","#3dffd0","#ff4fc8","#ff2a5f","#01030c","#020309","#020309"],
+  "stealth": ["Stealth","#040706","#0d1513","#0a1110","#7df5c4","#7df5c459","#e8fff5","#6fd8b0","#3d5c52","#ff6b5a","#8ff5c8","#8ff5c8","#ffd23a","#ff5f4f","#04100c","#040706","#040706"],
+  "steam": ["Steam","#0e0f10","#25282b","#1b1d20","#ecebe4","#00000000","#f2f1ea","#d6d5cd","#64676b","#ffb000","#7dff6a","#56f06a","#ffb000","#ff3b2f","#101112","#0e0f10","#0e0f10"],
+  "vector": ["Vector","#010701","#3cff6e10","#00000000","#3cff6e","#3cff6e52","#c8ffd4","#2fd45c","#226a34","#8dffaa","#3cff6e","#3cff6e","#e6ff5a","#ff7a4a","#010701","#010701","#010701"],
+  "amber": ["Amber","#070400","#1a0e02b8",null,"#ffb000","#ffb000","#fff1d6","#f0a830b0","#88622b","#ffc23d","#ffc23d","#6dffb0","#ff9a2e","#ff4a6a","#1a0e00","#070400","#070400"],
+  "kawaii": ["Kawaii","#1f1633","#2c2048","#3a2a5c","#ff8cc6","#ff8cc666","#fff0fa","#d4a5d6","#7d6596","#ff7eb9","#ff7eb9","#5be0b0","#ffc35c","#ff6b85","#2b1030","#2a1b47","#140e27"],
+  "mono": ["Mono","#000000","#141414","#101010","#232323","#262626","#f2f2f2","#8c8c8c","#5e5e5e","#ff6a2b","#f2f2f2","#f2f2f2","#d97800","#ff3b30","#000000","#000000","#000000"],
+  "neumorph": ["Neumorph","#2b2f37","#2b2f37","#2b2f37","#3a404b","#00000000","#e6ebf3","#8f99ab","#5a6272","#7b97ff","#7b97ff","#3cc79a","#f0a640","#ff6b7d","#12151a","#2b2f37","#2b2f37"] };
+const THEME_VARS = ["--bg", "--card", "--card2", "--inset", "--line", "--line2", "--text", "--dim", "--faint", "--accent", "--accent2", "--good", "--warn", "--bad", "--ink", "--bgimg"];
+let curTheme = "orchid";
+function applyTheme(id) {
+  if (!THEMES[id]) id = "orchid"; curTheme = id; const st = document.documentElement.style, x = THEMES[id];
+  if (id === "orchid") THEME_VARS.forEach(k => st.removeProperty(k));   // the stylesheet's own values
+  else { const clear = v => /^#[0-9a-f]{6}00$/i.test(v || "");   // a fully transparent edge would hide the tile borders
+    [x[1], x[2], x[3] || x[2], x[1], x[4], clear(x[5]) ? x[4] : x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13], x[14], "linear-gradient(180deg, " + x[15] + ", " + x[16] + ")"]
+      .forEach((v, i) => st.setProperty(THEME_VARS[i], v)); }
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = id === "orchid" ? "#110d13" : x[1];
+  try { localStorage.setItem("sm_theme", id); } catch (e) {}
+  document.querySelectorAll("#thGrid button").forEach(b => b.classList.toggle("cur", b.dataset.th === id));
+}
+try { applyTheme(localStorage.getItem("sm_theme") || "orchid"); } catch (e) {}   // this device's last theme at once, the saved one when it arrives
 let savedLayouts = {}, layoutsStamp = null;
 const clone = o => JSON.parse(JSON.stringify(o));
 const okGrid = g => !!g && Number.isInteger(g.cols) && g.cols >= 1 && g.cols <= 24 && Array.isArray(g.rows) && g.rows.length >= 1 && g.rows.length <= 24
@@ -681,6 +745,7 @@ if (designing) { document.body.classList.add("designing"); document.documentElem
 (location.protocol.startsWith("http") ? fetch("api/layouts", { cache: "no-store" }) : Promise.reject()).then(r => r.ok ? r.json() : {}).then(o => {
   savedLayouts = o && typeof o === "object" && !Array.isArray(o) ? o : {};
   if (validLayout(savedLayouts[scr])) { layout = savedLayouts[scr]; layoutKey = ""; applyLayout(layoutFoot); }
+  applyTheme(typeof savedLayouts._theme === "string" ? savedLayouts._theme : "orchid");
 }).catch(() => {}).then(() => { if (designing) startDesign(); });
 
 function startDesign() {
@@ -795,6 +860,15 @@ function startDesign() {
     a.href = "./" + (v || demo ? "?" + [demo ? "demo" : "", v].filter(Boolean).join("&") : "");
     a.addEventListener("click", () => scrStore.set(v)); });
   { const a = document.getElementById("designLink"); if (a) a.href = designUrl(true); }
+  // v172: theme picker - applies here at once and is saved in StarMaster with the layouts, so every screen follows
+  { const g = document.getElementById("thGrid");
+    Object.keys(THEMES).forEach(id => { const x = THEMES[id], b = document.createElement("button"); b.type = "button"; b.dataset.th = id; b.title = x[0];
+      const dots = document.createElement("i"); [x[1], x[2] && x[2].length > 7 ? x[3] || x[1] : x[2], x[9], x[11]].forEach(c => { const d = document.createElement("b"); d.style.background = c; dots.appendChild(d); });
+      b.appendChild(dots); b.append(x[0]); b.classList.toggle("cur", id === curTheme);
+      b.addEventListener("click", () => { applyTheme(id); const all = clone(savedLayouts); all._theme = id; savedLayouts = all;
+        if (location.protocol.startsWith("http")) fetch("api/layouts", { method: "POST", headers: { "Content-Type": "application/json", "X-StarMaster": "layouts" }, body: JSON.stringify(all) })
+          .then(r => { if (r.ok) layoutsStamp = null; }).catch(() => {}); });
+      g.appendChild(b); }); }
   document.getElementById("viewLink").addEventListener("click", () => menu.classList.remove("hidden"));
   menu.addEventListener("click", ev => { if (ev.target === menu) menu.classList.add("hidden"); }); }
 const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool","COOL"],["qdrv","QDRV"],["radr","RADR"],["prox","PROX"],["hit","HIT"],["misl","MISL"]];

@@ -46,4 +46,6 @@ Licence: [GPL-3.0](LICENSE) © Elliot Borst. (Versions released before 2026-11-2
 
 StarMaster ships [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) (MPL-2.0, unmodified) and its MIT-licensed System.* dependencies in `lib\` — see [`lib\THIRD-PARTY.txt`](lib/THIRD-PARTY.txt). Other integrations are downloaded at runtime, on request, and remain the property of their authors under their own licences: [Intel PresentMon](https://github.com/GameTechDev/PresentMon) (frame rate) and [MrKraken's StarStrings](https://github.com/MrKraken/StarStrings) (localization), plus the [PawnIO](https://pawnio.eu) sensor driver (GPL-2.0), which only the one-time sensor setup installs.
 
+The second screens' colour themes (all but Orchid) use the colour sets of [VerseMFD](https://gitlab.com/verseguide/VerseMFD)'s themes by VerseGuide (MIT); see [`lib\THIRD-PARTY.txt`](lib/THIRD-PARTY.txt).
+
 **Voice Alerts** are a C# port of [SC Betty](https://github.com/TurboSock/sc-betty) by TurboSock (code MIT). The voice clips in `voice\` are SC Betty's sounds, credit **"TurboSock / SC Betty"**, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); see [`voice\CREDITS.txt`](voice/CREDITS.txt).

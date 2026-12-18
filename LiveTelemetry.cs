@@ -231,6 +231,7 @@ namespace StarMaster {
             if (fromGame == null || !fromGame.ContainsKey("TelemetryStreamResponse") || !fromGame.ContainsKey("VehicleState")) return false;
             try { map = Build(fromGame); Source = source; return true; } catch { return false; }
         }
+        public static void ResetBuiltIn() { map = Build(null); enums = new Dictionary<string, Dictionary<long, string>>(); Source = "built in"; loadedKey = null; }
         public static void EnsureFromGame() {
             try {
                 string exe = null;
@@ -243,6 +244,29 @@ namespace StarMaster {
                 Dictionary<string, string> got = ProtoDescriptors.ScanFile(exe, ProtoDescriptors.Prefix);
                 if (!UseGame(got, "game (" + fi.LastWriteTime.ToString("yyyy-MM-dd") + ", " + (got == null ? 0 : got.Count) + " messages)")) Source = "built in (couldn't read the game's)";
             } catch { }
+        }
+        // v174: the words for the enum fields the page gets as numbers (the built-in ones), by path from the stream root,
+        // e.g. "vehicle.state.flight.state.vtol" -> {"3":"DEPLOYED"}. Imported VerseMFD panels compare against the words.
+        // Inside lists the path has no index ("weapons.countermeasures.type"). Empty until the game exe has been read.
+        public static string EnumsJson() {
+            Dictionary<string, object> o = new Dictionary<string, object>();
+            Dictionary<string, Dictionary<int, F>> m = map; Dictionary<string, Dictionary<long, string>> en = enums;
+            Action<string, string, int> walk = null;
+            walk = delegate(string msg, string path, int depth) {
+                Dictionary<int, F> fs; if (depth > 12 || !m.TryGetValue(msg, out fs)) return;
+                foreach (F f in fs.Values) {
+                    string p = path.Length == 0 ? f.Name : path + "." + f.Name;
+                    if (f.Kind == 'm' && f.Msg != null) walk(f.Msg, p, depth + 1);
+                    else if (f.Kind == 'e' && !f.Named && f.Msg != null) {
+                        Dictionary<long, string> ev; if (!en.TryGetValue(f.Msg, out ev)) continue;
+                        Dictionary<string, object> names = new Dictionary<string, object>();
+                        foreach (KeyValuePair<long, string> kv in ev) if (!string.IsNullOrEmpty(kv.Value)) names[kv.Key.ToString(CultureInfo.InvariantCulture)] = kv.Value;
+                        o[p] = names;
+                    }
+                }
+            };
+            walk("TelemetryStreamResponse", "", 0);
+            StringBuilder sb = new StringBuilder(); Json(sb, o); return sb.ToString();
         }
         public static string SpecOf(string msg) {
             Dictionary<int, F> fs; if (!map.TryGetValue(msg, out fs)) return null;
@@ -497,7 +521,7 @@ namespace StarMaster {
         }
         static void Ws(string s, ref int i) { while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n')) i++; }
         static bool Value(string s, ref int i, int depth) {
-            if (depth > 32) return false; Ws(s, ref i); if (i >= s.Length) return false;
+            if (depth > 64) return false; Ws(s, ref i); if (i >= s.Length) return false;
             char ch = s[i];
             if (ch == '{' || ch == '[') {
                 char end = ch == '{' ? '}' : ']'; i++; Ws(s, ref i);
@@ -557,7 +581,7 @@ namespace StarMaster {
         public static Action UpdateRequested;
         // v171: Screen Designer layouts - one JSON object {"<screen>": layout, ...} in screens.json next to the exe
         public static string LayoutsPath;
-        public const int MaxLayouts = 256 * 1024;
+        public const int MaxLayouts = 1024 * 1024;   // v174: 1 MB (was 256 KB) - imported VerseMFD panels live here too
         static readonly object layoutsLock = new object();
         static string layoutsStamp = "0";
         public static string LayoutsStamp { get { return layoutsStamp; } }
@@ -630,6 +654,7 @@ namespace StarMaster {
                 if (path == "/api/layouts") { Send(c, 200, "application/json", ReadLayouts()); return; }
                 if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
                 if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
+                if (path == "/api/enums") { Send(c, 200, "application/json", TelemetrySchema.EnumsJson()); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
                 if (path == "/api/stream") { Stream(c); return; }
                 Send(c, 404, "text/plain", "not found");

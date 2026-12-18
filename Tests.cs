@@ -174,7 +174,18 @@ namespace StarMaster {
                 }                // v171: Screen Designer layouts are checked as JSON before they're stored
                 Check(JsonCheck.IsObject("{}") && JsonCheck.IsObject(" {\"center\":{\"pages\":[{\"id\":\"ship\",\"land\":{\"cols\":4,\"rows\":[1,0.78,1.22e0]}}]},\"x\":[true,false,null,\"a\\\"b\\u00e9\"]}\r\n"), "json: valid layout objects pass");
                 Check(!JsonCheck.IsObject("") && !JsonCheck.IsObject("[]") && !JsonCheck.IsObject("{") && !JsonCheck.IsObject("{}x") && !JsonCheck.IsObject("{\"a\":01}") && !JsonCheck.IsObject("{\"a\":[1,]}") && !JsonCheck.IsObject("{'a':1}") && !JsonCheck.IsObject("{\"a\":\"\n\"}") && !JsonCheck.IsObject("{\"a\":tru}"), "json: broken JSON is refused");
-                Check(!JsonCheck.IsObject(new string('[', 40).Insert(0, "{\"a\":") + new string(']', 40) + "}"), "json: nesting deeper than 32 is refused");
+                Check(JsonCheck.IsObject(new string('[', 40).Insert(0, "{\"a\":") + new string(']', 40) + "}"), "json: imported panels nest deeper than 32 (v174)");
+                Check(!JsonCheck.IsObject(new string('[', 70).Insert(0, "{\"a\":") + new string(']', 70) + "}"), "json: nesting deeper than 64 is refused");
+                // v174: enum words by path for imported VerseMFD panels (built-in enums reach the page as numbers)
+                {
+                    Dictionary<string, string> g = new Dictionary<string, string>();
+                    foreach (string mname in new[] { "TelemetryStreamResponse", "VehicleFrame", "VehicleState", "VehicleFlight" }) g[mname] = TelemetrySchema.SpecOf(mname);
+                    g["VehicleFlightState"] = "1:is_landed:b,2:gear:e:LandingGear,3:vtol:e:LandingGear,4:transformation:e,9:mode:e:NewMode";
+                    g["enum:LandingGear"] = "0=UNSPECIFIED,1=RETRACTED,3=DEPLOYED"; g["enum:NewMode"] = "1=A,2=B";
+                    string ej = TelemetrySchema.UseGame(g, "test") ? TelemetrySchema.EnumsJson() : "not adopted";
+                    Check(ej.Contains("\"vehicle.state.flight.state.vtol\":{") && ej.Contains("\"3\":\"DEPLOYED\"") && !ej.Contains("vehicle.state.flight.state.mode"), "enums: built-in enum paths get their words, new (named) ones don't (" + ej + ")");
+                    TelemetrySchema.ResetBuiltIn();
+                }
                 { string dir = Path.Combine(Path.GetTempPath(), "sm-layouts-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
                   try { SecondScreen.InitLayouts(Path.Combine(dir, "screens.json")); string st0 = SecondScreen.LayoutsStamp;
                     Check(SecondScreen.ReadLayouts() == "{}", "layouts: no file reads as {}");

@@ -395,6 +395,40 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #scrMenu .thGrid button { font: inherit; font-size: max(.8rem, 12px); color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .6rem; padding: .45rem .5rem; display: flex; flex-direction: column; align-items: center; gap: .3rem; cursor: pointer; }
 #scrMenu .thGrid button.cur { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--card)); font-weight: 650; }
 #scrMenu .thGrid i { display: flex; gap: .2rem; } #scrMenu .thGrid i b { width: .8rem; height: .8rem; border-radius: 50%; border: 1px solid #ffffff33; }
+/* v174: imported VerseMFD panels - elements sit at fractions of the panel; text scales with each element (container units) */
+.card.vp { position: relative; }
+.vpbody { position: relative; flex: 1; min-height: 0; }
+.vpe { position: absolute; padding: .15rem; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .1rem; min-width: 0; min-height: 0; overflow: hidden; container-type: size; text-align: center; }
+.vpbox { border: 1px solid var(--line2); border-radius: .5rem; background: var(--inset); }
+.vpfill { border-radius: .5rem; background: var(--card2); }
+.vpe .vpl { font-style: normal; color: var(--dim); font-size: max(min(22cqh, 14cqw, 1rem), var(--minfs)); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vpe .vpv { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; font-size: min(48cqh, 22cqw); line-height: 1; white-space: nowrap; color: var(--text); }
+.vpe .vpn, .vpe .vpt { color: var(--dim); font-size: max(min(30cqh, 10cqw), var(--minfs)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vpe .vpt { color: var(--text); }
+.vpbar { width: 100%; height: max(.4rem, 14cqh); max-height: 1.2rem; background: var(--line); border-radius: .3rem; overflow: hidden; flex: none; }
+.vpbar > div { height: 100%; width: 0; background: var(--accent2); border-radius: .3rem; }
+.vpring { width: min(70cqh, 90cqw); aspect-ratio: 1; border-radius: 50%; transform: rotate(0deg); -webkit-mask: radial-gradient(closest-side, transparent 70%, #000 72%); mask: radial-gradient(closest-side, transparent 70%, #000 72%); order: -1; position: absolute; }
+.vp-gauge .vpv { font-size: min(22cqh, 18cqw); } .vp-gauge .vpl { font-size: max(min(12cqh, 9cqw), 9px); }
+.vptg b { font-size: max(min(26cqh, 12cqw), var(--minfs)); color: var(--text); white-space: nowrap; }
+.vptg em { font-style: normal; font-family: var(--mono, ui-monospace, monospace); font-size: max(min(22cqh, 10cqw), var(--minfs)); color: var(--faint); }
+.vptg.on { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--inset)); } .vptg.on em { color: var(--good); }
+.vp-lamps { display: grid; gap: .25rem; align-content: stretch; }
+.vplamp { border: 1px solid var(--line2); border-radius: .35rem; display: grid; place-items: center; color: var(--faint); font-size: max(min(40cqh, 8cqw), var(--minfs)); font-weight: 700; letter-spacing: .05em; }
+.vplamp.blink { animation: flash .8s steps(1) infinite; }
+.vprows { width: 100%; display: flex; flex-direction: column; gap: .2rem; justify-content: center; flex: 1; min-height: 0; }
+.vplist { width: 100%; display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; align-content: center; font-size: max(.8rem, var(--minfs)); color: var(--text); }
+.vplist.list, .vplist.steps { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+.vpdot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--line2); } .vpdot.lit { background: var(--good); } .vpdot.dim { background: color-mix(in srgb, var(--good) 35%, var(--line2)); }
+.vprow { display: flex; gap: .35rem; align-items: center; text-align: left; white-space: nowrap; overflow: hidden; } .vprow.dim { color: var(--faint); }
+.vprow em { font-style: normal; font-size: .75em; color: var(--faint); border: 1px solid var(--line2); border-radius: .25rem; padding: 0 .25rem; } .vprow em.lit { color: var(--good); border-color: var(--good); }
+.vpe svg { width: 100%; flex: 1; min-height: 0; } .vpe polyline { fill: none; stroke: var(--accent2); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.vph { position: absolute; top: .2rem; left: .45rem; right: .45rem; display: flex; gap: .4rem; font-size: max(.72rem, var(--minfs)); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
+.vph span { margin-left: auto; color: var(--dim); text-transform: none; letter-spacing: 0; }
+.vpe > .vpbody { position: absolute; inset: 1.4rem .3rem .3rem; } .vpe.vpfill > .vpbody, .vpe.vpbox > .vpbody { inset: 1.4rem .35rem .35rem; }
+.vpe:not(:has(> .vph)) > .vpbody { top: .3rem; }
+.vpidle { position: absolute; left: 0; right: 0; top: 45%; text-align: center; padding: .4rem; background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--dim); letter-spacing: .12em; font-weight: 700; }
+#dzAdd .dzImp { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; border-top: 1px solid var(--line); padding-top: .7rem; }
+#dzAdd .dzImp .x { min-width: 0; padding: .3rem .6rem; }
 #scrMenu .scrBox, #dzAdd .scrBox, #dzBar { background: linear-gradient(var(--card), var(--card)), var(--bg); }   /* v172: opaque even when a theme has see-through panels */
 /* v164 (owner): Centre = Shields (big, room for shield HP when the game sends it) + Fuel, Health, Flight assists, Performance,
    Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
@@ -751,9 +785,227 @@ const designUrl = on => "./" + ((on || scr || demo) ? "?" + [demo ? "demo" : "",
 if (designing) { document.body.classList.add("designing"); document.documentElement.classList.add("designing"); }
 (location.protocol.startsWith("http") ? fetch("api/layouts", { cache: "no-store" }) : Promise.reject()).then(r => r.ok ? r.json() : {}).then(o => {
   savedLayouts = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+  const ip = savedLayouts._panels; vpPanels = {};
+  if (ip && typeof ip === "object") Object.keys(ip).forEach(k => { const p = ip[k]; if (p && Array.isArray(p.widgets) && vpId(k) === k) vpPanels[k] = p; });
+  vpBuild();
   if (validLayout(savedLayouts[scr])) { layout = savedLayouts[scr]; layoutKey = ""; applyLayout(layoutFoot); }
   applyTheme(typeof savedLayouts._theme === "string" ? savedLayouts._theme : "orchid");
 }).catch(() => {}).then(() => { if (designing) startDesign(); });
+
+// v174: imported VerseMFD panels. Screen Designer > Add panel > Import a .vmfd file reads the panels in a VerseMFD panel
+// pack (a zip holding panels/<id>/panel.json, or a single panel.json) and keeps them in StarMaster (screens.json, "_panels"),
+// so every screen can place them like its own. StarMaster draws them itself, from the documented panel format (VerseMFD's
+// panels are MIT; none of VerseMFD's app code is used). Taps, icons, pictures and figures are left out: an imported panel
+// shows values, it never presses keys.
+let vpPanels = {}, vpEnums = {}, vpSchema = null, vpLast = null;
+const VP_SIZES = { S: [4, 9], M: [8, 9], L: [16, 9], XL: [32, 9] };
+const vpId = s => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+// a panel.json (format 3, or the older 2 / 1 with boxes in "panels") -> what we keep
+function vpClean(p, from) {
+  if (!p || typeof p !== "object" || Array.isArray(p)) return null;
+  const frameOf = b => ({ type: "frame", rect: b.rect, style: b.frame === "fill" ? "fill" : "line", title: b.title, note: b.note, look: b.look, widgets: b.widgets || [] });
+  const old = (p.format || 0) < 3 && Array.isArray(p.panels);
+  let size = p.size; if (typeof size === "string") size = VP_SIZES[size]; else if (Array.isArray(size) && (p.format || 0) < 2) size = size.map(n => n / 12);
+  const strip = w => { if (!w || typeof w !== "object") return null; const o = {};
+    for (const k of Object.keys(w)) if (!["tap", "guard", "icons", "images", "icon", "figure", "parts"].includes(k)) o[k] = w[k];
+    if (Array.isArray(o.widgets)) o.widgets = o.widgets.map(strip).filter(Boolean);
+    if (o.then) o.then = strip(o.then); if (o.else) o.else = strip(o.else); return o; };
+  const box = old && p.panels.length === 1 && (!p.panels[0].rect || p.panels[0].rect.join() === "0,0,1,1") ? p.panels[0] : null;
+  const out = { name: String(p.name || p.title || (box && box.title) || p.id || "Panel").slice(0, 60), title: box ? box.title : p.title, note: box ? box.note : p.note,
+    size: Array.isArray(size) && size.length === 2 && size.every(n => n > 0) ? size : [16, 9], needs: typeof p.needs === "string" ? p.needs : "", idle: p.idle,
+    widgets: (box ? box.widgets || [] : old ? p.panels.map(frameOf) : p.widgets || []).map(strip).filter(Boolean),
+    author: p.author || (from && from.author) || "", license: p.license || (from && from.license) || "", from: from && from.name || "" };
+  const json = JSON.stringify(out); return json.length > 60000 ? null : out;
+}
+// zip reader (stored + deflate; DecompressionStream does the inflating)
+async function vpUnzip(buf) {
+  const v = new DataView(buf), u8 = new Uint8Array(buf), files = {};
+  let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error("not a .vmfd (zip) file");
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let k = 0; k < n && k < 2000; k++) {
+    if (v.getUint32(p, true) !== 0x02014b50) break;
+    const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!/(^|\/)(vmfd|panel|card|layout)\.json$/i.test(name) || csize > 2e6) continue;
+    const d0 = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u8.subarray(d0, d0 + csize);
+    let data;
+    if (method === 0) data = raw;
+    else if (method === 8) data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else continue;
+    files[name.replace(/^\/+/, "")] = new TextDecoder().decode(data);
+  }
+  return files;
+}
+// file -> { id: panel }
+async function vpRead(file) {
+  const buf = await file.arrayBuffer(), head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength)), got = {};
+  const add = (key, text, from) => { let j; try { j = JSON.parse(text); } catch (e) { return; } const c = vpClean(j, from); if (!c) return;
+    let id = vpId(j.id || key || c.name) || "panel"; while (got[id]) id += "-2"; got[id] = c; };
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    const files = await vpUnzip(buf); let man = {};
+    const mk = Object.keys(files).find(k => /(^|\/)vmfd\.json$/i.test(k)); if (mk) try { man = JSON.parse(files[mk]) || {}; } catch (e) {}
+    Object.keys(files).forEach(k => { const m = k.match(/(?:^|\/)(?:panels|cards|layouts)\/([^/]+)\/(?:panel|card|layout)\.json$/i); if (m) add(m[1], files[k], man); });
+  } else add("", new TextDecoder().decode(buf), {});
+  return got;
+}
+// ---- drawing ----
+const VP_ROLE = { lit: "var(--accent2)", accent: "var(--accent)", ok: "var(--good)", warning: "var(--warn)", danger: "var(--bad)", text: "var(--text)", label: "var(--dim)", dim: "var(--faint)", off: "var(--faint)" };
+const vpRole = r => VP_ROLE[String(r || "").split(" ")[0]] || "";
+function vpGet(d, path) {
+  if (!path || typeof path !== "string") return { v: undefined, part: false };
+  const ks = path.split("."), part = !!(d && d[ks[0]] != null); let o = d;
+  for (const k of ks) { if (o == null || typeof o !== "object") { o = undefined; break; } o = o[k]; }
+  if (typeof o === "number" && vpEnums[path] && vpEnums[path][o] != null) o = vpEnums[path][o];
+  return { v: o, part };
+}
+const vpNum = (d, path) => { const g = vpGet(d, path); if (typeof g.v === "number") return g.v; if (typeof g.v === "boolean") return g.v ? 1 : 0; return g.v === undefined && g.part ? 0 : null; };
+function vpFmt(v, f, unit) {
+  if (v == null) return "--";
+  if (typeof v === "boolean") return v ? "On" : "Off";
+  if (typeof v !== "number") return String(v).replace(/_/g, " ");
+  let s;
+  switch (f) {
+    case "int": s = Math.round(v).toString(); break; case "floor": s = Math.floor(v).toString(); break;
+    case "1": s = v.toFixed(1); break; case "2": s = v.toFixed(2); break; case "percent": return Math.round(v * 100) + "%";
+    case "distance": return Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + " km" : Math.round(v) + " m";
+    case "duration": return v < 60 ? Math.round(v) + " s" : v < 3600 ? Math.round(v / 60) + " min" : Math.floor(v / 3600) + ":" + String(Math.floor(v % 3600 / 60)).padStart(2, "0") + " h";
+    case "heading": return String(Math.floor(((v % 360) + 360) % 360)).padStart(3, "0");
+    case "bearing": return String(Math.floor(((v % 360) + 360) % 360)).padStart(3, "0") + "°";
+    case "angle": return Math.round(v) + "°";
+    default: s = Number.isInteger(v) ? String(v) : Math.abs(v) >= 100 ? Math.round(v).toString() : v.toFixed(1);
+  }
+  return unit ? s + (unit === "%" || unit[0] === "°" ? "" : " ") + unit : s;
+}
+function vpLevel(levels, v) {   // [[up to, role], ...] low -> high; above the last = null
+  if (!Array.isArray(levels) || typeof v !== "number") return null;
+  for (const l of levels) if (Array.isArray(l) && typeof l[0] === "number" && v <= l[0]) return l[1];
+  return null;
+}
+function vpCond(d, c) {
+  if (!c || !c.bind) return true; const g = vpGet(d, c.bind); let v = g.v; if (v === undefined && g.part) v = 0;
+  const op = c.op || "is", w = c.value;
+  if (op === "above" || op === "below") { const n = typeof v === "boolean" ? +v : typeof v === "number" ? v : NaN, m = Number(w); if (isNaN(n) || isNaN(m)) return false; return op === "above" ? n > m : n < m; }
+  const eq = typeof v === "number" || typeof w === "number" ? Number(v == null ? "" : v) === Number(w) && String(w) !== "" : String(v == null ? "" : v).toLowerCase() === String(w == null ? "" : w).toLowerCase();
+  return op === "not" ? !eq : eq;
+}
+function vpText(d, s) { return String(s == null ? "" : s).replace(/\{([^{}:]+)(?::([a-z0-9]+))?\}/gi, (m, p, f) => {
+  const g = vpGet(d, p.trim()); if (g.v == null) return "-"; if (Array.isArray(g.v)) return g.v.map(x => x && typeof x === "object" ? x.display_name || x.name || x.label || x.text || "" : x).join(" · ");
+  return f ? vpFmt(typeof g.v === "number" ? g.v : g.v, f) : vpFmt(g.v); }); }
+const vpOn = (el, v) => { if (v == null) return false; if (Array.isArray(el.on)) return el.on.some(w => String(w).toLowerCase() === String(v).toLowerCase());
+  if (typeof v === "boolean") return v; if (typeof v === "number") return v > 0;
+  return !["", "0", "off", "none", "false", "no", "disabled", "inactive", "retracted"].includes(String(v).toLowerCase()); };
+const mk = (tag, cls, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; };
+const vpHist = {};
+// one element -> node + update(d); positioned by its rect (fractions of its parent)
+function vpEl(w, parent) {
+  if (!w || typeof w !== "object") return () => {};
+  const n = mk("div", "vpe vp-" + String(w.type || "x").replace(/[^a-z]/g, ""), parent), r = Array.isArray(w.rect) && w.rect.length === 4 ? w.rect : null;
+  if (r) { n.style.left = r[0] * 100 + "%"; n.style.top = r[1] * 100 + "%"; n.style.width = r[2] * 100 + "%"; n.style.height = r[3] * 100 + "%"; }
+  else if (parent.classList.contains("vpwhen")) { n.style.inset = "0"; } else n.style.display = "none";
+  if (w.frame && w.type !== "frame") n.classList.add("vpbox");
+  if (w.align) n.style.textAlign = w.align;
+  const lab = t => { if (!w.label) return null; const l = mk("i", "vpl", n); l.textContent = w.label; return l; };
+  const look = (d, colorEl) => { if (!Array.isArray(w.look)) return; const rule = w.look.find(x => x && (!x.if || vpCond(d, x.if))); n.style.borderColor = rule && rule.line ? vpRole(rule.line) : "";
+    n.style.background = rule && rule.fill ? "color-mix(in srgb, " + vpRole(rule.fill) + " 22%, transparent)" : ""; if (colorEl && rule && rule.text) colorEl.style.color = vpRole(rule.text); };
+  const word = (v, el) => { if (w.map && v != null && w.map[String(v)] != null) return String(w.map[String(v)]); if (typeof v === "boolean" && !w.map) return v ? "1.0" : "0.0"; return null; };
+  const roleOf = (v, shown) => { if (w.roles && v != null && w.roles[String(v)] != null) return w.roles[String(v)]; if (shown == null) return vpLevel(w.levels, v) || w.role; return w.role; };
+  const t = w.type;
+  if (t === "value" || t === "stat") {
+    if (t === "stat") lab(); const b = mk("b", "vpv", n); const u = t === "value" ? lab() : null; const note = t === "stat" && w.note ? mk("small", "vpn", n) : null;
+    return d => { const g = vpGet(d, w.bind); let v = g.v; if (v === undefined && g.part) v = 0; const m = word(v);
+      b.textContent = m != null ? m : w.format === "text" ? (v == null ? "--" : String(v).replace(/_/g, " ")) : vpFmt(v, w.format, w.unit);
+      b.style.color = vpRole(roleOf(v, m != null || typeof v === "string" ? 1 : null)); if (note) note.textContent = vpText(d, w.note); look(d, b); };
+  }
+  if (t === "bar" || t === "gauge" || t === "key") {
+    lab(); const val = mk("b", "vpv", n), tr = mk("div", t === "gauge" ? "vpring" : "vpbar", n), fill = mk("div", "", tr);
+    return d => { const v = vpNum(d, w.bind), lo = typeof w.min === "number" ? w.min : 0, hi = typeof w.max === "number" ? w.max : 1;
+      const f = v == null ? 0 : w.center ? Math.max(-1, Math.min(1, v / (hi || 1))) : Math.max(0, Math.min(1, (v - lo) / ((hi - lo) || 1)));
+      const col = vpRole(vpLevel(w.levels, v)) || "var(--accent2)";
+      if (t === "gauge") tr.style.background = "conic-gradient(from -120deg, " + col + " " + (f * 240) + "deg, var(--line) " + (f * 240) + "deg 240deg, transparent 240deg)";
+      else { fill.style.width = Math.abs(f) * (w.center ? 50 : 100) + "%"; fill.style.marginLeft = w.center ? (f < 0 ? (50 + f * 50) + "%" : "50%") : "0"; fill.style.background = col; }
+      val.textContent = v == null ? "--" : vpFmt(v, w.format || (hi === 1 && t === "bar" ? "percent" : ""), w.format === "percent" || (hi === 1 && t === "bar" && !w.format) ? "" : w.unit); };
+  }
+  if (t === "toggle" || t === "button") {
+    n.classList.add("vpbox", "vptg"); const l = mk("b", "", n); l.textContent = w.label || ""; const s = mk("em", "", n);
+    return d => { const g = vpGet(d, w.bind), on = vpOn(w, g.v); s.textContent = g.v == null && !g.part ? "--" : on ? "ON" : "OFF"; n.classList.toggle("on", on); look(d, l); };
+  }
+  if (t === "lamps") {
+    n.style.gridTemplateColumns = "repeat(" + Math.max(1, Math.min(12, w.columns || 5)) + ", minmax(0, 1fr))";
+    const items = (Array.isArray(w.items) ? w.items : []).slice(0, 40).map(it => { const c = mk("div", "vplamp", n); c.textContent = it && it.label || ""; return [it, c]; });
+    return d => items.forEach(([it, c]) => { const g = vpGet(d, it && it.bind); let v = g.v; if (v === undefined && g.part) v = typeof v === "boolean" ? false : 0;
+      const role = w.map && v != null ? w.map[String(v)] : null, live = role && role !== "off";
+      c.style.color = live ? vpRole(role) : ""; c.style.borderColor = live ? vpRole(role) : ""; c.classList.toggle("blink", !!(live && / blink/.test(role))); });
+  }
+  if (t === "text") { const s = mk("span", w.role === "label" ? "vpl" : "vpt", n); if (w.wrap) s.style.whiteSpace = "normal";
+    return d => { s.textContent = vpText(d, w.text); if (w.role && w.role !== "label") s.style.color = vpRole(w.role); }; }
+  if (t === "compass") { lab(); const b = mk("b", "vpv", n); return d => { const v = vpNum(d, w.bind); b.textContent = v == null ? "---" : vpFmt(v, "heading"); }; }
+  if (t === "shield" || t === "faces") {
+    lab(); const rows = mk("div", "vprows", n), tot = t === "shield" ? mk("b", "vpv", n) : null, cells = [];
+    for (let i = 0; i < 8; i++) { const r = mk("div", "vpbar", rows); cells.push([r, mk("div", "", r)]); }
+    return d => { const g = vpGet(d, w.bind), list = Array.isArray(g.v) ? g.v.map(Number) : [], hi = typeof w.max === "number" ? w.max : 1;
+      cells.forEach(([r, f], i) => { r.style.display = i < Math.max(1, list.length) ? "" : "none"; const x = list[i]; f.style.width = (x == null ? 0 : Math.max(0, Math.min(1, x / hi)) * 100) + "%";
+        f.style.background = vpRole(vpLevel(w.levels, x)) || "var(--accent2)"; });
+      if (tot) { const tv = w.total ? vpNum(d, w.total) : list.length ? list.reduce((a, b) => a + b, 0) / list.length : null; tot.textContent = tv == null ? "--" : Math.round(tv / hi * 100) + "%"; } };
+  }
+  if (t === "dots" || t === "counts" || t === "list" || t === "steps") {
+    lab(); const box = mk("div", "vplist " + t, n);
+    return d => { const g = vpGet(d, w.bind), arr = Array.isArray(g.v) ? g.v : []; box.textContent = ""; if (!arr.length) { box.textContent = "-"; return; }
+      const max = t === "list" ? (w.rows || 6) : t === "steps" ? (w.rows || 5) : 40;
+      arr.slice(0, max).forEach(it => { it = it || {};
+        if (t === "dots") { const s = mk("span", "vpdot", box); if (w.field && it[w.field]) s.classList.add("lit"); else if (w.dim_field && it[w.dim_field]) s.classList.add("dim"); }
+        else if (t === "counts") { const s = mk("span", "vpcnt", box), nm = String(it[w.field || "type"] || ""), c = Number(it[w.value_field || "amount"] || 0);
+          s.textContent = ((w.map && w.map[nm]) || nm.replace(/_/g, " ")) + " " + c; if (!c) s.style.color = "var(--warn)"; }
+        else { const s = mk("div", "vprow", box); s.textContent = String((t === "steps" ? it[w.value_field || "caption"] + ": " : "") + (it[w.field || (t === "steps" ? "text" : "name")] || "")).replace(/_/g, " ");
+          if (t === "list" && Array.isArray(w.items)) w.items.slice(0, 6).forEach((tg, i) => { const k = mk("em", it[tg && tg.bind] ? "lit" : "", s); k.textContent = tg && tg.label || ""; if (i === 0) s.classList.toggle("dim", !it[tg && tg.bind]); }); } });
+      if (arr.length > max) mk("span", "vpcnt", box).textContent = "+" + (arr.length - max); };
+  }
+  if (t === "checks") { const h = mk("b", "vpv", n), box = mk("div", "vplist", n), items = Array.isArray(w.items) ? w.items.slice(0, 20) : [];
+    return d => { box.textContent = ""; let ok = 0; items.forEach(it => { const y = vpCond(d, it && it.if); if (y) ok++; const s = mk("div", "vprow" + (y ? "" : " dim"), box); s.textContent = (y ? "✓ " : "· ") + (it && it.label || ""); });
+      h.textContent = ok + " OF " + items.length; }; }
+  if (t === "trend" || t === "graph") {
+    lab(); const b = mk("b", "vpv", n), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    svg.setAttribute("viewBox", "0 0 100 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.appendChild(pl); n.appendChild(svg);
+    const span = Math.max(10, Math.min(3600, w.span || 120)) * 1000;
+    return d => { const v = vpNum(d, w.bind), now = Date.now(), h = vpHist[w.bind] || (vpHist[w.bind] = []);
+      if (v != null && (!h.length || now - h[h.length - 1][0] >= 1000)) h.push([now, v]); while (h.length && now - h[0][0] > 3600000) h.shift();
+      const pts = h.filter(p => now - p[0] <= span); b.textContent = v == null ? "--" : vpFmt(v, w.format, w.unit);
+      if (pts.length < 2) { pl.setAttribute("points", ""); return; }
+      const lo = typeof w.min === "number" ? w.min : Math.min(...pts.map(p => p[1])), hi = typeof w.max === "number" ? w.max : Math.max(...pts.map(p => p[1]));
+      pl.setAttribute("points", pts.map(p => ((1 - (now - p[0]) / span) * 100).toFixed(1) + "," + (38 - (p[1] - lo) / ((hi - lo) || 1) * 36).toFixed(1)).join(" ")); };
+  }
+  if (t === "frame") {
+    if (w.style !== "none") n.classList.add(w.style === "fill" ? "vpfill" : "vpbox");
+    const hd = w.title || w.note ? mk("div", "vph", n) : null, tt = hd ? mk("b", "", hd) : null, nt = hd ? mk("span", "", hd) : null, body = mk("div", "vpbody", n);
+    const ups = (Array.isArray(w.widgets) ? w.widgets : []).slice(0, 60).map(c => vpEl(c, body));
+    return d => { if (tt) tt.textContent = vpText(d, w.title); if (nt) nt.textContent = vpText(d, w.note); look(d); ups.forEach(u => u(d)); };
+  }
+  if (t === "when") {
+    n.classList.add("vpwhen"); const a = mk("div", "vpwhen", n), b = mk("div", "vpwhen", n); a.style.position = b.style.position = "absolute"; a.style.inset = b.style.inset = "0";
+    const ua = w.then ? vpEl(w.then, a) : () => {}, ub = w.else ? vpEl(w.else, b) : () => {};
+    return d => { const y = vpCond(d, w.if); a.style.display = y ? "" : "none"; b.style.display = y ? "none" : ""; (y ? ua : ub)(d); };
+  }
+  return () => {};   // space, icon, image, figure, daygraph, recent, pages: nothing to draw here
+}
+function vpBuild() {
+  stash.querySelectorAll(".card.vp").forEach(c => { if (!c.parentNode || c.parentNode === stash) c.remove(); });
+  document.querySelectorAll(".card.vp").forEach(c => c.remove());
+  Object.keys(vpPanels).forEach(id => { const p = vpPanels[id];
+    const c = mk("section", "card vp"); c.id = "x_" + id; c.title = p.name + (p.author ? " - by " + p.author : "") + (p.license ? " (" + p.license + ")" : "");
+    const h = mk("h2", "", c); h.append(p.title || p.title === "" ? "" : p.name); const sub = mk("span", "sub", h);
+    const body = mk("div", "vpbody", c), band = mk("div", "vpidle hidden", c);
+    const ups = p.widgets.slice(0, 80).map(w => vpEl(w, body));
+    c._vp = d => { if (p.title) h.firstChild.textContent = vpText(d, p.title); sub.textContent = p.note ? vpText(d, p.note) : "";
+      const need = p.needs ? vpGet(d, p.needs).v : true, missing = !d || !d.connected || need == null || need === false;
+      band.textContent = p.idle || ""; band.classList.toggle("hidden", !(missing && p.idle)); ups.forEach(u => { try { u(d || {}); } catch (e) {} }); };
+    stash.appendChild(c); c._vp(vpLast); });
+}
+function vpRender(d) {
+  vpLast = d;
+  if (d && d.schema !== vpSchema && location.protocol.startsWith("http")) { vpSchema = d.schema;
+    fetch("api/enums", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).then(o => { vpEnums = o && typeof o === "object" ? o : {}; }).catch(() => {}); }
+  document.querySelectorAll(".card.vp").forEach(c => { if (c._vp) c._vp(d); });
+}
 
 function startDesign() {
   layout = clone(layout); designPage = layout.pages.find(p => p.when !== "foot") || layout.pages[0]; layoutKey = ""; applyLayout(false);
@@ -772,7 +1024,7 @@ function startDesign() {
     return { b, gi, grid: pg[b], rect: p => p[1 + gi] }; };
   const cur = () => ensure(layoutBucket());
   const NAMES = { mPower: "Power switches", cPower: "Power status", cEvents: "Status", mPips: "Engineering" };
-  const name = id => { if (NAMES[id]) return NAMES[id]; const h = $(id) && $(id).querySelector("h2"); const t = h ? [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ").trim() : "";
+  const name = id => { if (NAMES[id]) return NAMES[id]; if (id.startsWith("x_") && vpPanels[id.slice(2)]) return vpPanels[id.slice(2)].name; const h = $(id) && $(id).querySelector("h2"); const t = h ? [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(" ").trim() : "";
     return t || id; };
   const overlaps = (a, b) => a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
   const fits = (c, r, skip) => r[0] + r[2] - 1 <= c.grid.cols && r[1] + r[3] - 1 <= c.grid.rows.length
@@ -811,16 +1063,17 @@ function startDesign() {
     bar.appendChild(btn("Save", () => { const all = clone(savedLayouts); all[scr] = layout; save(all, "Saved."); }, "pri"));
     const m = document.createElement("span"); m.id = "dzMsg"; bar.appendChild(m); showMsg();
   }
-  function save(all, done) {
+  function save(all, done) { postAll(all, done, false); }
+  function postAll(all, done, reopen) {
     fetch("api/layouts", { method: "POST", headers: { "Content-Type": "application/json", "X-StarMaster": "layouts" }, body: JSON.stringify(all) })
       .then(r => r.json().catch(() => ({})).then(j => { if (!r.ok || j.ok === false) throw new Error(j.msg || j.error || ("StarMaster said " + r.status)); }))
-      .then(() => { say(done, true); setTimeout(() => { location.href = designUrl(false); }, 600); })
+      .then(() => { say(done, true); setTimeout(() => { location.href = designUrl(!!reopen); }, reopen ? 1500 : 600); })
       .catch(e => say("Couldn't save: " + (e && e.message || "no link to StarMaster")));
   }
   function openAdd() {
     const c = cur(), foot = designPage.when === "foot", placed = new Set(designPage.panels.map(p => p[0]));
     const ids = [...document.querySelectorAll("main .card[id], #stash .card[id]")].map(e => e.id)
-      .filter(id => !placed.has(id) && /^f[A-Z]/.test(id) === foot);
+      .filter(id => !placed.has(id) && (id.startsWith("x_") || /^f[A-Z]/.test(id) === foot));
     addBox.textContent = ""; const inner = document.createElement("div"); inner.className = "scrBox"; addBox.appendChild(inner);
     const h = document.createElement("h2"); h.textContent = "Add a panel"; inner.appendChild(h);
     const row = document.createElement("div"); row.className = "dzList"; inner.appendChild(row);
@@ -831,6 +1084,25 @@ function startDesign() {
       // a free cell in every shape (the other shapes get a new row if they're full), so it never lands on another panel
       const e = [id]; ["land", "port", "phone"].forEach((b, gi) => { const k = ensure(b); let r = freeIn(k); if (!r) { k.grid.rows.push(1); r = [1, k.grid.rows.length, 1, 1]; } e[1 + gi] = r; });
       designPage.panels.push(e); reflow(); })));
+    // v174: VerseMFD panels
+    const imp = document.createElement("div"); imp.className = "dzImp"; inner.appendChild(imp);
+    const ih = document.createElement("h2"); ih.textContent = "VerseMFD panels"; ih.style.width = "100%"; imp.appendChild(ih);
+    const fileIn = document.createElement("input"); fileIn.type = "file"; fileIn.accept = ".vmfd,.zip,.json"; fileIn.hidden = true; imp.appendChild(fileIn);
+    imp.appendChild(btn("Import a .vmfd file", () => fileIn.click(), "pri"));
+    fileIn.addEventListener("change", () => { const fl = fileIn.files && fileIn.files[0]; if (!fl) return; addBox.classList.add("hidden");
+      if (fl.size > 8e6) return say("That file is too big.");
+      vpRead(fl).then(got => { const ids = Object.keys(got); if (!ids.length) throw new Error("no panels in that file");
+        const all = clone(savedLayouts), cur0 = all._panels && typeof all._panels === "object" ? all._panels : {}; all._panels = Object.assign({}, cur0, got);
+        postAll(all, "Imported " + ids.length + " panel" + (ids.length > 1 ? "s" : "") + " - find " + (ids.length > 1 ? "them" : "it") + " under Add panel.", true); })
+      .catch(e => say("Couldn't import: " + (e && e.message || e))); });
+    const ids2 = Object.keys(vpPanels);
+    const pn = document.createElement("p"); pn.className = "note"; pn.style.width = "100%";
+    pn.textContent = ids2.length ? "Imported panels (x deletes one from every screen):" : "Panel packs from VerseMFD (.vmfd) show here once imported. They show values only; their buttons don't press keys. Importing reopens the designer, so save your changes first.";
+    imp.appendChild(pn);
+    ids2.forEach(k => imp.appendChild(btn("✕ " + vpPanels[k].name, () => { addBox.classList.add("hidden");
+      const all = clone(savedLayouts); if (all._panels) delete all._panels[k];
+      Object.keys(all).forEach(s => { const L = all[s]; if (L && Array.isArray(L.pages)) L.pages.forEach(p => { if (Array.isArray(p.panels)) p.panels = p.panels.filter(e => e[0] !== "x_" + k); }); });
+      postAll(all, "Deleted " + vpPanels[k].name + ".", true); }, "x")));
     inner.appendChild(btn("Close", () => addBox.classList.add("hidden")));
     addBox.classList.remove("hidden");
   }
@@ -1046,6 +1318,7 @@ function renderNew(d) {
 }
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
+  try { vpRender(d); } catch (e) {}
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   // v171: a layout was saved (on any device): load it - unless this page is the one designing

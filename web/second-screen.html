@@ -1579,7 +1579,9 @@ function render(d) {
   if (onFoot) {
     // v144: every vital = number + bar + a worded state; under 25 % the whole card flashes red
     const frac = gg => gg && gg.max ? (gg.current || 0) / gg.max : null, pct = f => f == null ? "--" : Math.round(f * 100) + "%";
-    const last = ev.length ? ev[ev.length - 1].type : 0, downed = last === 6, dead = last === 2;
+    // v180: the game can send Dead + Downed together right as you respawn (seen live, health 100) - only believe them while health isn't full
+    const hf = frac(v.health), hurt = hf == null || hf < 0.995;
+    const last = ev.length ? ev[ev.length - 1].type : 0, downed = last === 6 && hurt, dead = last === 2 && hurt;
     const vital = (key, f, words, extraBad) => {
       $("f" + key).textContent = pct(f); setBar("fb" + key, f);
       const st = f == null ? 0 : f < 0.25 ? 3 : f < 0.5 ? 2 : 1;

@@ -1385,7 +1385,8 @@ function render(d) {
     const fShip = g(st, "name") || ""; if (fuelShip !== fShip) { fuelShip = fShip; lastHydrogen = null; lastQuantum = null; }
     if (ins.quantum_fuel != null) lastQuantum = ins.quantum_fuel;
     if (ins.hydrogen_fuel != null) lastHydrogen = ins.hydrogen_fuel;
-    const engOn = !!(st.power && st.power.engines);
+    // v178: only the pilot seat gets hydrogen (seen live: Perseus bottom turret, engines on, no hydrogen_fuel) - a gunner sees the last value or "not sent"
+    const engOn = !!(st.power && st.power.engines) && g(actor, "state.crew_role") === 1;
     const hyd = ins.hydrogen_fuel != null ? ins.hydrogen_fuel : engOn ? 0 : lastHydrogen;
     const tank = (k, f, stale) => { const c = f == null ? 0 : Math.max(0, Math.min(1, f));
       setBar("b" + k, f == null ? 0 : c); $("v" + k).textContent = pct(f);

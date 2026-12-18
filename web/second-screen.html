@@ -1182,7 +1182,7 @@ const shInfo = (pw, lv, hull, onS) => { const box = $("shInfo"); if (!box) retur
     const m = document.createElement("em"); m.textContent = word; e.appendChild(b); e.appendChild(m); box.appendChild(e); };
   const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];
   tile("Generators", ...onOff("shield_generators")); tile("Emitters", ...onOff("shield_emitters"));
-  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : onS === false ? ["OFFLINE", ""] : lv > 0 ? ["OK", "on"] : ["--", ""]));   // v177: dark when the shields are switched off
+  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : onS === false ? ["OFFLINE", ""] : onS === true || lv > 0 ? ["ONLINE", "on"] : ["--", ""]));   // v177: worded like the Warning lamps card - OFFLINE when the shields are off
   if (hull != null) tile("Hull " + Math.round(hull * 100) + "%", hull < 0.25 ? "CRITICAL" : hull < 0.5 ? "DAMAGED" : "OK", hull < 0.25 ? "alert" : hull < 0.5 ? "warn" : "on"); };   // v173: 5.0 hull health
 // v173 (5.0): shield level + per-face values (0..1). The game's face order isn't known yet, so faces are numbered, not named.
 const FACE_NAMES = ["Front", "Left", "Right", "Rear"];

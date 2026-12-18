@@ -279,6 +279,7 @@ body.designing header { display: none !important; }
 .dzc { position: absolute; border: 1px dashed var(--line2); border-radius: .6rem; }
 .dz { position: absolute; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; border: 2px dashed var(--accent); border-radius: .8rem; background: color-mix(in srgb, var(--bg) 72%, transparent); display: flex; align-items: flex-start; justify-content: space-between; gap: .4rem; padding: .45rem; cursor: move; }
 .dz.drag { border-style: solid; background: rgba(60, 22, 56, .82); z-index: 2; } .dz.bad { border-color: var(--bad); background: rgba(70, 12, 16, .82); }
+.dz.swapT { border-color: var(--accent2); border-style: solid; background: color-mix(in srgb, var(--accent2) 22%, transparent); }   /* v176: the panel that will swap places */
 .dz span { font-weight: 650; font-size: max(.95rem, 14px); padding: .2rem .5rem; background: var(--card); border-radius: .4rem; }
 .dz button.x { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line2); border-radius: .5rem; width: 2.4rem; height: 2.4rem; flex: none; cursor: pointer; }
 .dz .rs { position: absolute; right: .25rem; bottom: .25rem; width: 2.4rem; height: 2.4rem; border-right: .3rem solid var(--accent); border-bottom: .3rem solid var(--accent); border-radius: 0 0 .6rem 0; cursor: nwse-resize; }
@@ -1111,25 +1112,40 @@ function startDesign() {
     addBox.classList.remove("hidden");
   }
   addBox.addEventListener("click", ev => { if (ev.target === addBox) addBox.classList.add("hidden"); });
+  // v176: dropping a panel onto ONE other panel swaps them: the other moves into the space the dragged one left
+  // (shifted so it covers that space when it is bigger, e.g. a 2-wide Shields slides over by one). null = no swap fits.
+  const swapFor = (c, p, next, r0) => {
+    const hit = designPage.panels.filter(q => q !== p && overlaps(c.rect(q), next)); if (hit.length !== 1) return null;
+    const q = hit[0], b = c.rect(q), xs = [], ys = [];
+    for (let x = r0[0] - Math.max(0, b[2] - r0[2]); x <= r0[0] + Math.max(0, r0[2] - b[2]); x++) xs.push(x);
+    for (let y = r0[1] - Math.max(0, b[3] - r0[3]); y <= r0[1] + Math.max(0, r0[3] - b[3]); y++) ys.push(y);
+    const cand = []; ys.forEach(y => xs.forEach(x => cand.push([x, y, b[2], b[3]])));
+    cand.sort((u, v) => Math.abs(u[0] - b[0]) + Math.abs(u[1] - b[1]) - Math.abs(v[0] - b[0]) - Math.abs(v[1] - b[1]));
+    const r = cand.find(k => k[0] >= 1 && k[1] >= 1 && k[0] + k[2] - 1 <= c.grid.cols && k[1] + k[3] - 1 <= c.grid.rows.length && !overlaps(k, next)
+      && designPage.panels.every(o => o === p || o === q || !overlaps(c.rect(o), k)));
+    return r ? [q, r] : null; };
   function draw() {
-    drawBar(); layer.textContent = ""; const c = cur(), t = tracks();
+    drawBar(); layer.textContent = ""; const c = cur(), t = tracks(), divs = new Map();
     for (let y = 1; y <= c.grid.rows.length; y++) for (let x = 1; x <= c.grid.cols; x++) { const d = document.createElement("div"); d.className = "dzc"; place(d, box(t, [x, y, 1, 1])); layer.appendChild(d); }
     designPage.panels.forEach(p => {
-      const d = document.createElement("div"); d.className = "dz"; place(d, box(t, c.rect(p)));
+      const d = document.createElement("div"); d.className = "dz"; place(d, box(t, c.rect(p))); divs.set(p, d);
       const lab = document.createElement("span"); lab.textContent = name(p[0]); d.appendChild(lab);
       const x = btn("✕", () => { designPage.panels.splice(designPage.panels.indexOf(p), 1); reflow(); }, "x"); d.appendChild(x);
       const rs = document.createElement("i"); rs.className = "rs"; d.appendChild(rs);
       d.addEventListener("pointerdown", ev => {
         if (ev.target === x) return; ev.preventDefault();
         const resize = ev.target === rs, r0 = c.rect(p).slice(), sx = cellAt(t.c, ev.clientX), sy = cellAt(t.r, ev.clientY);
-        let next = r0, ok = true; d.setPointerCapture(ev.pointerId); d.classList.add("drag");
+        let next = r0, ok = true, sw = null; d.setPointerCapture(ev.pointerId); d.classList.add("drag");
         const move = e => { const cx = cellAt(t.c, e.clientX), cy = cellAt(t.r, e.clientY);
           next = resize ? [r0[0], r0[1], Math.max(1, Math.min(c.grid.cols - r0[0] + 1, cx - r0[0] + 1)), Math.max(1, Math.min(c.grid.rows.length - r0[1] + 1, cy - r0[1] + 1))]
             : [Math.max(1, Math.min(c.grid.cols - r0[2] + 1, r0[0] + cx - sx)), Math.max(1, Math.min(c.grid.rows.length - r0[3] + 1, r0[1] + cy - sy)), r0[2], r0[3]];
-          ok = fits(c, next, p); d.classList.toggle("bad", !ok); place(d, box(t, next)); };
+          ok = fits(c, next, p); sw = ok || resize ? null : swapFor(c, p, next, r0);
+          divs.forEach(v => v.classList.remove("swapT")); if (sw) divs.get(sw[0]).classList.add("swapT");
+          d.classList.toggle("bad", !ok && !sw); place(d, box(t, next)); };
         const up = () => { d.removeEventListener("pointermove", move); d.removeEventListener("pointerup", up); d.removeEventListener("pointercancel", up);
           if (ok && next.join() !== r0.join()) { const r = c.rect(p); r.splice(0, 4, ...next); reflow(); }
-          else { if (!ok) say("Panels can't overlap - it went back."); draw(); } };
+          else if (sw) { c.rect(sw[0]).splice(0, 4, ...sw[1]); c.rect(p).splice(0, 4, ...next); reflow(); }
+          else { if (!ok) say(resize ? "Panels can't overlap - it went back." : "No room to swap those two - it went back."); draw(); } };
         d.addEventListener("pointermove", move); d.addEventListener("pointerup", up); d.addEventListener("pointercancel", up);
       });
       layer.appendChild(d);

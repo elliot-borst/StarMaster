@@ -1177,12 +1177,12 @@ const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool"
 const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
 const powerOn = (pw, ks) => ks.some(k => pw[k]);
 // v164: Shields card side column (Centre) - the shield data the game does send
-const shInfo = (pw, lv, hull) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
+const shInfo = (pw, lv, hull, onS) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
   const tile = (name, word, cls) => { const e = document.createElement("div"); e.className = cls; const b = document.createElement("b"); b.textContent = name;
     const m = document.createElement("em"); m.textContent = word; e.appendChild(b); e.appendChild(m); box.appendChild(e); };
   const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];
   tile("Generators", ...onOff("shield_generators")); tile("Emitters", ...onOff("shield_emitters"));
-  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : lv > 0 ? ["OK", "on"] : ["--", ""]));
+  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : onS === false ? ["OFFLINE", ""] : lv > 0 ? ["OK", "on"] : ["--", ""]));   // v177: dark when the shields are switched off
   if (hull != null) tile("Hull " + Math.round(hull * 100) + "%", hull < 0.25 ? "CRITICAL" : hull < 0.5 ? "DAMAGED" : "OK", hull < 0.25 ? "alert" : hull < 0.5 ? "warn" : "on"); };   // v173: 5.0 hull health
 // v173 (5.0): shield level + per-face values (0..1). The game's face order isn't known yet, so faces are numbered, not named.
 const FACE_NAMES = ["Front", "Left", "Right", "Rear"];
@@ -1405,7 +1405,7 @@ function render(d) {
     { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level
       const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
       const [w, c] = lv >= 5 ? ["critical", "bad"] : lv >= 3 ? ["warning", "warn"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
-      e.textContent = w; e.className = c; shInfo(pwS, lv, typeof st.health === "number" ? st.health : null); shieldFaces(st.shields || null); }
+      e.textContent = w; e.className = c; shInfo(pwS, lv, typeof st.health === "number" ? st.health : null, onS); shieldFaces(st.shields || null); }
     const pw = st.power || {};
     // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);
     // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all

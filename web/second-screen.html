@@ -259,6 +259,11 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .hidden { display: none !important; }
+/* v173: New game data panel */
+.newList { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-content: start; gap: .25rem .7rem; font-size: max(.8rem, var(--minfs)); }
+.newList span { color: var(--dim); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newList b { font-family: var(--mono); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newList .none { grid-column: 1 / -1; color: var(--faint); font-family: var(--ui); white-space: normal; }
 /* v171: Screen Designer */
 body.designing header { display: none !important; }
 #dzBar { flex: none; order: 9; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .45rem .7rem; padding: .5rem .6rem; background: var(--card); border: 1px solid var(--line2); border-radius: .8rem; font-size: max(.85rem, 13px); }
@@ -558,16 +563,18 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
     </div>
   </section>
 
-  <section class="card ship-only" id="cShields"><h2><i class="ic" data-ic="shield"></i>Shields <span class="sub">HP not sent by the game yet</span></h2>
+  <section class="card ship-only" id="cShields"><h2><i class="ic" data-ic="shield"></i>Shields <span class="sub" id="shSub">HP not sent by the game yet</span></h2>
     <div class="shwrap fill"><div class="shgrid">
-      <div class="ph" style="grid-area:1/2"><span>Front</span><b>--</b><div class="bar"><i></i></div></div>
-      <div class="ph" style="grid-area:2/1"><span>Left</span><b>--</b><div class="bar"><i></i></div></div>
-      <div style="grid-area:2/2"><span>Shields</span><em id="shState"></em></div>
-      <div class="ph" style="grid-area:2/3"><span>Right</span><b>--</b><div class="bar"><i></i></div></div>
-      <div class="ph" style="grid-area:3/2"><span>Rear</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="ph" id="shF0" style="grid-area:1/2"><span>Front</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="ph" id="shF1" style="grid-area:2/1"><span>Left</span><b>--</b><div class="bar"><i></i></div></div>
+      <div style="grid-area:2/2"><span>Shields</span><b id="shLevel" class="hidden"></b><em id="shState"></em></div>
+      <div class="ph" id="shF2" style="grid-area:2/3"><span>Right</span><b>--</b><div class="bar"><i></i></div></div>
+      <div class="ph" id="shF3" style="grid-area:3/2"><span>Rear</span><b>--</b><div class="bar"><i></i></div></div>
     </div><div class="shinfo psys" id="shInfo"></div></div>
   </section>
 
+  <!-- v173: anything a newer game build sends that this page doesn't know yet (5.0: shields, hull, quantum travel...) -->
+  <section class="card" id="cNew"><h2>New game data <span class="sub" id="newSub"></span></h2><div class="newList" id="newList"></div></section>
   <section class="card" id="cEvents"><h2>Status <span class="sub" id="uec"></span></h2>
     <div class="sgrid fill">
       <div><span><i class="ic" data-ic="grav"></i>Gravity</span><b id="grav">--</b><em id="gravW"></em></div>
@@ -877,12 +884,25 @@ const LAMPS = [["pwr","PWR"],["wpn","WPN"],["thr","THR"],["shld","SHLD"],["cool"
 const POWER = [[["powerplants"],"Power"],[["engines"],"Engines"],[["weapons"],"Weapons"],[["shield_generators","shield_emitters"],"Shields"],[["coolers"],"Cooler"],[["sensors"],"Radar"],[["life_support"],"Life"]];
 const powerOn = (pw, ks) => ks.some(k => pw[k]);
 // v164: Shields card side column (Centre) - the shield data the game does send
-const shInfo = (pw, lv) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
+const shInfo = (pw, lv, hull) => { const box = $("shInfo"); if (!box) return; box.textContent = "";
   const tile = (name, word, cls) => { const e = document.createElement("div"); e.className = cls; const b = document.createElement("b"); b.textContent = name;
     const m = document.createElement("em"); m.textContent = word; e.appendChild(b); e.appendChild(m); box.appendChild(e); };
   const onOff = k => pw == null ? ["--", ""] : pw[k] ? ["ON", "on"] : ["OFF", ""];
   tile("Generators", ...onOff("shield_generators")); tile("Emitters", ...onOff("shield_emitters"));
-  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : lv > 0 ? ["OK", "on"] : ["--", ""])); };
+  tile("SHLD lamp", ...(lv >= 5 ? ["CRITICAL", "alert"] : lv >= 3 ? ["WARNING", "warn"] : lv > 0 ? ["OK", "on"] : ["--", ""]));
+  if (hull != null) tile("Hull " + Math.round(hull * 100) + "%", hull < 0.25 ? "CRITICAL" : hull < 0.5 ? "DAMAGED" : "OK", hull < 0.25 ? "alert" : hull < 0.5 ? "warn" : "on"); };   // v173: 5.0 hull health
+// v173 (5.0): shield level + per-face values (0..1). The game's face order isn't known yet, so faces are numbered, not named.
+const FACE_NAMES = ["Front", "Left", "Right", "Rear"];
+function shieldFaces(sh) {
+  const faces = sh && Array.isArray(sh.faces) ? sh.faces : null, lvl = sh ? sh.level : undefined, has = !!sh;
+  for (let i = 0; i < 4; i++) { const el = $("shF" + i); if (!el) continue; const v = faces && i < faces.length ? faces[i] : null;
+    el.classList.toggle("ph", v == null); el.querySelector("span").textContent = faces ? (i < faces.length ? "Face " + (i + 1) : "--") : FACE_NAMES[i];
+    el.querySelector("b").textContent = v == null ? "--" : pct(v); setBarEl(el.querySelector(".bar"), v == null ? 0 : v);
+    el.querySelector(".bar").className = "bar" + (v == null ? "" : v < 0.25 ? " bad" : v < 0.5 ? " warn" : " good"); }
+  const L = $("shLevel"); if (L) { L.classList.toggle("hidden", !has); L.textContent = has ? pct(lvl || 0) : ""; }
+  const sub = $("shSub"); if (sub) sub.textContent = !has ? "HP not sent by the game yet" : faces ? faces.length + " face" + (faces.length === 1 ? "" : "s") + " · order not confirmed yet" : "level";
+}
+const setBarEl = (bar, f) => { if (!bar) return; const i = bar.querySelector("i"); if (i) i.style.width = Math.max(0, Math.min(1, f || 0)) * 100 + "%"; };
 const ASSISTS = [["ifcs_coupled","Coupled"],["ifcs_esp","ESP"],["ifcs_g_safe","G-Safe"],["ifcs_speed_limiter","Speed Limiter"],["ifcs_cruise_mode","Cruise Control"],["ifcs_proximity_assist","Proximity Assist"],["ifcs_stability","Stability"],["ifcs_gravity_compensation","Gravity"],["ifcs_wind_compensation","Wind"]];
 const DEPLOY = ["", "retracted", "deploying", "deployed", "retracting"];
 const ROLE = ["", "Pilot", "Gunner", "Crew"], LOCO = ["", "On foot", "EVA", "Seated"];
@@ -999,6 +1019,31 @@ $("connPill").addEventListener("click", () => {
   clearTimeout(connShowing); $("connText").textContent = connReason;
   connShowing = setTimeout(() => { connShowing = null; $("connText").textContent = connWord; }, 4000);
 });
+// v173: the telemetry fields this page was built for (StarMaster's built-in layouts). Anything else the game sends -
+// a newer build, e.g. 5.0 - is listed in the New game data panel (StarMaster now reads the layouts from the game itself).
+const SHOWN_V5 = ["vehicle.state.shields.level", "vehicle.state.shields.faces", "vehicle.state.health", "vehicle.state.master_mode.mode", "vehicle.state.master_mode.spooled", "vehicle.state.quantum_travel.spool_ratio", "vehicle.state.quantum_travel.calibration_ratio"];
+const KNOWN = new Set(SHOWN_V5.concat(["vehicle.state.name","vehicle.state.class_name","vehicle.state.manufacturer","vehicle.state.type","vehicle.state.lights_enabled","vehicle.state.doors.open_state","vehicle.state.doors.lock_state","vehicle.state.annunciators.pwr","vehicle.state.annunciators.wpn","vehicle.state.annunciators.thr","vehicle.state.annunciators.shld","vehicle.state.annunciators.cool","vehicle.state.annunciators.qdrv","vehicle.state.annunciators.radr","vehicle.state.annunciators.prox","vehicle.state.annunciators.hit","vehicle.state.annunciators.misl","vehicle.state.flight.state.is_landed","vehicle.state.flight.state.gear","vehicle.state.flight.state.vtol","vehicle.state.flight.state.transformation","vehicle.state.flight.settings.ifcs_coupled.enabled","vehicle.state.flight.settings.ifcs_coupled.active","vehicle.state.flight.settings.ifcs_esp.enabled","vehicle.state.flight.settings.ifcs_esp.active","vehicle.state.flight.settings.ifcs_gravity_compensation.enabled","vehicle.state.flight.settings.ifcs_gravity_compensation.active","vehicle.state.flight.settings.ifcs_g_safe.enabled","vehicle.state.flight.settings.ifcs_g_safe.active","vehicle.state.flight.settings.ifcs_cruise_mode.enabled","vehicle.state.flight.settings.ifcs_cruise_mode.active","vehicle.state.flight.settings.ifcs_spacebreak_enables_boost","vehicle.state.flight.settings.ifcs_speed_limiter.enabled","vehicle.state.flight.settings.ifcs_speed_limiter.active","vehicle.state.flight.settings.ifcs_proximity_assist.enabled","vehicle.state.flight.settings.ifcs_proximity_assist.active","vehicle.state.flight.settings.ifcs_proximity_assist_landing.enabled","vehicle.state.flight.settings.ifcs_proximity_assist_landing.active","vehicle.state.flight.settings.ifcs_stability.enabled","vehicle.state.flight.settings.ifcs_stability.active","vehicle.state.flight.settings.ifcs_core.enabled","vehicle.state.flight.settings.ifcs_core.active","vehicle.state.flight.settings.advanced_hud_enabled_scm","vehicle.state.flight.settings.advanced_hud_enabled_nav","vehicle.state.flight.settings.advanced_hud_labels","vehicle.state.flight.settings.course_prediction","vehicle.state.flight.settings.ifcs_wind_compensation.enabled","vehicle.state.flight.settings.ifcs_wind_compensation.active","vehicle.state.flight.settings.ifcs_g_safe_disabled_by_boost","vehicle.state.flight.settings.ifcs_command_behaviour.enabled","vehicle.state.flight.settings.ifcs_command_behaviour.active","vehicle.state.flight.settings.flight_light_amplification","vehicle.state.flight.instruments.speed","vehicle.state.flight.instruments.hydrogen_fuel","vehicle.state.flight.instruments.quantum_fuel","vehicle.state.flight.instruments.g_meter.current","vehicle.state.flight.instruments.g_meter.max","vehicle.state.flight.instruments.boost.engaged","vehicle.state.flight.instruments.boost.output","vehicle.state.flight.instruments.boost.reserves","vehicle.state.flight.instruments.boost.critical","vehicle.state.flight.instruments.altitude","vehicle.state.flight.instruments.radar_altitude","vehicle.state.flight.instruments.vertical_speed_indicator","vehicle.state.flight.instruments.atmospheric_density","vehicle.state.flight.instruments.heading","vehicle.state.power.powerplants","vehicle.state.power.engines","vehicle.state.power.weapons","vehicle.state.power.coolers","vehicle.state.power.life_support","vehicle.state.power.gravity_generators","vehicle.state.power.sensors","vehicle.state.power.shield_generators","vehicle.state.power.shield_emitters","weapons.settings.fallback_convergence_distance","weapons.settings.magnified_ui","weapons.settings.precision_lines","weapons.settings.staggered_fire","weapons.settings.use_lag_pips","weapons.settings.use_single_pips","weapons.settings.use_fading_pips","weapons.settings.gimbals_locked","weapons.preset_index","weapons.preset_name","weapons.weapons","weapons.countermeasures","events.events","actor.vitals.health.current","actor.vitals.health.max","actor.vitals.oxygen.current","actor.vitals.oxygen.max","actor.vitals.hunger.current","actor.vitals.hunger.max","actor.vitals.thirst.current","actor.vitals.thirst.max","actor.vitals.body_temperature.current","actor.vitals.body_temperature.max","actor.vitals.heart_rate","actor.vitals.gravity","actor.vitals.pressure","actor.vitals.intoxication_level","actor.state.locomotion","actor.state.crew_role","actor.state.seat_name","actor.state.uec_balance","actor.environment.external_temperature","actor.environment.ambient_radiation_rate","actor.environment.breathable_atmosphere","turret.light_amplification"]));
+const NOT_FRAMES = new Set(["connected", "status", "events", "perf", "time", "version", "layouts", "schema"]);
+function newFields(d) {
+  const rows = [], walk = (v, p) => {
+    if (rows.length >= 60) return;
+    if (KNOWN.has(p)) return;
+    if (Array.isArray(v)) { if (!v.length) return; if (v.every(x => x === null || typeof x !== "object")) { rows.push([p, v.join(", ")]); return; } v.forEach((x, i) => walk(x, p + "[" + i + "]")); return; }
+    if (v && typeof v === "object") { Object.keys(v).forEach(k => walk(v[k], p ? p + "." + k : k)); return; }
+    rows.push([p, v]);
+  };
+  Object.keys(d || {}).forEach(k => { if (!NOT_FRAMES.has(k)) walk(d[k], k); });
+  return rows;
+}
+const fmtNew = v => typeof v === "number" ? (Number.isInteger(v) ? String(v) : v.toFixed(Math.abs(v) < 10 ? 2 : 1)) : typeof v === "boolean" ? (v ? "true" : "false") : String(v);
+let newKey = "";
+function renderNew(d) {
+  const list = $("newList"); if (!list) return; const rows = newFields(d);
+  const sub = $("newSub"); if (sub) sub.textContent = (rows.length ? rows.length + " field" + (rows.length === 1 ? "" : "s") + " · " : "") + (d.schema ? "layouts: " + d.schema : "");
+  const key = !!d.connected + JSON.stringify(rows); if (key === newKey) return; newKey = key; list.textContent = "";
+  if (!rows.length) { const e = document.createElement("span"); e.className = "none"; e.textContent = d.connected ? "Nothing new - the game sends only the fields this page already shows." : "Waiting for the game."; list.appendChild(e); return; }
+  rows.forEach(([p, v]) => { const a = document.createElement("span"); a.textContent = p; a.title = p; const b = document.createElement("b"); b.textContent = fmtNew(v); list.appendChild(a); list.appendChild(b); });
+}
 const PAGE_VERSION = "__SM_VERSION__";   // StarMaster fills this in when it serves the page
 function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
@@ -1056,6 +1101,8 @@ function render(d) {
       $("n" + k).className = "stw " + (f == null || stale ? "" : c < 0.1 ? "bad" : c < 0.25 ? "warn" : "good");
       $("n" + k).textContent = f == null ? "not sent by the game" : stale ? "last seen" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : "ok"; };
     tank("H", hyd, ins.hydrogen_fuel == null && !engOn && lastHydrogen != null); tank("Q", ins.quantum_fuel != null ? ins.quantum_fuel : lastQuantum, ins.quantum_fuel == null && lastQuantum != null);
+    { const qt = st.quantum_travel; if (qt && (qt.spool_ratio || qt.calibration_ratio)) { const sp = qt.spool_ratio || 0, ca = qt.calibration_ratio || 0, n = $("nQ");   // v173: 5.0 quantum travel
+        n.className = "stw on"; n.textContent = sp >= 0.999 && ca >= 0.999 ? "ready to jump" : ca > 0 && ca < 0.999 ? "calibrating " + pct(ca) : "spooling " + pct(sp); } }
     const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
     $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
     $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");
@@ -1064,7 +1111,7 @@ function render(d) {
     { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level
       const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
       const [w, c] = lv >= 5 ? ["critical", "bad"] : lv >= 3 ? ["warning", "warn"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
-      e.textContent = w; e.className = c; shInfo(pwS, lv); }
+      e.textContent = w; e.className = c; shInfo(pwS, lv, typeof st.health === "number" ? st.health : null); shieldFaces(st.shields || null); }
     const pw = st.power || {};
     // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);
     // warnings (3-6) still show. proto3 drops false, so a missing power field = off - but only when the power message came at all
@@ -1086,6 +1133,8 @@ function render(d) {
     const pill = (name, state, cls) => { const e = document.createElement("div"); e.className = cls || ""; const b = document.createElement("b"); b.textContent = name;
       const m = document.createElement("em"); m.textContent = state ? cap(state) : ""; e.appendChild(b); e.appendChild(m); return e; };
     sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
+    { const mm = st.master_mode; if (mm && mm.mode != null) { const m = String(mm.mode).toUpperCase(), w = /QUANT/.test(m) ? "Quantum" : /NAV/.test(m) ? "NAV" : /SCM/.test(m) ? "SCM" : String(mm.mode);   // v173: 5.0 master mode
+        sc.appendChild(pill("Mode", w + (mm.spooled ? " \u00b7 Spooled" : ""), /NAV|QUANT/.test(m) ? "on" : "ready")); } }
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
     // v152: some ships (e.g. the RSI Galaxy) report VTOL DEPLOYED (3) whatever its real state, and there is no other
@@ -1124,7 +1173,7 @@ function render(d) {
     const ph = (box, list, nameFirst) => { const el = $(box); el.textContent = ""; list.forEach(([, l]) => { const e = document.createElement("div");
       const b = document.createElement("b"); b.textContent = l; const m = document.createElement("em"); m.textContent = "--";
       if (nameFirst) { e.appendChild(b); e.appendChild(m); } else { e.appendChild(m); e.appendChild(b); } el.appendChild(e); }); };
-    ph("lamps", LAMPS, true); ph("power", POWER, false); ph("assists", ASSISTS, false); shInfo(null, 0); $("shState").textContent = "--"; $("shState").className = "";
+    ph("lamps", LAMPS, true); ph("power", POWER, false); ph("assists", ASSISTS, false); shInfo(null, 0); shieldFaces(null); $("shState").textContent = "--"; $("shState").className = "";
     [...$("lamps").children].forEach(e => e.className = "lamp");
     $("powerSub").textContent = ""; $("assistSub").textContent = ""; $("shipChips").textContent = "";
   }
@@ -1216,6 +1265,7 @@ function render(d) {
 
   // v109: on foot / EVA -> the on-foot view (health big); in a vehicle seat -> the ship view
   const onFoot = connected && !st;
+  renderNew(d);
   applyLayout(onFoot);   // v169: which page of this screen's layout, placed from LAYOUTS
   // v155: MFD screen power toggles show the game's live on / off (only when a power message arrived)
   { const pw = st && st.power, pst = (id, v) => ctlState(id, pw ? (v ? "ON" : "OFF") : "", pw && v ? "on" : "");
@@ -1290,7 +1340,8 @@ if (demo) {
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })).concat([1,2,3,4].map(i => ({ name: "TALN_Marksman_Missile_S3_88213356090" + i, is_powered: true, ready_to_fire: i < 4 }))), settings: { staggered_fire: true }, countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
     actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
-    events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);
+    events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/[?&]v5/.test(location.search)) { Object.assign(o.vehicle.state, { shields: { level: 0.62 + 0.2 * Math.sin(t / 4), faces: [0.9, 0.55, 0.7, 0.2] }, health: 0.83, master_mode: { mode: "NAVIGATION", spooled: Math.sin(t) > 0 }, quantum_travel: { spool_ratio: Math.min(1, (t % 10) / 6), calibration_ratio: Math.min(1, (t % 10) / 8) }, quantum_marker: { name: "Test field", eta: 12.5 } }); o.actor.state.location = { hierarchy: [{ id: 1, display_name: "Stanton" }, { id: 2, display_name: "Hurston" }] }; }
+    if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);
 } else connect();
 }
 </script>

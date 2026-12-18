@@ -17,6 +17,156 @@ namespace StarMaster {
     // (files sc/game/telemetry/v1/types.proto + api.proto) and checked against the live stream (2026-12-08/09).
     // .NET Framework has no HTTP/2 client, so GrpcStream speaks just enough HTTP/2 by hand for this one call.
     // Nothing here touches the game process: it is the game's own local service.
+    // v173: reads the telemetry message layouts straight from the game's exe (the protobuf FileDescriptorProtos the game
+    // embeds for sc/game/telemetry/v1/*.proto), so a new game build (5.0 adds shields, hull, quantum travel...) is decoded
+    // with its new fields - by name - without a StarMaster update. Spec strings are the same "num:name:kind[*][:Msg]" form
+    // as TelemetrySchema's built-in ones. UI-free, tested.
+    public static class ProtoDescriptors {
+        public const string Prefix = "sc/game/telemetry/";
+        // message name -> spec, for every message in every embedded file whose name starts with prefix (null = none found)
+        public static Dictionary<string, string> ScanFile(string path, string prefix) {
+            byte[] pat = Encoding.ASCII.GetBytes(prefix);
+            Dictionary<string, string> all = new Dictionary<string, string>();
+            HashSet<string> files = new HashSet<string>();
+            using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                const int chunk = 16 << 20, over = 256;
+                byte[] buf = new byte[chunk + over]; long baseOff = 0; int carry = 0;
+                while (true) {
+                    int n = fs.Read(buf, carry, chunk);
+                    if (n <= 0) break;
+                    int len = carry + n;
+                    for (int i = 2; i + pat.Length <= len; i++) {
+                        if (buf[i] != pat[0] || buf[i - 2] != 0x0A) continue;
+                        int k = 1; while (k < pat.Length && buf[i + k] == pat[k]) k++;
+                        if (k < pat.Length) continue;
+                        int nameLen = buf[i - 1]; if (nameLen < pat.Length || nameLen > 120) continue;
+                        long at = baseOff + i - 2;
+                        byte[] win = new byte[1 << 20]; long keep = fs.Position;
+                        fs.Position = at; int got = 0, r; while (got < win.Length && (r = fs.Read(win, got, win.Length - got)) > 0) got += r; fs.Position = keep;
+                        string fname; Dictionary<string, string> msgs = ParseFile(win, got, out fname);
+                        if (fname == null || !fname.EndsWith(".proto") || msgs.Count == 0 || !files.Add(fname)) continue;
+                        foreach (KeyValuePair<string, string> kv in msgs) Put(all, kv.Key, kv.Value);
+                    }
+                    int tail = Math.Min(over, len); Buffer.BlockCopy(buf, len - tail, buf, 0, tail); baseOff += len - tail; carry = tail;
+                }
+            }
+            return all.Count > 0 ? all : null;
+        }
+        // two different enums with the same short name (nested "State"s) = ambiguous: keep neither, they stay numbers
+        static void Put(Dictionary<string, string> d, string k, string v) { string old; if (k.StartsWith("enum:") && d.TryGetValue(k, out old) && old != v) v = ""; d[k] = v; }
+        static ulong V(byte[] b, ref int p, int end) {
+            ulong v = 0; int sh = 0;
+            while (p < end) { byte x = b[p++]; v |= (ulong)(x & 0x7F) << sh; if ((x & 0x80) == 0) return v; sh += 7; if (sh > 63) break; }
+            throw new InvalidDataException("varint");
+        }
+        static void Skip(byte[] b, ref int p, int end, int wire) {
+            if (wire == 0) V(b, ref p, end);
+            else if (wire == 1) p += 8;
+            else if (wire == 5) p += 4;
+            else if (wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); p += l; }
+            else throw new InvalidDataException("wire");
+            if (p > end) throw new InvalidDataException("end");
+        }
+        static string Str(byte[] b, ref int p, int end) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); string s = Encoding.UTF8.GetString(b, p, l); p += l; return s; }
+        // a FileDescriptorProto from b[0..]: stops at the first thing that can't be part of one (the bytes after it are
+        // whatever the linker put there - often the next file's descriptor, which starts with another field 1)
+        public static Dictionary<string, string> ParseFile(byte[] b, int end, out string name) {
+            Dictionary<string, string> msgs = new Dictionary<string, string>(); name = null;
+            int p = 0;
+            while (p < end) {
+                int start = p; ulong tag;
+                try { tag = V(b, ref p, end); } catch { break; }
+                int num = (int)(tag >> 3), wire = (int)(tag & 7);
+                bool ok = (num >= 1 && num <= 9 || num == 12 || num == 13) ? wire == 2 : (num == 10 || num == 11) ? (wire == 0 || wire == 2) : num == 14 ? wire == 0 : false;
+                if (!ok || (num == 1 && name != null)) break;
+                try {
+                    if (num == 1) { name = Str(b, ref p, end); continue; }
+                    if (num == 4 || num == 5) {
+                        int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) break;
+                        Dictionary<string, string> one = new Dictionary<string, string>();
+                        if (num == 4) Message(b, p, p + l, one); else Enum(b, p, p + l, one);
+                        p += l;
+                        foreach (KeyValuePair<string, string> kv in one) Put(msgs, kv.Key, kv.Value);
+                        continue;
+                    }
+                    Skip(b, ref p, end, wire);
+                } catch { p = start; break; }
+            }
+            return msgs;
+        }
+        static void Message(byte[] b, int p, int end, Dictionary<string, string> into) {
+            string name = null; List<string> fields = new List<string>(); List<int[]> nested = new List<int[]>();
+            while (p < end) {
+                ulong tag = V(b, ref p, end); int num = (int)(tag >> 3), wire = (int)(tag & 7);
+                if (num == 1 && wire == 2) { name = Str(b, ref p, end); continue; }
+                if (num == 4 && wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); Enum(b, p, p + l, into); p += l; continue; }
+                if ((num == 2 || num == 3) && wire == 2) {
+                    int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len");
+                    if (num == 2) { string f = Field(b, p, p + l); if (f != null) fields.Add(f); } else nested.Add(new[] { p, p + l });
+                    p += l; continue;
+                }
+                Skip(b, ref p, end, wire);
+            }
+            if (string.IsNullOrEmpty(name)) throw new InvalidDataException("message without a name");
+            into[name] = string.Join(",", fields.ToArray());
+            foreach (int[] n in nested) Message(b, n[0], n[1], into);
+        }
+        static void Enum(byte[] b, int p, int end, Dictionary<string, string> into) {
+            string name = null; List<string> names = new List<string>(); List<long> nums = new List<long>();
+            while (p < end) {
+                ulong tag = V(b, ref p, end); int num = (int)(tag >> 3), wire = (int)(tag & 7);
+                if (num == 1 && wire == 2) { name = Str(b, ref p, end); continue; }
+                if (num == 2 && wire == 2) {
+                    int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len");
+                    int q = p, qe = p + l; string vn = null; long vv = 0;
+                    while (q < qe) { ulong tg = V(b, ref q, qe); int n2 = (int)(tg >> 3), w2 = (int)(tg & 7);
+                        if (n2 == 1 && w2 == 2) vn = Str(b, ref q, qe); else if (n2 == 2 && w2 == 0) vv = (long)V(b, ref q, qe); else Skip(b, ref q, qe, w2); }
+                    if (vn != null && vn.IndexOfAny(new[] { '=', ',' }) < 0) { names.Add(vn); nums.Add(vv); }
+                    p += l; continue;
+                }
+                Skip(b, ref p, end, wire);
+            }
+            if (string.IsNullOrEmpty(name) || names.Count == 0) return;
+            string pre = EnumPrefix(names); List<string> parts = new List<string>();
+            for (int i = 0; i < names.Count; i++) parts.Add(nums[i] + "=" + names[i].Substring(pre.Length));
+            Put(into, "enum:" + name, string.Join(",", parts.ToArray()));
+        }
+        // MASTER_MODE_SCM, MASTER_MODE_NAVIGATION -> "MASTER_MODE_" (whole words only, never the whole name)
+        public static string EnumPrefix(List<string> names) {
+            string pre = names[0];
+            foreach (string n in names) { int k = 0; while (k < pre.Length && k < n.Length && pre[k] == n[k]) k++; pre = pre.Substring(0, k); }
+            int cut = pre.LastIndexOf('_'); pre = cut < 0 ? "" : pre.Substring(0, cut + 1);
+            foreach (string n in names) if (n.Length <= pre.Length) return "";
+            return pre;
+        }
+        static string Field(byte[] b, int p, int end) {
+            string name = null, type = null; long number = 0, label = 0, kind = 0;
+            while (p < end) {
+                ulong tag = V(b, ref p, end); int num = (int)(tag >> 3), wire = (int)(tag & 7);
+                if (num == 1 && wire == 2) name = Str(b, ref p, end);
+                else if (num == 3 && wire == 0) number = (long)V(b, ref p, end);
+                else if (num == 4 && wire == 0) label = (long)V(b, ref p, end);
+                else if (num == 5 && wire == 0) kind = (long)V(b, ref p, end);
+                else if (num == 6 && wire == 2) type = Str(b, ref p, end);
+                else Skip(b, ref p, end, wire);
+            }
+            if (name == null || number <= 0 || name.IndexOfAny(new[] { ':', ',' }) >= 0) return null;
+            char k;
+            switch (kind) {
+                case 8: k = 'b'; break;
+                case 1: case 2: k = 'f'; break;
+                case 9: k = 's'; break;
+                case 11: k = 'm'; break;
+                case 14: k = 'e'; break;
+                case 17: case 18: k = 'z'; break;
+                case 12: k = 'x'; break;
+                default: k = 'i'; break;
+            }
+            string t = type == null ? null : type.Substring(type.LastIndexOf('.') + 1);
+            return number + ":" + name + ":" + k + (label == 3 ? "*" : "") + ((k == 'm' || k == 'e') && t != null ? ":" + t : "");
+        }
+    }
+
     public static class TelemetrySchema {
         // field spec per message: "num:name:kind[:Msg]" - kinds: b bool, f float, i int/varint, e enum, s string, m message; '*' after kind = repeated
         static readonly string[][] Spec = {
@@ -45,20 +195,60 @@ namespace StarMaster {
             new[] { "ActorFrame", "1:vitals:m:ActorVitals,2:state:m:ActorState,3:environment:m:ActorEnvironment" },
             new[] { "TurretFrame", "1:light_amplification:b" },
         };
-        class F { public string Name, Msg; public char Kind; public bool Rep; }
-        static readonly Dictionary<string, Dictionary<int, F>> map = Build();
-        static Dictionary<string, Dictionary<int, F>> Build() {
+        class F { public string Name, Msg; public char Kind; public bool Rep, Named; }
+        static volatile Dictionary<string, Dictionary<long, string>> enums = new Dictionary<string, Dictionary<long, string>>();
+        static volatile Dictionary<string, Dictionary<int, F>> map = Build(null);
+        // built-in layouts (checked against the game, v106) + any read from the game's own exe, which win (v173)
+        static Dictionary<string, Dictionary<int, F>> Build(Dictionary<string, string> fromGame) {
             Dictionary<string, Dictionary<int, F>> m = new Dictionary<string, Dictionary<int, F>>();
-            foreach (string[] s in Spec) {
-                Dictionary<int, F> fs = new Dictionary<int, F>();
-                foreach (string part in s[1].Split(',')) {
-                    string[] p = part.Split(':');
+            Dictionary<string, Dictionary<long, string>> en = new Dictionary<string, Dictionary<long, string>>();
+            Action<string, string, bool> add = delegate(string msg, string spec, bool game) {
+                Dictionary<int, F> fs = new Dictionary<int, F>(), old; m.TryGetValue(msg, out old);
+                if (spec.Length > 0) foreach (string part in spec.Split(',')) {
+                    string[] p = part.Split(':'); int num = int.Parse(p[0]);
                     F f = new F { Name = p[1], Kind = p[2][0], Rep = p[2].EndsWith("*"), Msg = p.Length > 3 ? p[3] : null };
-                    fs[int.Parse(p[0])] = f;
+                    f.Named = game && f.Kind == 'e' && (old == null || !old.ContainsKey(num));   // the page reads built-in enums as numbers
+                    fs[num] = f;
                 }
-                m[s[0]] = fs;
+                m[msg] = fs;
+            };
+            foreach (string[] s in Spec) add(s[0], s[1], false);
+            if (fromGame != null) foreach (KeyValuePair<string, string> kv in fromGame) {
+                if (kv.Key.StartsWith("enum:")) {
+                    Dictionary<long, string> vals = new Dictionary<long, string>();
+                    foreach (string part in kv.Value.Split(',')) { int eq = part.IndexOf('='); long n; if (eq > 0 && long.TryParse(part.Substring(0, eq), out n)) vals[n] = part.Substring(eq + 1); }
+                    en[kv.Key.Substring(5)] = vals;
+                } else add(kv.Key, kv.Value, true);
             }
+            if (fromGame != null) enums = en;
             return m;
+        }
+        // v173: where the layouts came from - "built in" or "game (<exe date>)"; shown on the Telemetry tab / in /api/state
+        public static volatile string Source = "built in";
+        static string loadedKey;
+        // the game's layouts, once per exe build (path + size + date). Only adopted when they hold the stream's root message.
+        public static bool UseGame(Dictionary<string, string> fromGame, string source) {
+            if (fromGame == null || !fromGame.ContainsKey("TelemetryStreamResponse") || !fromGame.ContainsKey("VehicleState")) return false;
+            try { map = Build(fromGame); Source = source; return true; } catch { return false; }
+        }
+        public static void EnsureFromGame() {
+            try {
+                string exe = null;
+                System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen");
+                foreach (System.Diagnostics.Process pr in ps) { try { exe = pr.MainModule.FileName; break; } catch { } }
+                if (exe == null || !File.Exists(exe)) return;
+                FileInfo fi = new FileInfo(exe); string key = exe + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks;
+                if (key == loadedKey) return;
+                loadedKey = key;
+                Dictionary<string, string> got = ProtoDescriptors.ScanFile(exe, ProtoDescriptors.Prefix);
+                if (!UseGame(got, "game (" + fi.LastWriteTime.ToString("yyyy-MM-dd") + ", " + (got == null ? 0 : got.Count) + " messages)")) Source = "built in (couldn't read the game's)";
+            } catch { }
+        }
+        public static string SpecOf(string msg) {
+            Dictionary<int, F> fs; if (!map.TryGetValue(msg, out fs)) return null;
+            List<string> parts = new List<string>(); List<int> nums = new List<int>(fs.Keys); nums.Sort();
+            foreach (int n in nums) { F f = fs[n]; parts.Add(n + ":" + f.Name + ":" + f.Kind + (f.Rep ? "*" : "") + (f.Msg != null ? ":" + f.Msg : "")); }
+            return string.Join(",", parts.ToArray());
         }
 
         static ulong Varint(byte[] b, ref int p, int end) {
@@ -70,7 +260,7 @@ namespace StarMaster {
         // so a newer game build that adds fields doesn't break anything. proto3 leaves out zero/false values.
         public static Dictionary<string, object> Decode(byte[] b, int start, int end, string msg) {
             Dictionary<string, object> o = new Dictionary<string, object>();
-            Dictionary<int, F> fs; map.TryGetValue(msg, out fs);
+            Dictionary<int, F> fs; Dictionary<string, Dictionary<int, F>> mp = map; if (msg != null) mp.TryGetValue(msg, out fs); else fs = null;
             int p = start;
             while (p < end) {
                 ulong key = Varint(b, ref p, end); int num = (int)(key >> 3), wire = (int)(key & 7);
@@ -78,7 +268,8 @@ namespace StarMaster {
                 object val = null;
                 if (wire == 0) {
                     ulong v = Varint(b, ref p, end);
-                    if (f != null) val = f.Kind == 'b' ? (object)(v != 0) : (object)(long)v;
+                    if (f != null) val = f.Kind == 'b' ? (object)(v != 0) : f.Kind == 'z' ? (object)((long)(v >> 1) ^ -(long)(v & 1)) : (object)(long)v;
+                    if (f != null && f.Named && f.Msg != null) { Dictionary<long, string> ev; string nm; if (enums.TryGetValue(f.Msg, out ev) && ev.TryGetValue((long)v, out nm)) val = nm; }
                 } else if (wire == 5) {
                     if (p + 4 > end) throw new InvalidDataException("short fixed32");
                     if (f != null) val = (double)BitConverter.ToSingle(b, p);
@@ -130,6 +321,7 @@ namespace StarMaster {
         static Dictionary<string, object> vehicle, weapons, actor, turret, perf;
         static int tVehicle, tWeapons, tActor, tPerf, tFrame;
         static readonly List<Dictionary<string, object>> events = new List<Dictionary<string, object>>();
+        static readonly Dictionary<string, object> extra = new Dictionary<string, object>(); static readonly Dictionary<string, int> tExtra = new Dictionary<string, int>();
         public static volatile string Status = "Not connected";
         public static volatile bool Connected;
 
@@ -142,6 +334,11 @@ namespace StarMaster {
                 if (m.TryGetValue("weapons", out v)) { weapons = (Dictionary<string, object>)v; tWeapons = now; }
                 if (m.TryGetValue("actor", out v)) { actor = (Dictionary<string, object>)v; tActor = now; }
                 if (m.TryGetValue("turret", out v)) turret = (Dictionary<string, object>)v;
+                // v173: frame kinds a newer game sends that we don't know yet - kept by name, passed to the page as they are
+                foreach (KeyValuePair<string, object> kv in m) {
+                    if (kv.Key == "vehicle" || kv.Key == "weapons" || kv.Key == "actor" || kv.Key == "turret" || kv.Key == "events" || kv.Key == "force_feedback") continue;   // force feedback: many frames a second, nothing to show
+                    extra[kv.Key] = kv.Value; tExtra[kv.Key] = now;
+                }
                 if (m.TryGetValue("events", out v)) {
                     object list; if (((Dictionary<string, object>)v).TryGetValue("events", out list))
                         foreach (object e in (List<object>)list) {
@@ -170,6 +367,8 @@ namespace StarMaster {
                 if (Fresh(tActor, 4000)) o["actor"] = actor;
                 if (turret != null && Fresh(tFrame, 3000)) o["turret"] = turret;
                 if (Fresh(tPerf, 5000)) o["perf"] = perf;
+                foreach (KeyValuePair<string, object> kv in extra) if (!o.ContainsKey(kv.Key) && Fresh(tExtra[kv.Key], 4000)) o[kv.Key] = kv.Value;
+                o["schema"] = TelemetrySchema.Source;
                 o["events"] = new List<Dictionary<string, object>>(events);
                 o["time"] = DateTime.Now.ToString("HH:mm:ss");
                 o["version"] = SecondScreen.Version;
@@ -195,6 +394,7 @@ namespace StarMaster {
 
         static void Loop(int g) {
             while (Live(g)) {
+                TelemetrySchema.EnsureFromGame();   // v173: read the running game build's layouts (once per build)
                 try { RunOnce(g); }
                 catch (Exception ex) { if (Live(g)) LiveState.Status = "Waiting for the game (" + Short(ex) + ")"; }
                 if (Live(g)) LiveState.Connected = false;

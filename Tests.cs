@@ -147,7 +147,31 @@ namespace StarMaster {
                 Check(Keybinds.GetKb(dm, "spaceship_general", "v_toggle_all_doors") == "insert" && Keybinds.GetKb(dm, "vehicle_general", "v_toggle_all_doors") == "insert" && dm.Split(new[] { "js2_ " }, StringSplitOptions.None).Length == 3, "doors: Insert in both maps, joystick rebinds kept");
                 Check(RemoteKeys.KeyFor(RemoteKeys.Find("doors"), dm) == "insert" && RemoteKeys.Parse("insert") != null, "doors: the Doors button presses Insert after the auto-bind");
                 foreach (RemoteAction ra in RemoteKeys.Catalog) Check(ra.Default.Length == 0 || RemoteKeys.Parse(ra.Default) != null, "keys: default for " + ra.Id + " parses");
-                // v171: Screen Designer layouts are checked as JSON before they're stored
+                // v173: layouts read from the game's exe (protobuf descriptors) - a synthetic FileDescriptorProto with one message + one enum
+                {
+                    System.IO.MemoryStream ms = new System.IO.MemoryStream();
+                    Action<int, byte[]> ld = delegate(int num, byte[] bv) { ms.WriteByte((byte)(num << 3 | 2)); ms.WriteByte((byte)bv.Length); ms.Write(bv, 0, bv.Length); };
+                    Func<string, byte[]> S = delegate(string sx) { return Encoding.ASCII.GetBytes(sx); };
+                    Func<byte[][], byte[]> cat = delegate(byte[][] parts) { System.IO.MemoryStream m2 = new System.IO.MemoryStream(); foreach (byte[] p in parts) m2.Write(p, 0, p.Length); return m2.ToArray(); };
+                    Func<int, byte[], byte[]> LD = delegate(int num, byte[] bv) { return cat(new[] { new byte[] { (byte)(num << 3 | 2), (byte)bv.Length }, bv }); };
+                    Func<int, int, byte[]> VI = delegate(int num, int iv) { return new byte[] { (byte)(num << 3), (byte)iv }; };
+                    byte[] f1 = cat(new[] { LD(1, S("mode")), VI(3, 1), VI(4, 1), VI(5, 14), LD(6, S(".sc.game.telemetry.v1.MasterMode")) });
+                    byte[] f2 = cat(new[] { LD(1, S("faces")), VI(3, 2), VI(4, 3), VI(5, 2) });
+                    byte[] msg = cat(new[] { LD(1, S("VehicleMasterMode")), LD(2, f1), LD(2, f2) });
+                    byte[] en = cat(new[] { LD(1, S("MasterMode")), LD(2, cat(new[] { LD(1, S("MASTER_MODE_UNSPECIFIED")), VI(2, 0) })), LD(2, cat(new[] { LD(1, S("MASTER_MODE_SCM")), VI(2, 1) })), LD(2, cat(new[] { LD(1, S("MASTER_MODE_NAVIGATION")), VI(2, 2) })) });
+                    ld(1, S("sc/game/telemetry/v1/types.proto")); ld(2, S("sc.game.telemetry.v1")); ld(4, msg); ld(5, en);
+                    ld(1, S("sc/game/telemetry/v1/api.proto"));   // the next file's descriptor follows - must stop there
+                    byte[] file = ms.ToArray(); string fname;
+                    Dictionary<string, string> pgot = ProtoDescriptors.ParseFile(file, file.Length, out fname);
+                    Check(fname == "sc/game/telemetry/v1/types.proto" && pgot.ContainsKey("VehicleMasterMode") && pgot["VehicleMasterMode"] == "1:mode:e:MasterMode,2:faces:f*", "proto: a message is read from an embedded descriptor (" + (pgot.ContainsKey("VehicleMasterMode")  ? pgot["VehicleMasterMode"] : "missing") + ")");
+                    Check(pgot.ContainsKey("enum:MasterMode") && pgot["enum:MasterMode"] == "0=UNSPECIFIED,1=SCM,2=NAVIGATION", "proto: enum names with the shared prefix stripped");
+                    Check(ProtoDescriptors.EnumPrefix(new List<string> { "ON", "OFF" }) == "" && ProtoDescriptors.EnumPrefix(new List<string> { "A_B", "A_C" }) == "A_", "proto: enum prefix is whole words only");
+                    string tmp = Path.Combine(Path.GetTempPath(), "sm-proto-" + Guid.NewGuid().ToString("N") + ".bin");
+                    try { byte[] pad = new byte[5000]; File.WriteAllBytes(tmp, cat(new[] { pad, file, pad }));
+                        Dictionary<string, string> scan = ProtoDescriptors.ScanFile(tmp, ProtoDescriptors.Prefix);
+                        Check(scan != null && scan.ContainsKey("VehicleMasterMode"), "proto: ScanFile finds the descriptor inside a binary");
+                    } finally { try { File.Delete(tmp); } catch { } }
+                }                // v171: Screen Designer layouts are checked as JSON before they're stored
                 Check(JsonCheck.IsObject("{}") && JsonCheck.IsObject(" {\"center\":{\"pages\":[{\"id\":\"ship\",\"land\":{\"cols\":4,\"rows\":[1,0.78,1.22e0]}}]},\"x\":[true,false,null,\"a\\\"b\\u00e9\"]}\r\n"), "json: valid layout objects pass");
                 Check(!JsonCheck.IsObject("") && !JsonCheck.IsObject("[]") && !JsonCheck.IsObject("{") && !JsonCheck.IsObject("{}x") && !JsonCheck.IsObject("{\"a\":01}") && !JsonCheck.IsObject("{\"a\":[1,]}") && !JsonCheck.IsObject("{'a':1}") && !JsonCheck.IsObject("{\"a\":\"\n\"}") && !JsonCheck.IsObject("{\"a\":tru}"), "json: broken JSON is refused");
                 Check(!JsonCheck.IsObject(new string('[', 40).Insert(0, "{\"a\":") + new string(']', 40) + "}"), "json: nesting deeper than 32 is refused");

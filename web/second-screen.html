@@ -375,7 +375,7 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #mPower .controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 #mShields .controls { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); }
 #mShields .gap { visibility: hidden; }
-#mMfd .mfdsel { flex: none; display: grid; grid-template-columns: auto repeat(5, minmax(0, 1fr)); gap: .4rem; align-items: center; margin-bottom: .5rem; }
+#mMfd .mfdsel { flex: none; display: grid; grid-template-columns: auto repeat(4, minmax(0, 1fr)); gap: .4rem; align-items: center; margin-bottom: .5rem; }
 #mMfd .mfdsel span { font-size: .85rem; color: var(--dim); padding-right: .3rem; }
 #mMfd .mfdsel button { font: 650 .85rem var(--sans, inherit); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); background: var(--inset); border: 1px solid var(--line2); border-radius: .5rem; padding: .45rem .2rem; cursor: pointer; }
 #mMfd .mfdsel button.on { background: color-mix(in srgb, var(--accent) 22%, var(--inset)); border-color: var(--accent); }
@@ -656,8 +656,8 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <section class="card ship-only" id="mShields"><h2>Shield faces <span class="sub">tap a face to boost it</span></h2>
     <div class="controls fill"><i class="gap"></i><button data-act="shf_forward"><b>Front</b><kbd></kbd><em></em></button><i class="gap"></i><button data-act="shf_left"><b>Left</b><kbd></kbd><em></em></button><button data-act="shf_reset"><b>Reset</b><kbd></kbd><em></em></button><button data-act="shf_right"><b>Right</b><kbd></kbd><em></em></button><button data-act="shf_up"><b>Top</b><kbd></kbd><em></em></button><button data-act="shf_back"><b>Rear</b><kbd></kbd><em></em></button><button data-act="shf_down"><b>Bottom</b><kbd></kbd><em></em></button></div>
   </section>
-  <section class="card ship-only" id="mMfd"><h2>Cockpit MFD <span class="sub" id="mfdSub">pages on the screen you're looking at</span></h2>
-    <div class="mfdsel"><span>Screen</span><button data-mfd="0">Looking at</button><button data-mfd="1">MFD 1</button><button data-mfd="2">MFD 2</button><button data-mfd="3">MFD 3</button><button data-mfd="4">MFD 4</button></div>
+  <section class="card ship-only" id="mMfd"><h2>Cockpit MFD <span class="sub" id="mfdSub">pages on MFD 1</span></h2>
+    <div class="mfdsel"><span>Screen</span><button data-mfd="1">MFD 1</button><button data-mfd="2">MFD 2</button><button data-mfd="3">MFD 3</button><button data-mfd="4">MFD 4</button></div>
     <div class="controls fill"><button data-act="mfd_prev" class="nav"><b>◀ Previous</b><kbd></kbd><em></em></button><button data-act="mfd_self_status"><b>Self Status</b><kbd></kbd><em></em></button><button data-act="mfd_target_status"><b>Target Status</b><kbd></kbd><em></em></button><button data-act="mfd_scanning"><b>Scanning</b><kbd></kbd><em></em></button><button data-act="mfd_configuration"><b>Configuration</b><kbd></kbd><em></em></button><button data-act="mfd_next" class="nav"><b>Next ▶</b><kbd></kbd><em></em></button><button data-act="mfd_comms"><b>Comms</b><kbd></kbd><em></em></button><button data-act="mfd_ifcs"><b>IFCS</b><kbd></kbd><em></em></button><button data-act="mfd_diagnostics"><b>Diagnostics</b><kbd></kbd><em></em></button><button data-act="mfd_resource_network"><b>Power Network</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
@@ -1304,9 +1304,9 @@ function ctlNote(btn, ok, msg) {
 }
 // v185: which cockpit MFD the page buttons act on (0 = the one you're looking at), per device. The game sends no MFD
 // data (how many a ship has, or the page shown), so it's picked by hand: StarMaster first selects that MFD, then sends.
-let mfdPick = +(localStorage.getItem("sm_mfd") || 0) || 0;
+let mfdPick = Math.min(4, Math.max(1, +(localStorage.getItem("sm_mfd") || 1) || 1));   // v186: MFD 1-4 only (owner)
 function mfdShow() { document.querySelectorAll(".mfdsel button").forEach(b => b.classList.toggle("on", +b.dataset.mfd === mfdPick));
-  const s = document.getElementById("mfdSub"); if (s) s.textContent = mfdPick ? "pages on MFD " + mfdPick : "pages on the screen you're looking at"; }
+  const s = document.getElementById("mfdSub"); if (s) s.textContent = "pages on MFD " + mfdPick; }
 mfdShow();
 const press = id => fetch("/api/press?id=" + encodeURIComponent(id), { method: "POST", headers: { "X-StarMaster": "press" } }).then(r => r.json());
 document.addEventListener("click", ev => {

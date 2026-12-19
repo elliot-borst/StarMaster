@@ -335,6 +335,9 @@ body.designing header { display: none !important; }
 .shgrid em.good { color: var(--good); } .shgrid em.good::before { background: var(--good); box-shadow: 0 0 .4rem var(--good); }
 .shgrid em.warn { color: var(--warn); } .shgrid em.warn::before { background: var(--warn); }
 .shgrid em.bad { color: var(--bad); } .shgrid em.bad::before { background: var(--bad); }
+/* v192 (owner): location in the Status card - 5.0 actor.state.location (place, path, jurisdiction, armistice) + CrimeStat */
+#cEvents .sgrid > .loc { grid-column: 1 / -1; } #cEvents .loc span i:not(.ic) { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+#cEvents .loc b { font-size: 1.6rem; max-width: 100%; } #cEvents .loc em::before { display: none; } #cEvents .loc em { white-space: normal; text-align: center; justify-content: center; flex-wrap: wrap; line-height: 1.3; } .ic[data-ic="pin"] { color: #ff9fd8; }
 .sgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: .45rem; }
 .sgrid > div { background: var(--inset); border: 1px solid var(--line); border-radius: .6rem; padding: .45rem .6rem; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; text-align: center; overflow: hidden; min-width: 0; }
 .sgrid span { display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--text); white-space: nowrap; }
@@ -638,6 +641,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
       <div><span><i class="ic" data-ic="air"></i>Air</span><b id="air">--</b><em id="airW"></em></div>
       <div><span><i class="ic" data-ic="rad"></i>Radiation</span><b id="rad">--</b><em id="radW"></em></div>
       <div><span><i class="ic" data-ic="press"></i>Pressure</span><b id="press">--</b><em></em></div>
+      <div class="loc"><span><i class="ic" data-ic="pin"></i><i id="locPath">Location</i></span><b id="locName">--</b><em id="locLaw"></em></div>
     </div>
   </section>
 
@@ -1276,6 +1280,7 @@ const ICONS = {
   bolt: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M13.5 2 4.5 13.5H11L10 22l9-11.5h-6.5z"/></svg>',
   pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l2.5-6 4 12 2.5-6H21"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   walk: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="4.5" r="2" fill="currentColor"/><path d="M9 21l2.5-6.5 3 3V21M11.5 14.5 10.8 9l4 1.2 2.2 3M10.8 9 7.5 11v3.5"/></svg>',
   coin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M14.6 9.3c-.6-.8-1.5-1.2-2.6-1.2-1.5 0-2.7.8-2.7 1.9s1.2 1.6 2.7 1.9 2.7.8 2.7 2-1.2 2-2.7 2c-1.1 0-2.1-.5-2.7-1.3M12 6.3v1.8M12 16v1.7"/></svg>',
   flame: '<svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2c.6 3.2 3 4.9 4.6 7.1 1.4 1.9 2.2 3.7 2.2 5.7A6.8 6.8 0 0 1 12 21.6a6.8 6.8 0 0 1-6.8-6.8c0-2.6 1.3-4.6 3-6.3.2 1.6.9 2.9 2.2 3.6C10 9.1 10.6 5.3 12 2zm0 11.2c-.9 1.5-2.4 2.5-2.4 4.2a2.4 2.4 0 0 0 4.8 0c0-1.7-1.5-2.7-2.4-4.2z"/></svg>',
@@ -1582,6 +1587,12 @@ function render(d) {
   }
   $("heart").textContent = num(v.heart_rate, 0); $("body").textContent = num(g(v, "body_temperature.current"), 1);
   $("grav").innerHTML = d.actor ? num(gv, 2) + "<small>g</small>" : "--"; $("extT").textContent = num(env.external_temperature, 0);
+  { const lo = g(d, "actor.state.location") || {}, hi = lo.hierarchy || [], cs = g(d, "actor.state.crime_stat") || 0;
+    const nm = e => e && (e.display_name || e.id) || "";
+    $("locName").textContent = hi.length ? nm(hi[hi.length - 1]) : "--";
+    $("locPath").textContent = hi.length > 1 ? hi.slice(0, -1).map(nm).join(" › ") : "Location";
+    const law = [lo.jurisdiction ? nm(lo.jurisdiction) : "", lo.armistice_zone ? "armistice" : "", cs ? "CrimeStat " + cs : ""].filter(Boolean).join(" · ");
+    word("locLaw", cs ? "bad" : lo.armistice_zone ? "good" : "", law); }
   $("air").textContent = d.actor ? (env.breathable_atmosphere ? "Yes" : "No") : "--"; $("rad").textContent = d.actor ? num(rv, 1) : "--"; $("press").textContent = d.actor ? num(v.pressure || 0, 2) : "--";
   $("uec").textContent = as2.uec_balance != null ? Number(as2.uec_balance).toLocaleString() + " aUEC" : "";
   // performance: the same panel appears in both views (data-p hooks)
@@ -1686,7 +1697,7 @@ if (demo) {
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6, output: 0.8 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })).concat([1,2,3,4].map(i => ({ name: "TALN_Marksman_Missile_S3_88213356090" + i, is_powered: true, ready_to_fire: i < 4 }))), settings: { staggered_fire: true }, countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
-    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951 }, environment: { external_temperature: -12, breathable_atmosphere: false } },
+    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951, location: { hierarchy: [{ display_name: "Nyx System" }, { display_name: "Nyx" }, { display_name: "Levski" }], jurisdiction: { display_name: "People's Alliance" }, armistice_zone: true } }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/[?&]v5/.test(location.search)) { Object.assign(o.vehicle.state, { shields: { level: 0.62 + 0.2 * Math.sin(t / 4), faces: [0.9, 0.55, 0.7, 0.2] }, health: 0.83, master_mode: { mode: "NAVIGATION", spooled: Math.sin(t) > 0 }, quantum_travel: { spool_ratio: Math.min(1, (t % 10) / 6), calibration_ratio: Math.min(1, (t % 10) / 8) }, quantum_marker: { name: "Test field", eta: 12.5 } }); o.actor.state.location = { hierarchy: [{ id: 1, display_name: "Stanton" }, { id: 2, display_name: "Hurston" }] }; }
     if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);

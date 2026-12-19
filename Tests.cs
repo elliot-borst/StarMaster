@@ -102,6 +102,25 @@ namespace StarMaster {
                 Dictionary<string, object> vst = (Dictionary<string, object>)((Dictionary<string, object>)sm1["vehicle"])["state"];
                 Check((string)vst["name"] == "F7" && (long)vst["type"] == 1 && (long)((Dictionary<string, object>)vst["annunciators"])["shld"] == 4, "live: vehicle name/type/shield lamp decode");
                 Check(TelemetrySchema.Decode(new byte[] { 0xF8, 0x07, 0x05 }, 0, 3, "TelemetryStreamResponse").Count == 0, "live: unknown fields are skipped");
+                // v182 (5.0): packed repeated floats - VehicleShields.faces
+                {
+                    Dictionary<string, string> g5 = new Dictionary<string, string>();
+                    g5["TelemetryStreamResponse"] = "3:vehicle:m:VehicleFrame"; g5["VehicleFrame"] = "2:state:m:VehicleState";
+                    g5["VehicleState"] = "1:name:s,10:shields:m:VehicleShields,14:dist:d"; g5["VehicleShields"] = "1:level:f,2:faces:f*";
+                    Check(TelemetrySchema.UseGame(g5, "test"), "live: synthetic 5.0 layouts adopted");
+                    List<byte> shb = new List<byte>(); shb.Add(0x0D); shb.AddRange(BitConverter.GetBytes(0.5f));
+                    shb.Add(0x12); shb.Add(16); foreach (float fx in new[] { 1f, 0.75f, 0.5f, 0.25f }) shb.AddRange(BitConverter.GetBytes(fx));
+                    List<byte> vs = new List<byte>(); vs.Add(0x52); vs.Add((byte)shb.Count); vs.AddRange(shb);
+                    vs.Add(0x71); vs.AddRange(BitConverter.GetBytes(1234.5));   // field 14, double
+                    List<byte> vf = new List<byte>(); vf.Add(0x12); vf.Add((byte)vs.Count); vf.AddRange(vs);
+                    List<byte> rs = new List<byte>(); rs.Add(0x1A); rs.Add((byte)vf.Count); rs.AddRange(vf);
+                    byte[] rb = rs.ToArray(); Dictionary<string, object> d5 = TelemetrySchema.Decode(rb, 0, rb.Length, "TelemetryStreamResponse");
+                    Dictionary<string, object> st5 = (Dictionary<string, object>)((Dictionary<string, object>)d5["vehicle"])["state"];
+                    Dictionary<string, object> sh5 = (Dictionary<string, object>)st5["shields"]; List<object> fc = (List<object>)sh5["faces"];
+                    Check(fc.Count == 4 && (double)fc[0] == 1.0 && (double)fc[3] == 0.25 && (double)sh5["level"] == 0.5, "live: packed shield faces decode (4 floats)");
+                    Check((double)st5["dist"] == 1234.5, "live: a double field decodes");
+                    TelemetrySchema.ResetBuiltIn();
+                }
                 StringBuilder js = new StringBuilder(); Dictionary<string, object> jo = new Dictionary<string, object>(); jo["a"] = "x\"<"; jo["n"] = 1.5; jo["big"] = 3.4e38; jo["b"] = true;
                 TelemetrySchema.Json(js, jo);
                 Check(js.ToString() == "{\"a\":\"x\\\"\\u003c\",\"n\":1.5,\"big\":null,\"b\":true}", "live: JSON escapes quotes/<, writes huge floats as null");

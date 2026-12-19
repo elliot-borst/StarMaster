@@ -154,7 +154,8 @@ namespace StarMaster {
             char k;
             switch (kind) {
                 case 8: k = 'b'; break;
-                case 1: case 2: k = 'f'; break;
+                case 2: k = 'f'; break;
+                case 1: k = 'd'; break;   // v182: double (8 bytes) - only matters inside a packed list
                 case 9: k = 's'; break;
                 case 11: k = 'm'; break;
                 case 14: k = 'e'; break;
@@ -305,6 +306,17 @@ namespace StarMaster {
                 } else if (wire == 2) {
                     int len = (int)Varint(b, ref p, end);
                     if (len < 0 || p + len > end) throw new InvalidDataException("bad length");
+                    if (f != null && f.Rep && f.Kind != 's' && f.Kind != 'm' && f.Kind != 'x') {
+                        // v182: a packed list of numbers (proto3 packs repeated scalars), e.g. 5.0's VehicleShields.faces
+                        List<object> l; object have; if (o.TryGetValue(f.Name, out have)) l = (List<object>)have; else { l = new List<object>(); o[f.Name] = l; }
+                        int q = p, qe = p + len;
+                        while (q < qe) {
+                            if (f.Kind == 'f') { if (q + 4 > qe) break; l.Add((double)BitConverter.ToSingle(b, q)); q += 4; }
+                            else if (f.Kind == 'd') { if (q + 8 > qe) break; l.Add(BitConverter.ToDouble(b, q)); q += 8; }
+                            else { ulong v = Varint(b, ref q, qe); l.Add(f.Kind == 'b' ? (object)(v != 0) : f.Kind == 'z' ? (object)((long)(v >> 1) ^ -(long)(v & 1)) : (object)(long)v); }
+                        }
+                        p += len; continue;
+                    }
                     if (f != null) val = f.Kind == 's' ? (object)Encoding.UTF8.GetString(b, p, len) : f.Kind == 'm' ? (object)Decode(b, p, p + len, f.Msg) : null;
                     p += len;
                 } else throw new InvalidDataException("unsupported wire type " + wire);

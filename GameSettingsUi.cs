@@ -322,7 +322,7 @@ namespace StarMaster {
             if (a == null) return "Unknown button";
             if (Native.ActiveProcessName() != "StarCitizen") return "Star Citizen isn't the active window";
             string dir = null;
-            try { dir = Path.GetDirectoryName(Path.GetDirectoryName(System.Diagnostics.Process.GetProcessById(Native.ActivePid()).MainModule.FileName)); } catch { }   // <channel>\Bin64\StarCitizen.exe
+            try { dir = Path.GetDirectoryName(Path.GetDirectoryName(ProcPath.Of(Native.ActivePid()))); } catch { }   // <channel>\Bin64\StarCitizen.exe
             if (dir == null) { string root = null; try { root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
             string xml = null; try { if (dir != null) xml = File.ReadAllText(Path.Combine(dir, Keybinds.Rel)); } catch { }
             string key = RemoteKeys.KeyFor(a, xml); byte[] k = RemoteKeys.Parse(key);
@@ -338,7 +338,7 @@ namespace StarMaster {
         // the running game's channel folder (LIVE / HOTFIX), else <SC folder>\LIVE
         string ScreenDir() {
             string dir = null;
-            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) dir = Path.GetDirectoryName(Path.GetDirectoryName(ps[0].MainModule.FileName)); } catch { }
+            try { string gx = ProcPath.Game(); if (gx != null) dir = Path.GetDirectoryName(Path.GetDirectoryName(gx)); } catch { }
             if (dir == null) { try { string root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
             return dir;
         }

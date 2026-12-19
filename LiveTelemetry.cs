@@ -441,6 +441,55 @@ namespace StarMaster {
 
     // A tiny hand-rolled HTTP/2 (h2c, prior knowledge) client that makes ONE gRPC server-streaming call and hands every
     // decoded message to LiveState. Reconnects on its own while Run is true.
+    // v185 (Star Citizen 5.0): game actions by name (TriggerGameAction) - what the Controls buttons use when the game
+    // allows it, so they need no key bind and Star Citizen needn't be the active window. Needs the user.cfg CVar
+    // server.game.telemetry.trigger.actions.enabled = 1 (Telemetry.TrigVar). The list of actions comes from the game
+    // (ListTriggerableActions, cached for a minute); anything else falls back to pressing keys.
+    public static class GameActions {
+        static readonly object gate = new object(); static HashSet<string> names; static DateTime fetched;
+        public static HashSet<string> Names(string pass) {
+            lock (gate) {
+                if (names != null && (DateTime.UtcNow - fetched).TotalSeconds < (names.Count > 0 ? 60 : 10)) return names;
+                HashSet<string> h = new HashSet<string>();
+                byte[] m = GrpcStream.Unary("ListTriggerableActions", new byte[0], pass, 2000);
+                if (m != null) foreach (byte[] a in Fields(m, 1)) { byte[] n = Fields(a, 1).Count > 0 ? Fields(a, 1)[0] : null; if (n != null) h.Add(Encoding.UTF8.GetString(n)); }
+                names = h; fetched = DateTime.UtcNow; return h;
+            }
+        }
+        // "" = done, null = can't trigger it this way (press the key instead), else why the game refused
+        public static string Trigger(string action, Func<string> passSource) {
+            if (string.IsNullOrEmpty(action)) return null;
+            string pass = null; try { if (passSource != null) pass = passSource(); } catch { }
+            if (!Names(pass).Contains(action)) return null;
+            byte[] n = Encoding.UTF8.GetBytes(action); List<byte> req = new List<byte>(); req.Add(0x0A); Varint(req, n.Length); req.AddRange(n);
+            byte[] m = GrpcStream.Unary("TriggerGameAction", req.ToArray(), pass, 2000);
+            if (m == null) return null;   // e.g. game actions are off in the game's settings
+            int st = StatusOf(m);
+            if (st == 1) return "";
+            if (st == 3) return "not available in this seat";
+            if (st == 4) return "pressed too quickly";
+            if (st == 7) return "the game is blocking it right now";
+            return null;   // unknown action / failed: try the key
+        }
+        public static int StatusOf(byte[] m) { int i = 0; while (i < m.Length) { int key = (int)Var(m, ref i); if (key == 8) return (int)Var(m, ref i); if (!Skip(m, ref i, key & 7)) break; } return 0; }
+        static void Varint(List<byte> b, int v) { while (v >= 0x80) { b.Add((byte)(v | 0x80)); v >>= 7; } b.Add((byte)v); }
+        static long Var(byte[] b, ref int i) { long r = 0; int sh = 0; while (i < b.Length) { byte x = b[i++]; r |= (long)(x & 0x7F) << sh; if (x < 0x80) break; sh += 7; } return r; }
+        static bool Skip(byte[] b, ref int i, int wire) {
+            if (wire == 0) { Var(b, ref i); return true; } if (wire == 1) { i += 8; return true; } if (wire == 5) { i += 4; return true; }
+            if (wire == 2) { int l = (int)Var(b, ref i); i += l; return true; } return false;
+        }
+        // every length-delimited field number f in a message
+        public static List<byte[]> Fields(byte[] m, int f) {
+            List<byte[]> r = new List<byte[]>(); int i = 0;
+            while (i < m.Length) {
+                int key = (int)Var(m, ref i);
+                if ((key & 7) == 2) { int l = (int)Var(m, ref i); if (l < 0 || i + l > m.Length) break; if ((key >> 3) == f) { byte[] x = new byte[l]; Array.Copy(m, i, x, 0, l); r.Add(x); } i += l; }
+                else if (!Skip(m, ref i, key & 7)) break;
+            }
+            return r;
+        }
+    }
+
     public static class GrpcStream {
         public const string Host = "127.0.0.1"; public const int Port = 2942;
         const string Path = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream";
@@ -554,6 +603,49 @@ namespace StarMaster {
                     else if (type == 3 && sid == 1) throw new IOException("the game reset the stream");   // RST_STREAM
                 }
             }
+        }
+        // v185 (5.0): one unary call (ListTriggerableActions / TriggerGameAction) on its own connection. Returns the
+        // response message (without the 5-byte gRPC prefix), or null when the call failed or returned no message.
+        public static byte[] Unary(string method, byte[] request, string pass, int timeoutMs) {
+            try {
+                using (TcpClient tc = new TcpClient()) {
+                    IAsyncResult ar = tc.BeginConnect(Host, Port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(1000)) return null;
+                    tc.EndConnect(ar); tc.NoDelay = true; tc.ReceiveTimeout = timeoutMs; tc.SendTimeout = timeoutMs;
+                    NetworkStream s = tc.GetStream();
+                    byte[] pre = Encoding.ASCII.GetBytes("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"); s.Write(pre, 0, pre.Length);
+                    Frame(s, 4, 0, 0, new byte[] { 0, 2, 0, 0, 0, 0 });
+                    List<byte> blk = new List<byte>();
+                    blk.Add(0x83); blk.Add(0x86);
+                    Lit(blk, 0x04, "/sc.game.telemetry.v1.GameTelemetryService/" + method);
+                    Lit(blk, 0x01, Host + ":" + Port);
+                    blk.Add(0x0F); blk.Add(0x10); byte[] ct = Encoding.ASCII.GetBytes("application/grpc"); blk.Add((byte)ct.Length); blk.AddRange(ct);
+                    blk.Add(0x00); blk.Add(2); blk.AddRange(Encoding.ASCII.GetBytes("te")); blk.Add(8); blk.AddRange(Encoding.ASCII.GetBytes("trailers"));
+                    if (!string.IsNullOrEmpty(pass)) { blk.Add(0x0F); Lit(blk, 0x08, "Bearer " + pass); }
+                    Frame(s, 1, 0x4, 1, blk.ToArray());
+                    byte[] body = new byte[5 + request.Length]; int rl = request.Length;
+                    body[1] = (byte)(rl >> 24); body[2] = (byte)(rl >> 16); body[3] = (byte)(rl >> 8); body[4] = (byte)rl; Array.Copy(request, 0, body, 5, rl);
+                    Frame(s, 0, 0x1, 1, body); s.Flush();
+                    MemoryStream data = new MemoryStream(); byte[] hdr = new byte[9]; byte[] payload = new byte[16384];
+                    DateTime end = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+                    while (DateTime.UtcNow < end) {
+                        ReadExact(s, hdr, 9);
+                        int len = (hdr[0] << 16) | (hdr[1] << 8) | hdr[2]; byte type = hdr[3], flags = hdr[4];
+                        int sid = ((hdr[5] & 0x7F) << 24) | (hdr[6] << 16) | (hdr[7] << 8) | hdr[8];
+                        if (len > payload.Length) payload = new byte[len];
+                        ReadExact(s, payload, len);
+                        if (type == 0 && sid == 1) { int off = 0, n = len; if ((flags & 0x8) != 0) { off = 1; n = len - 1 - payload[0]; } data.Write(payload, off, n); if ((flags & 0x1) != 0) break; }
+                        else if ((type == 1 || type == 9) && sid == 1 && (flags & 0x1) != 0) break;   // trailers = the end
+                        else if (type == 4 && (flags & 0x1) == 0) { Frame(s, 4, 0x1, 0, null); s.Flush(); }
+                        else if (type == 7 || (type == 3 && sid == 1)) return null;
+                    }
+                    byte[] d = data.ToArray();
+                    if (d.Length < 5 || d[0] != 0) return null;
+                    int ml = (d[1] << 24) | (d[2] << 16) | (d[3] << 8) | d[4];
+                    if (ml < 0 || ml > d.Length - 5) return null;
+                    byte[] m = new byte[ml]; Array.Copy(d, 5, m, 0, ml); return m;
+                }
+            } catch { return null; }
         }
         // pull every complete gRPC message (1 byte compressed flag + 4 byte length + protobuf) out of the buffer
         static void Drain(MemoryStream acc) {

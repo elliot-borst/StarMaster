@@ -264,7 +264,9 @@ namespace StarMaster {
                 try {
                     string p = Path.Combine(root, ch, "user.cfg"); if (!File.Exists(p)) continue;
                     string text = File.ReadAllText(p);
-                    if (Telemetry.CfgOn(text) && Telemetry.ReadPass(text) == null) File.WriteAllText(p, Telemetry.SetPass(text, TelPass()));
+                    if (!Telemetry.CfgOn(text)) continue;
+                    string nt = Telemetry.SetTrig(Telemetry.SetPass(text, TelPass()));   // v185: + game actions
+                    if (nt != text) File.WriteAllText(p, nt);
                 } catch { }
             }
         }
@@ -320,6 +322,10 @@ namespace StarMaster {
         string ScreenPress(string id) {
             RemoteAction a = RemoteKeys.Find(id);
             if (a == null) return "Unknown button";
+            // v185 (5.0): trigger the action through the game when it allows it - no key bind, no window focus needed
+            string tr = GameActions.Trigger(a.TriggerName, GrpcStream.PassSource);
+            if (tr == "") return null;
+            if (tr != null) return a.Label + ": " + tr;
             if (Native.ActiveProcessName() != "StarCitizen") return "Star Citizen isn't the active window";
             string dir = null;
             try { dir = Path.GetDirectoryName(Path.GetDirectoryName(ProcPath.Of(Native.ActivePid()))); } catch { }   // <channel>\Bin64\StarCitizen.exe
@@ -461,7 +467,7 @@ namespace StarMaster {
                 try {
                     string p = Path.Combine(root, ch, "user.cfg");
                     string text = File.Exists(p) ? File.ReadAllText(p) : "";
-                    text = Telemetry.SetCfg(text, on); if (on) text = Telemetry.SetPass(text, TelPass());   // v181: 5.0 needs a passphrase
+                    text = Telemetry.SetCfg(text, on); if (on) text = Telemetry.SetTrig(Telemetry.SetPass(text, TelPass()));   // v181: 5.0 needs a passphrase
                     File.WriteAllText(p, text); n++;
                 } catch (Exception ex) { err = ch + ": " + ex.Message; }
             }
@@ -486,7 +492,7 @@ namespace StarMaster {
         // Runs at launch and every minute while the game is CLOSED (the game rewrites actionmaps.xml when it exits, so a
         // write while it runs would be lost). Only when that action has no keyboard key yet, and only once per channel
         // (`visor_auto` in config) - if the player later removes or changes it, StarMaster never puts it back.
-        bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "", ahudAutoDone = "";
+        bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "", ahudAutoDone = "", mfdAutoDone = "";
         DispatcherTimer visorAutoTimer;
         void StartVisorAutoBind() {
             visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
@@ -505,13 +511,13 @@ namespace StarMaster {
             if (!(monHotkeyOn && string.Equals(monHotkey, "Insert", StringComparison.OrdinalIgnoreCase)))
                 doors = AutoBindOnce(doors, Keybinds.DoorsBinds);
             // v184: Toggle advanced HUD -> Delete (the second screen's Advanced HUD button)
-            string ahud = ahudAutoDone;
+            string ahud = ahudAutoDone, mfd = AutoBindOnce(mfdAutoDone, Keybinds.MfdBinds);   // v185: MFD keys
             if (!(monHotkeyOn && string.Equals(monHotkey, "Delete", StringComparison.OrdinalIgnoreCase)))
                 ahud = AutoBindOnce(ahud, Keybinds.AdvHudBinds);
             // v121: store the new lists BEFORE saving (v120 saved first, so doors_auto stayed empty and a key the player
             // later cleared would have been bound again)
-            if (visor != visorAutoDone || doors != doorsAutoDone || ahud != ahudAutoDone) {
-                visorAutoDone = visor; doorsAutoDone = doors; ahudAutoDone = ahud; SaveConfig();
+            if (visor != visorAutoDone || doors != doorsAutoDone || ahud != ahudAutoDone || mfd != mfdAutoDone) {
+                visorAutoDone = visor; doorsAutoDone = doors; ahudAutoDone = ahud; mfdAutoDone = mfd; SaveConfig();
                 if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
             }
         }

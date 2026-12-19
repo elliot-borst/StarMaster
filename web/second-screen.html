@@ -439,6 +439,9 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
    Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
 body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
 body.scr-center #shipView .controls button:last-child { grid-column: auto; }
+/* v184 (owner): Centre has no Decoy / Noise (they live on the Right screen) - Advanced HUD instead; other screens keep them */
+body.scr-center #cControls button[data-act="decoy"], body.scr-center #cControls button[data-act="noise"], body:not(.scr-center) #cControls button[data-act="ahud"] { display: none; }
+body:not(.scr-center) #shipView #cControls button[data-act="noise"] { grid-column: span 2; }   /* the 9th visible button fills its row */
 @media (orientation: portrait) {
   body.scr-center #cControls .controls { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
   body.scr-center .pgrid b { font-size: 1.1rem; } body.scr-center .pgrid > .pfps b { font-size: 2rem; } body.scr-center .pgrid span .ic { display: none; } body.scr-center .psys b { font-size: .88rem; } }
@@ -629,7 +632,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   </section>
 
   <section class="card" id="cControls"><h2>Controls <span class="sub ctlMsg">presses your key in the game</span></h2>
-    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing Gear</b><kbd></kbd><em></em></button><button data-act="vtol"><b>VTOL</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night Vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
+    <div class="controls fill" style="grid-template-columns:1fr 1fr"><button data-act="gear"><b>Landing Gear</b><kbd></kbd><em></em></button><button data-act="vtol"><b>VTOL</b><kbd></kbd><em></em></button><button data-act="lights"><b>Lights</b><kbd></kbd><em></em></button><button data-act="doors"><b>Doors</b><kbd></kbd><em></em></button><button data-act="mode"><b>NAV / SCM</b><kbd></kbd><em></em></button><button data-act="lamp"><b>Night Vision</b><kbd></kbd><em></em></button><button data-act="visor"><b>Visor HUD</b><kbd></kbd><em></em></button><button data-act="ahud"><b>Advanced HUD</b><kbd></kbd><em></em></button><button data-act="decoy"><b>Decoy</b><kbd></kbd><em></em></button><button data-act="noise"><b>Noise</b><kbd></kbd><em></em></button></div>
   </section>
 </main>
 
@@ -1278,7 +1281,7 @@ const ICONS = {
     + H("gpu", "GPU", "gpuName") + T("usage", "Usage", "gpu", "%", "bGpu") + T("temp", "Temp", "gpuT", "°C", "bGpuT") + T("bolt", "Power", "gpuW", "W", "bGpuW");
   document.querySelectorAll(".pgrid").forEach(g => g.innerHTML = html); }
 // v142: an icon on every Controls button
-const ACT_IC = { gear: "lgear", vtol: "vtol", lights: "bulb", doors: "door", mode: "mode", lamp: "eye", visor: "hud", decoy: "decoy", noise: "noise", flashlight: "torch", helmet: "helmet" };
+const ACT_IC = { ahud: "hud", gear: "lgear", vtol: "vtol", lights: "bulb", doors: "door", mode: "mode", lamp: "eye", visor: "hud", decoy: "decoy", noise: "noise", flashlight: "torch", helmet: "helmet" };
 document.querySelectorAll(".controls button[data-act]").forEach(b => { const ic = ACT_IC[b.dataset.act]; if (ic) { const i = document.createElement("i"); i.className = "ic"; i.dataset.ic = ic; b.prepend(i); } });
 document.querySelectorAll(".ic[data-ic]").forEach(e => e.innerHTML = ICONS[e.dataset.ic] || "");
 const LAMP_NAME = { pwr: "Power", wpn: "Weapons", thr: "Thrusters", shld: "Shields", cool: "Coolers", qdrv: "Quantum drive", radr: "Radar", prox: "Proximity", hit: "Hit", misl: "Missile lock" };
@@ -1308,7 +1311,7 @@ const MFD_DEMO = { pwr_all: { k: "U", ok: true }, pwr_eng: { k: "I", ok: true },
 function showKeys(k) { if (demo) k = Object.assign({}, MFD_DEMO, k); document.querySelectorAll(".controls button[data-act]").forEach(b => { const x = k[b.dataset.act], kb = b.querySelector("kbd");
   if (!x) { kb.textContent = ""; kb.className = ""; return; } kb.textContent = x.k ? (b.dataset.hold ? "hold " : "") + x.k : "no key"; kb.className = x.ok ? "" : "none";
   kb.title = x.ok ? "presses " + x.k : x.k ? x.k + " can't be pressed by StarMaster" : "bind a key in Star Citizen's keybindings"; }); }
-function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, vtol: { k: "K", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
+function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, vtol: { k: "K", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, ahud: { k: "Delete", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
   fetch("/api/keys").then(r => r.json()).then(showKeys).catch(() => {}); }
 loadKeys(); setInterval(loadKeys, 30000);
 function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {

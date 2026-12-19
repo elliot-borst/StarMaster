@@ -40,6 +40,8 @@ namespace StarMaster {
         public const string VisorDefault = "left";   // the user's pick (2026-12-03)
         // v120: "Toggle all doors" has no default key; Insert is unbound everywhere in the game's defaultProfile.xml.
         // The action lives in two action maps (ships, ground vehicles) - bind both.
+        // v184: "Toggle advanced HUD" has no default key either; Delete has no default bind anywhere in defaultProfile.xml
+        public static readonly string[][] AdvHudBinds = { new[] { "spaceship_movement", "v_flight_advanced_hud_toggle", "delete" } };
         public static readonly string[][] DoorsBinds = { new[] { "spaceship_general", "v_toggle_all_doors", "insert" }, new[] { "vehicle_general", "v_toggle_all_doors", "insert" } };
         // SC key names (kb1_<name>) and how we show them
         public static readonly string[] Keys = { "left", "up", "down", "insert", "home", "end", "pgup", "pgdn", "delete",
@@ -292,6 +294,7 @@ namespace StarMaster {
             new RemoteAction("decoy", "Decoy", "spaceship_defensive", "v_weapon_countermeasure_decoy_launch", "h", 80),   // short press = one decoy
             new RemoteAction("noise", "Noise", "spaceship_defensive", "v_weapon_countermeasure_noise_launch", "j", 80),   // press
             new RemoteAction("visor", "Visor HUD", Keybinds.VisorMap, Keybinds.VisorAction, "", 80),                     // press, no default key
+            new RemoteAction("ahud", "Advanced HUD", "spaceship_movement", "v_flight_advanced_hud_toggle", "", 80),      // v184: tap, no default key (StarMaster binds Delete)
             new RemoteAction("flashlight", "Flashlight", "player", "toggle_flashlight", "t", 80),                         // press
             new RemoteAction("helmet", "Helmet on / off", "player", "toggleEquipHelmet", "ralt+h", 80),                    // tap
             new RemoteAction("chat", "Chat", "default", "toggle_chat", "f12", 80),                                      // v160, press (hide chat on spawn)

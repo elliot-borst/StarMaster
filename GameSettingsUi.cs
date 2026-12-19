@@ -486,7 +486,7 @@ namespace StarMaster {
         // Runs at launch and every minute while the game is CLOSED (the game rewrites actionmaps.xml when it exits, so a
         // write while it runs would be lost). Only when that action has no keyboard key yet, and only once per channel
         // (`visor_auto` in config) - if the player later removes or changes it, StarMaster never puts it back.
-        bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "";
+        bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "", ahudAutoDone = "";
         DispatcherTimer visorAutoTimer;
         void StartVisorAutoBind() {
             visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
@@ -504,10 +504,14 @@ namespace StarMaster {
             // v120: Toggle all doors -> Insert (no default key in the game; Insert has no default bind anywhere), ships + ground vehicles
             if (!(monHotkeyOn && string.Equals(monHotkey, "Insert", StringComparison.OrdinalIgnoreCase)))
                 doors = AutoBindOnce(doors, Keybinds.DoorsBinds);
+            // v184: Toggle advanced HUD -> Delete (the second screen's Advanced HUD button)
+            string ahud = ahudAutoDone;
+            if (!(monHotkeyOn && string.Equals(monHotkey, "Delete", StringComparison.OrdinalIgnoreCase)))
+                ahud = AutoBindOnce(ahud, Keybinds.AdvHudBinds);
             // v121: store the new lists BEFORE saving (v120 saved first, so doors_auto stayed empty and a key the player
             // later cleared would have been bound again)
-            if (visor != visorAutoDone || doors != doorsAutoDone) {
-                visorAutoDone = visor; doorsAutoDone = doors; SaveConfig();
+            if (visor != visorAutoDone || doors != doorsAutoDone || ahud != ahudAutoDone) {
+                visorAutoDone = visor; doorsAutoDone = doors; ahudAutoDone = ahud; SaveConfig();
                 if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
             }
         }

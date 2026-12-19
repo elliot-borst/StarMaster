@@ -21,6 +21,31 @@ namespace StarMaster {
     // embeds for sc/game/telemetry/v1/*.proto), so a new game build (5.0 adds shields, hull, quantum travel...) is decoded
     // with its new fields - by name - without a StarMaster update. Spec strings are the same "num:name:kind[*][:Msg]" form
     // as TelemetrySchema's built-in ones. UI-free, tested.
+    // v183: a process's exe path. Star Citizen 5.0 refuses Process.MainModule (full query rights; seen live, even for an
+    // elevated StarMaster), but QueryFullProcessImageName only needs PROCESS_QUERY_LIMITED_INFORMATION, which it allows.
+    public static class ProcPath {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true, CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder name, ref int size);
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+        public static string Of(int pid) {
+            try {
+                IntPtr h = OpenProcess(0x1000, false, pid);   // PROCESS_QUERY_LIMITED_INFORMATION
+                if (h != IntPtr.Zero) {
+                    try { StringBuilder sb = new StringBuilder(1024); int n = sb.Capacity; if (QueryFullProcessImageName(h, 0, sb, ref n)) return sb.ToString(0, n); }
+                    finally { CloseHandle(h); }
+                }
+            } catch { }
+            try { using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid)) return p.MainModule.FileName; } catch { return null; }
+        }
+        // the first running StarCitizen.exe's path, or null
+        public static string Game() {
+            foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("StarCitizen")) {
+                try { string f = Of(p.Id); if (f != null) return f; } finally { p.Dispose(); }
+            }
+            return null;
+        }
+    }
+
     public static class ProtoDescriptors {
         public const string Prefix = "sc/game/telemetry/";
         // message name -> spec, for every message in every embedded file whose name starts with prefix (null = none found)
@@ -236,8 +261,7 @@ namespace StarMaster {
         public static void EnsureFromGame() {
             try {
                 string exe = null;
-                System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen");
-                foreach (System.Diagnostics.Process pr in ps) { try { exe = pr.MainModule.FileName; break; } catch { } }
+                exe = ProcPath.Game();
                 if (exe == null || !File.Exists(exe)) return;
                 FileInfo fi = new FileInfo(exe); string key = exe + "|" + fi.Length + "|" + fi.LastWriteTimeUtc.Ticks;
                 if (key == loadedKey) return;

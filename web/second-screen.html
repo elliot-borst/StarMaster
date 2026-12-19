@@ -377,12 +377,12 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 #mShields .gap { visibility: hidden; }
 /* v189 (owner): every cockpit MFD at once, one column each (count picked with - / +, the game doesn't say how many) */
 #mMfd .mfdcols { display: grid; grid-template-columns: repeat(var(--mfdn, 3), minmax(0, 1fr)); gap: .5rem; min-height: 0; }
-#mMfd .mfdcol { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 4fr); gap: .3rem; min-height: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .35rem; background: var(--inset); }
+#mMfd .mfdcol { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); gap: .3rem; min-height: 0; border: 1px solid var(--line); border-radius: .6rem; padding: .35rem; background: var(--inset); }
 #mMfd .mfdcol h3 { margin: 0; text-align: center; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
 #mMfd .mfdcol .navrow { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; min-height: 0; }
-#mMfd .mfdcol .pages { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); gap: .3rem; min-height: 0; }
+#mMfd .mfdcol .pages { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: .3rem; min-height: 0; }
 #mMfd .mfdcol button { padding: .15rem .2rem; min-height: 0; display: flex; align-items: center; justify-content: center; } #mMfd .mfdcol button b { font-size: .8rem; white-space: normal; text-wrap: balance; } #mMfd .mfdcol button :is(em, kbd, .ic) { display: none; }
-#mMfd .mfdcol button.nav b { font-size: 1.1rem; }
+#mMfd .mfdcol .pages button:last-child { grid-column: span 2; }
 #mMfd .mfdn { display: inline-flex; align-items: center; gap: .35rem; }
 #mMfd .mfdn button { font: 700 .9rem var(--mono); width: 1.6rem; height: 1.4rem; color: var(--text); background: var(--inset); border: 1px solid var(--line2); border-radius: .4rem; cursor: pointer; padding: 0; }
 #mMfd .mfdn b { color: var(--text); min-width: .8rem; text-align: center; }
@@ -1311,14 +1311,17 @@ function ctlNote(btn, ok, msg) {
 // data (how many a ship has, or the page shown), so it's picked by hand: StarMaster first selects that MFD, then sends.
 // v187: a select that fails (no key yet) no longer blocks the button - it is sent anyway, to whichever MFD the game uses.
 // v189 (owner): one column per MFD, all at once - each button selects its MFD, then sends
-const MFD_PAGES = [["mfd_self_status", "Self Status"], ["mfd_target_status", "Target"], ["mfd_scanning", "Scanning"], ["mfd_configuration", "Config"],
-  ["mfd_comms", "Comms"], ["mfd_ifcs", "IFCS"], ["mfd_diagnostics", "Diag"], ["mfd_resource_network", "Power"]];
+// v190 (owner): no arrows, no IFCS (not in 5.0 ships); Shields / Weapons have no set-page action, so they are reached
+// from a neighbour in the cycle the owner read off (... Power, Weapons, Shields, Self Status ...): Power + Next / Self Status + Previous
+const MFD_PAGES = [["mfd_self_status", "Self Status"], ["mfd_target_status", "Target"], ["mfd_shields", "Shields"], ["mfd_weapons", "Weapons"],
+  ["mfd_resource_network", "Power"], ["mfd_scanning", "Scanning"], ["mfd_configuration", "Config"], ["mfd_comms", "Comms"], ["mfd_diagnostics", "Diag"]];
+const MFD_VIA = { mfd_shields: ["mfd_self_status", "mfd_prev"], mfd_weapons: ["mfd_resource_network", "mfd_next"] };
 let mfdCount = Math.min(4, Math.max(1, +(localStorage.getItem("sm_mfdn") || 3) || 3));
 function mfdBuild() {
   const box = document.querySelector("#mMfd .mfdcols"); if (!box) return;
   const btn = (id, n, label, cls) => `<button data-act="${id}" data-mfd="${n}" data-name="MFD ${n} ${label}"${cls ? ` class="${cls}"` : ""}><b>${label}</b><kbd></kbd><em></em></button>`;
   let h = "";
-  for (let n = 1; n <= mfdCount; n++) h += `<div class="mfdcol controls"><h3>MFD ${n}</h3><div class="navrow">${btn("mfd_prev", n, "◀", "nav")}${btn("mfd_next", n, "▶", "nav")}</div><div class="pages">${MFD_PAGES.map(p => btn(p[0], n, p[1])).join("")}</div></div>`;
+  for (let n = 1; n <= mfdCount; n++) h += `<div class="mfdcol controls"><h3>MFD ${n}</h3><div class="pages">${MFD_PAGES.map(p => btn(p[0], n, p[1])).join("")}</div></div>`;
   box.innerHTML = h; box.style.setProperty("--mfdn", mfdCount); document.getElementById("mfdN").textContent = mfdCount;
 }
 mfdBuild();
@@ -1329,7 +1332,8 @@ document.addEventListener("click", ev => {
   const btn = ev.target.closest(".controls button[data-act]"); if (!btn) return;
   if (/demo/.test(location.search)) { ctlNote(btn, true); return; }
   const id = btn.dataset.act, first = btn.dataset.mfd ? press("mfd_sel" + btn.dataset.mfd).catch(() => ({})).then(j => j.ok ? new Promise(r => setTimeout(r, 150)) : null) : Promise.resolve();
-  first.then(() => press(id)).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
+  const via = MFD_VIA[id], wait = ms => new Promise(r => setTimeout(r, ms));
+  first.then(() => via ? press(via[0]).then(j => { if (!j.ok) return j; return wait(250).then(() => press(via[1])); }) : press(id)).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
     .catch(j => ctlNote(btn, false, (j && (j.msg || j.error)) || "StarMaster isn't reachable"));
 });
 

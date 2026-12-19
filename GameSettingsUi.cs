@@ -493,10 +493,16 @@ namespace StarMaster {
         // write while it runs would be lost). Only when that action has no keyboard key yet, and only once per channel
         // (`visor_auto` in config) - if the player later removes or changes it, StarMaster never puts it back.
         bool migrHotkeyRight; string visorAutoDone = "", doorsAutoDone = "", ahudAutoDone = "", mfdAutoDone = "";
-        DispatcherTimer visorAutoTimer;
+        DispatcherTimer visorAutoTimer; int autoClosedTicks;
         void StartVisorAutoBind() {
-            visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(1) };
-            visorAutoTimer.Tick += delegate { VisorAutoBind(); };
+            // v188: checked every 3 s (was once a minute, so a quick game restart was missed): runs ~6 s after the game
+            // closes (it writes its own files on exit), and once a minute while it stays closed
+            visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
+            visorAutoTimer.Tick += delegate {
+                if (ScRunning()) { autoClosedTicks = 0; return; }
+                autoClosedTicks++;
+                if (autoClosedTicks == 2 || autoClosedTicks % 20 == 0) VisorAutoBind();
+            };
             visorAutoTimer.Start();
             Loaded += delegate { VisorAutoBind(); };
         }

@@ -41,6 +41,15 @@ namespace StarMaster {
         // v120: "Toggle all doors" has no default key; Insert is unbound everywhere in the game's defaultProfile.xml.
         // The action lives in two action maps (ships, ground vehicles) - bind both.
         // v184: "Toggle advanced HUD" has no default key either; Delete has no default bind anywhere in defaultProfile.xml
+        // v185: cockpit MFD - choose MFD 1-4 (Right Ctrl + F5-F8) and the 8 page selects (Right Ctrl + Numpad 1-8); none
+        // has a default key, and none of these keys is used by the game or (checked) the owner
+        public static readonly string[][] MfdBinds = {
+            new[] { "vehicle_mfd", "v_mfd_soft_select_mfd_1_short", "rctrl+f5" }, new[] { "vehicle_mfd", "v_mfd_soft_select_mfd_2_short", "rctrl+f6" },
+            new[] { "vehicle_mfd", "v_mfd_soft_select_mfd_3_short", "rctrl+f7" }, new[] { "vehicle_mfd", "v_mfd_soft_select_mfd_4_short", "rctrl+f8" },
+            new[] { "vehicle_mfd", "v_mfd_select_view_self_status_short", "rctrl+np_1" }, new[] { "vehicle_mfd", "v_mfd_select_view_target_status_short", "rctrl+np_2" },
+            new[] { "vehicle_mfd", "v_mfd_select_view_scanning_short", "rctrl+np_3" }, new[] { "vehicle_mfd", "v_mfd_select_view_configuration_short", "rctrl+np_4" },
+            new[] { "vehicle_mfd", "v_mfd_select_view_comms_short", "rctrl+np_5" }, new[] { "vehicle_mfd", "v_mfd_select_view_ifcs_short", "rctrl+np_6" },
+            new[] { "vehicle_mfd", "v_mfd_select_view_diagnostics_short", "rctrl+np_7" }, new[] { "vehicle_mfd", "v_mfd_select_view_resource_network_short", "rctrl+np_8" } };
         public static readonly string[][] AdvHudBinds = { new[] { "spaceship_movement", "v_flight_advanced_hud_toggle", "delete" } };
         public static readonly string[][] DoorsBinds = { new[] { "spaceship_general", "v_toggle_all_doors", "insert" }, new[] { "vehicle_general", "v_toggle_all_doors", "insert" } };
         // SC key names (kb1_<name>) and how we show them
@@ -110,6 +119,10 @@ namespace StarMaster {
             foreach (char c in p) if (c < 0x21 || c > 0x7E) return false;   // no spaces either: user.cfg would trim them
             return true;
         }
+        // v185 (5.0): lets StarMaster trigger game actions by name (TriggerGameAction) - no key binds, no window focus.
+        // Added once when missing; a value the player set (0 or 1) is kept.
+        public const string TrigVar = "server.game.telemetry.trigger.actions.enabled";
+        public static string SetTrig(string cfgText) { int v; return CVars.TryRead(cfgText, TrigVar, out v) ? cfgText : CVars.Merge(cfgText, TrigVar, 1); }
         public static string SetPass(string cfgText, string pass) { return ReadPass(cfgText) != null ? cfgText : CVars.MergeStr(cfgText, PassVar, pass); }
         public static string NewPass() {
             const string abc = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -281,6 +294,8 @@ namespace StarMaster {
     public class RemoteAction {
         public string Id, Label, Map, Action, Default; public int HoldMs;
         public RemoteAction(string id, string label, string map, string action, string def, int holdMs) { Id = id; Label = label; Map = map; Action = action; Default = def; HoldMs = holdMs; }
+        // v185: the name to trigger through the game (5.0 TriggerGameAction); the long-press NAV / SCM key has a plain trigger
+        public string TriggerName { get { return Action == "v_master_mode_cycle_long" ? "v_master_mode_cycle" : Action; } }
     }
     public static class RemoteKeys {
         // tap = released within 0.25 s, press = on press, delayed_press = held > 0.25 s (the game's ActivationModes)
@@ -327,6 +342,10 @@ namespace StarMaster {
             new RemoteAction("shf_reset", "Shield reset", "spaceship_defensive", "v_shield_reset_level", "", 80),
             new RemoteAction("mfd_next", "MFD next page", "vehicle_mfd", "v_mfd_interact_cycle_forwards_short", "lalt+e", 80),
             new RemoteAction("mfd_prev", "MFD previous page", "vehicle_mfd", "v_mfd_interact_cycle_backwards_short", "lalt+q", 80),
+            new RemoteAction("mfd_sel1", "MFD 1", "vehicle_mfd", "v_mfd_soft_select_mfd_1_short", "", 80),   // v185
+            new RemoteAction("mfd_sel2", "MFD 2", "vehicle_mfd", "v_mfd_soft_select_mfd_2_short", "", 80),
+            new RemoteAction("mfd_sel3", "MFD 3", "vehicle_mfd", "v_mfd_soft_select_mfd_3_short", "", 80),
+            new RemoteAction("mfd_sel4", "MFD 4", "vehicle_mfd", "v_mfd_soft_select_mfd_4_short", "", 80),
             new RemoteAction("mfd_self_status", "Self status", "vehicle_mfd", "v_mfd_select_view_self_status_short", "", 80),
             new RemoteAction("mfd_target_status", "Target status", "vehicle_mfd", "v_mfd_select_view_target_status_short", "", 80),
             new RemoteAction("mfd_scanning", "Scanning", "vehicle_mfd", "v_mfd_select_view_scanning_short", "", 80),

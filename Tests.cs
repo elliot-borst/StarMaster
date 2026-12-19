@@ -225,6 +225,15 @@ namespace StarMaster {
                 Check(!Telemetry.CfgOn(off) && off.Contains("grpc.client.server.enabled = 0"), "tel: SetCfg(false) switches both to 0");
                 Check(!Telemetry.CfgOn("grpc.client.server.enabled = 1\n"), "tel: only one of the two CVars = off");
                 // v181 (5.0): the telemetry passphrase
+                // v185: game actions switch + TriggerGameAction / ListTriggerableActions replies
+                Check(Telemetry.SetTrig("a = 1\n").Contains(Telemetry.TrigVar + " = 1"), "tel: SetTrig adds the game actions CVar");
+                Check(Telemetry.SetTrig(Telemetry.TrigVar + " = 0\n") == Telemetry.TrigVar + " = 0\n", "tel: SetTrig keeps the player's own value");
+                Check(GameActions.StatusOf(new byte[] { 0x08, 0x01 }) == 1 && GameActions.StatusOf(new byte[] { 0x12, 0x01, 0x41, 0x08, 0x03 }) == 3 && GameActions.StatusOf(new byte[0]) == 0, "act: TriggerGameAction status read");
+                byte[] la = { 0x0A, 0x09, 0x0A, 0x02, 0x76, 0x31, 0x12, 0x01, 0x63, 0x18, 0x01, 0x0A, 0x04, 0x0A, 0x02, 0x76, 0x32 };   // [{v1, c, hold}, {v2}]
+                List<byte[]> acts = GameActions.Fields(la, 1);
+                Check(acts.Count == 2 && Encoding.UTF8.GetString(GameActions.Fields(acts[0], 1)[0]) == "v1" && Encoding.UTF8.GetString(GameActions.Fields(acts[1], 1)[0]) == "v2", "act: ListTriggerableActions names read");
+                Check(RemoteKeys.Find("mode").TriggerName == "v_master_mode_cycle" && RemoteKeys.Find("gear").TriggerName == "v_toggle_landing_system", "act: trigger names");
+                foreach (string[] b in Keybinds.MfdBinds) Check(RemoteKeys.Parse(b[2]) != null, "act: MFD bind " + b[2] + " can be pressed");
                 string np = Telemetry.NewPass();
                 Check(np.Length == 24 && Telemetry.ValidPass(np) && np != Telemetry.NewPass(), "tel: NewPass makes a valid random passphrase");
                 Check(!Telemetry.ValidPass("") && !Telemetry.ValidPass("has space") && !Telemetry.ValidPass(new string((char)97, 129)) && Telemetry.ValidPass(new string((char)97, 128)) && !Telemetry.ValidPass("caf\u00e9"), "tel: ValidPass = 1-128 printable ASCII, no spaces");

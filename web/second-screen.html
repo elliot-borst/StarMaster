@@ -1313,8 +1313,9 @@ function ctlNote(btn, ok, msg) {
 // v189 (owner): one column per MFD, all at once - each button selects its MFD, then sends
 // v190 (owner): no arrows, no IFCS (not in 5.0 ships); Shields / Weapons have no set-page action, so they are reached
 // from a neighbour in the cycle the owner read off (... Power, Weapons, Shields, Self Status ...): Power + Next / Self Status + Previous
-const MFD_PAGES = [["mfd_self_status", "Self Status"], ["mfd_target_status", "Target"], ["mfd_shields", "Shields"], ["mfd_weapons", "Weapons"],
-  ["mfd_resource_network", "Power"], ["mfd_scanning", "Scanning"], ["mfd_configuration", "Config"], ["mfd_comms", "Comms"], ["mfd_diagnostics", "Diag"]];
+// v191: in the game's own cycle order (owner)
+const MFD_PAGES = [["mfd_self_status", "Self Status"], ["mfd_target_status", "Target"], ["mfd_scanning", "Scanning"], ["mfd_configuration", "Config"],
+  ["mfd_comms", "Comms"], ["mfd_diagnostics", "Diag"], ["mfd_resource_network", "Power"], ["mfd_weapons", "Weapons"], ["mfd_shields", "Shields"]];
 const MFD_VIA = { mfd_shields: ["mfd_self_status", "mfd_prev"], mfd_weapons: ["mfd_resource_network", "mfd_next"] };
 let mfdCount = Math.min(4, Math.max(1, +(localStorage.getItem("sm_mfdn") || 3) || 3));
 function mfdBuild() {

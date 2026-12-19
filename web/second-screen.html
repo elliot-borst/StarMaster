@@ -1304,6 +1304,7 @@ function ctlNote(btn, ok, msg) {
 }
 // v185: which cockpit MFD the page buttons act on (0 = the one you're looking at), per device. The game sends no MFD
 // data (how many a ship has, or the page shown), so it's picked by hand: StarMaster first selects that MFD, then sends.
+// v187: a select that fails (no key yet) no longer blocks the button - it is sent anyway, to whichever MFD the game uses.
 let mfdPick = Math.min(4, Math.max(1, +(localStorage.getItem("sm_mfd") || 1) || 1));   // v186: MFD 1-4 only (owner)
 function mfdShow() { document.querySelectorAll(".mfdsel button").forEach(b => b.classList.toggle("on", +b.dataset.mfd === mfdPick));
   const s = document.getElementById("mfdSub"); if (s) s.textContent = "pages on MFD " + mfdPick; }
@@ -1314,7 +1315,7 @@ document.addEventListener("click", ev => {
   if (sel) { mfdPick = +sel.dataset.mfd; localStorage.setItem("sm_mfd", mfdPick); mfdShow(); return; }
   const btn = ev.target.closest(".controls button[data-act]"); if (!btn) return;
   if (/demo/.test(location.search)) { ctlNote(btn, true); return; }
-  const id = btn.dataset.act, first = mfdPick && /^mfd_/.test(id) ? press("mfd_sel" + mfdPick).then(j => { if (!j.ok) throw j; return new Promise(r => setTimeout(r, 150)); }) : Promise.resolve();
+  const id = btn.dataset.act, first = mfdPick && /^mfd_/.test(id) ? press("mfd_sel" + mfdPick).catch(() => ({})).then(j => j.ok ? new Promise(r => setTimeout(r, 150)) : null) : Promise.resolve();
   first.then(() => press(id)).then(j => ctlNote(btn, !!j.ok, j.msg || j.error || "not sent"))
     .catch(j => ctlNote(btn, false, (j && (j.msg || j.error)) || "StarMaster isn't reachable"));
 });

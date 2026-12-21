@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("195.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("195.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("196.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("196.0.0.0")]
 
 namespace StarMaster {
 
@@ -709,7 +709,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "195";
+        public const string Version = "196";
         public const string VersionDate = "2026-12-21";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -1139,30 +1139,40 @@ namespace StarMaster {
             FrameworkElement ka = KeepAliveCard(); Grid.SetRow(ka, 0); Grid.SetColumn(ka, 0); ka.Margin = new Thickness(0, 0, 9, 18); ka.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ka);
             FrameworkElement bk = BackupCard(); Grid.SetRow(bk, 0); Grid.SetColumn(bk, 1); bk.Margin = new Thickness(9, 0, 9, 18); bk.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(bk);
             FrameworkElement ss = StarStringsCard(); Grid.SetRow(ss, 1); Grid.SetColumn(ss, 0); ss.Margin = new Thickness(0, 0, 9, 0); ss.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ss);
-            FrameworkElement sc = ShaderCacheCard(); Grid.SetRow(sc, 1); Grid.SetColumn(sc, 1); sc.Margin = new Thickness(9, 0, 9, 0); sc.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(sc);
+            // v196: Shader Cache shares its cell with a short Windows card (page file) underneath
+            Grid scCell = new Grid(); Grid.SetRow(scCell, 1); Grid.SetColumn(scCell, 1); scCell.Margin = new Thickness(9, 0, 9, 0);
+            scCell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); scCell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            FrameworkElement sc = ShaderCacheCard(); sc.VerticalAlignment = VerticalAlignment.Stretch; scCell.Children.Add(sc);
+            FrameworkElement win = WindowsCard(); Grid.SetRow(win, 1); win.Margin = new Thickness(0, 18, 0, 0); scCell.Children.Add(win);
+            g.Children.Add(scCell);
             FrameworkElement mon = SystemMonitorCard(); Grid.SetRow(mon, 0); Grid.SetRowSpan(mon, 2); Grid.SetColumn(mon, 2); mon.Margin = new Thickness(9, 0, 0, 0); mon.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(mon);
             return g;
+        }
+        // ---------- Windows card (v196): the page file, split out of the Shader Cache card ----------
+        FrameworkElement WindowsCard() {
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\u229e", "Windows page file", "--");
+            head.Margin = new Thickness(0);
+            // the page file reading is the card subtitle; dropdown + Set sit on the right of the header row
+            pageFileTxt = (TextBlock)((StackPanel)head.Children[1]).Children[1];
+            pageFileTxt.FontFamily = Ui.Mono; pageFileTxt.FontSize = 11; pageFileTxt.Margin = new Thickness(0, 2, 0, 0);
+            pageFileTxt.ToolTip = "Windows page file (virtual memory). Star Citizen uses a lot of memory - a small page file can cause crashes.\nGreen: 32 GB or more. Yellow: 16-32 GB. Red: under 16 GB or none.\nSet changes it (admin); Windows applies it after a restart.";
+            StackPanel pfRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
+            string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
+            pfDrop = new Dropdown(pfItems.ToArray(), PageFileCfg.Label(PageFileCfg.Nearest(pfNow)), 130); pfRow.Children.Add(pfDrop);
+            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 8, 14, 8); pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
+            DockPanel.SetDock(pfRow, Dock.Right); head.Children.Add(pfRow);
+            UpdatePageFile();
+            return card;
         }
         // ---------- shader cache card (half-width tile) ----------
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♻", "Shader Cache", "cache clear + VFX texture streaming tweaks");
-            body.Children.Add(new TextBlock { Text = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.", Foreground = Ui.Dim, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Margin = new Thickness(0, 0, 0, 10) });
             shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
-            pageFileTxt = new TextBlock { Text = "Page file: --", Foreground = Ui.Dim, FontSize = 11, FontFamily = Ui.Mono,
-                ToolTip = "Windows page file (virtual memory). Star Citizen uses a lot of memory - a small page file can cause crashes.\nGreen: 32 GB or more. Yellow: 16-32 GB. Red: under 16 GB or none.\nChange it in Windows: System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory." };
-            WrapPanel sizeRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }; sizeRow.Children.Add(shaderSizeTxt); sizeRow.Children.Add(pageFileTxt); body.Children.Add(sizeRow);
-            UpdatePageFile();
             shaderClrBtn = Btn("♻  Clear shader cache", Ui.AccentGrad(), Ui.Ink, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
-            // v194: set the page file size (admin; Windows applies it after a restart)
-            WrapPanel actRow = new WrapPanel(); shaderClrBtn.Margin = new Thickness(0, 0, 24, 6); actRow.Children.Add(shaderClrBtn);
-            StackPanel pfRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
-            pfRow.Children.Add(new TextBlock { Text = "Page file", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-            List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
-            string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
-            string pfInit = PageFileCfg.Label(PageFileCfg.Nearest(pfNow));
-            pfDrop = new Dropdown(pfItems.ToArray(), pfInit, 130); pfRow.Children.Add(pfDrop);
-            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 8, 14, 8); pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
-            actRow.Children.Add(pfRow); body.Children.Add(actRow);
+            shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
+            StackPanel clrRow = new StackPanel { Orientation = Orientation.Horizontal }; clrRow.Children.Add(shaderClrBtn);
+            shaderSizeTxt.Margin = new Thickness(16, 0, 0, 0); shaderSizeTxt.VerticalAlignment = VerticalAlignment.Center; clrRow.Children.Add(shaderSizeTxt); body.Children.Add(clrRow);
             shaderRunNote = new TextBlock { Text = "Star Citizen is running - close it to clear the cache or apply tweaks.", Foreground = Ui.Warn, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(shaderRunNote);
             shaderStatus = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; body.Children.Add(shaderStatus);
             // --- VFX texture streaming (user.cfg CVars from the CVars catalog) ---
@@ -1263,10 +1273,10 @@ namespace StarMaster {
         void UpdatePageFile() {
             if (pageFileTxt == null) return;
             long total, used; string drives;
-            if (!SysMon.PageFile(out total, out used, out drives)) { pageFileTxt.Text = "Page file: n/a"; pageFileTxt.Foreground = Ui.Dim; return; }
-            if (total <= 0) { pageFileTxt.Text = "Page file: none"; pageFileTxt.Foreground = Ui.Crit; return; }
+            if (!SysMon.PageFile(out total, out used, out drives)) { pageFileTxt.Text = "Can't read the page file"; pageFileTxt.Foreground = Ui.Dim; return; }
+            if (total <= 0) { pageFileTxt.Text = "No page file"; pageFileTxt.Foreground = Ui.Crit; return; }
             double gb = total / 1073741824.0;
-            pageFileTxt.Text = "Page file: " + gb.ToString("0") + " GB" + (drives.Length > 0 ? " (" + drives + ")" : "") + " \u00b7 " + (used / 1073741824.0).ToString("0.0") + " GB used";
+            pageFileTxt.Text = gb.ToString("0") + " GB" + (drives.Length > 0 ? " on " + drives : "") + " \u00b7 " + (used / 1073741824.0).ToString("0.0") + " GB used";
             pageFileTxt.Foreground = gb >= 31.5 ? Ui.Good : gb >= 15.5 ? Ui.Warn : Ui.Crit;
             string d; int set = PageFileCfg.Describe(ReadPagingFiles(), out d);
             if (set > 0 && Math.Abs(set - gb) >= 1) { pageFileTxt.Text += " \u00b7 " + set + " GB after restart"; pageFileTxt.Foreground = Ui.Warn; }

@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("194.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("194.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("195.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("195.0.0.0")]
 
 namespace StarMaster {
 
@@ -709,7 +709,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "194";
+        public const string Version = "195";
         public const string VersionDate = "2026-12-21";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -1159,7 +1159,7 @@ namespace StarMaster {
             pfRow.Children.Add(new TextBlock { Text = "Page file", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
             List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
             string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
-            string pfInit = PageFileCfg.Label(Math.Max(0, pfNow)); if (!pfItems.Contains(pfInit)) pfItems.Add(pfInit);
+            string pfInit = PageFileCfg.Label(PageFileCfg.Nearest(pfNow));
             pfDrop = new Dropdown(pfItems.ToArray(), pfInit, 130); pfRow.Children.Add(pfDrop);
             pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 8, 14, 8); pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
             actRow.Children.Add(pfRow); body.Children.Add(actRow);

@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("193.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("193.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("194.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("194.0.0.0")]
 
 namespace StarMaster {
 
@@ -709,7 +709,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "193";
+        public const string Version = "194";
         public const string VersionDate = "2026-12-21";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -726,7 +726,7 @@ namespace StarMaster {
         // backup
         TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives in the top bar
         // shader cache
-        TextBlock shaderStatus, shaderSizeTxt, shaderRunNote, pageFileTxt; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
+        TextBlock shaderStatus, shaderSizeTxt, shaderRunNote, pageFileTxt; Dropdown pfDrop; Border pfSetBtn; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
         // VFX texture-streaming CVars (section in the Shader Cache card; merged into the selected channel's user.cfg)
         Dropdown cvChannel, cvMips; string[] cvMipChoices; bool cvPreload = false; Action<bool> setCvPreloadVisual; TextBlock cvCurrent; Border cvApplyBtn; bool cvBtnEnabled = true;
         CVarDef cvMipsDef, cvPreDef;      // catalog entries looked up by name once (no magic indices)
@@ -1152,7 +1152,17 @@ namespace StarMaster {
                 ToolTip = "Windows page file (virtual memory). Star Citizen uses a lot of memory - a small page file can cause crashes.\nGreen: 32 GB or more. Yellow: 16-32 GB. Red: under 16 GB or none.\nChange it in Windows: System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory." };
             WrapPanel sizeRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }; sizeRow.Children.Add(shaderSizeTxt); sizeRow.Children.Add(pageFileTxt); body.Children.Add(sizeRow);
             UpdatePageFile();
-            shaderClrBtn = Btn("♻  Clear shader cache", Ui.AccentGrad(), Ui.Ink, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(shaderClrBtn);
+            shaderClrBtn = Btn("♻  Clear shader cache", Ui.AccentGrad(), Ui.Ink, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            // v194: set the page file size (admin; Windows applies it after a restart)
+            WrapPanel actRow = new WrapPanel(); shaderClrBtn.Margin = new Thickness(0, 0, 24, 6); actRow.Children.Add(shaderClrBtn);
+            StackPanel pfRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 0, 6) };
+            pfRow.Children.Add(new TextBlock { Text = "Page file", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
+            string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
+            string pfInit = PageFileCfg.Label(Math.Max(0, pfNow)); if (!pfItems.Contains(pfInit)) pfItems.Add(pfInit);
+            pfDrop = new Dropdown(pfItems.ToArray(), pfInit, 130); pfRow.Children.Add(pfDrop);
+            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 8, 14, 8); pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
+            actRow.Children.Add(pfRow); body.Children.Add(actRow);
             shaderRunNote = new TextBlock { Text = "Star Citizen is running - close it to clear the cache or apply tweaks.", Foreground = Ui.Warn, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(shaderRunNote);
             shaderStatus = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; body.Children.Add(shaderStatus);
             // --- VFX texture streaming (user.cfg CVars from the CVars catalog) ---
@@ -1258,6 +1268,37 @@ namespace StarMaster {
             double gb = total / 1073741824.0;
             pageFileTxt.Text = "Page file: " + gb.ToString("0") + " GB" + (drives.Length > 0 ? " (" + drives + ")" : "") + " \u00b7 " + (used / 1073741824.0).ToString("0.0") + " GB used";
             pageFileTxt.Foreground = gb >= 31.5 ? Ui.Good : gb >= 15.5 ? Ui.Warn : Ui.Crit;
+            string d; int set = PageFileCfg.Describe(ReadPagingFiles(), out d);
+            if (set > 0 && Math.Abs(set - gb) >= 1) { pageFileTxt.Text += " \u00b7 " + set + " GB after restart"; pageFileTxt.Foreground = Ui.Warn; }
+        }
+        static string[] ReadPagingFiles() {
+            try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key)) { return k == null ? null : k.GetValue(PageFileCfg.Value) as string[]; } }
+            catch { return null; }
+        }
+        // the drive the page file is on now (else the configured one, else the Windows drive)
+        static string PageFileDrive() {
+            long t, u; string drives;
+            if (SysMon.PageFile(out t, out u, out drives) && drives.Length >= 2) return drives.Substring(0, 2);
+            string d; PageFileCfg.Describe(ReadPagingFiles(), out d); if (d.Length == 2) return d;
+            string root = Path.GetPathRoot(Environment.SystemDirectory) ?? "C:\\"; return root.Substring(0, 2).ToUpperInvariant();
+        }
+        void PageFileSet() {
+            if (pfDrop == null) return;
+            if (!Elevate.IsAdmin()) { ShowAlert("Page file", "Setting the page file needs admin rights. Run the one-time Set up (the CPU temperature tile on the System Monitor card asks for it), then try again."); return; }
+            int gb = PageFileCfg.ParseLabel(pfDrop.Value);
+            string drive = PageFileDrive();
+            string[] lines = PageFileCfg.Build(drive, gb);
+            string what = gb <= 0 ? "Let Windows manage the page file size on every drive." : "Set a fixed " + gb + " GB page file on " + drive + " (the only page file).";
+            ShowConfirm("Set page file", what + "\n\nWindows applies it after a restart. Make sure " + drive + " has " + (gb > 0 ? gb + " GB" : "enough space") + " free.", "Set", delegate {
+                try {
+                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key, true)) {
+                        if (k == null) throw new Exception("registry key not found");
+                        k.SetValue(PageFileCfg.Value, lines, Microsoft.Win32.RegistryValueKind.MultiString);
+                    }
+                    UpdatePageFile();
+                    ShowAlert("Page file set", "Done - restart Windows to apply it.");
+                } catch (Exception ex) { ShowAlert("Page file", "Couldn't set it: " + ex.Message); }
+            });
         }
         void SetShaderBtnEnabled(bool on) {
             if (shaderClrBtn == null || shaderBtnEnabled == on) return;

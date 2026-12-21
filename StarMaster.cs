@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("192.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("192.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("193.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("193.0.0.0")]
 
 namespace StarMaster {
 
@@ -248,6 +248,37 @@ namespace StarMaster {
         [StructLayout(LayoutKind.Sequential)]
         struct PerfInfo { public long Idle; public long Kernel; public long User; public long Dpc; public long Interrupt; public uint InterruptCount; }
         [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int infoClass, IntPtr buf, int len, out int ret);
+        // ---- page file (NtQuerySystemInformation: SystemPageFileInformation = 18), sizes in 4 KB pages; v193 ----
+        public static bool PageFile(out long totalBytes, out long usedBytes, out string drives) {
+            totalBytes = 0; usedBytes = 0; drives = "";
+            int len = 4096;
+            for (int tries = 0; tries < 4; tries++) {
+                IntPtr buf = Marshal.AllocHGlobal(len);
+                try {
+                    int ret; int st = NtQuerySystemInformation(18, buf, len, out ret);
+                    if (st == unchecked((int)0xC0000004)) { len = Math.Max(len * 2, ret); continue; }   // STATUS_INFO_LENGTH_MISMATCH
+                    if (st != 0) return false;
+                    if (ret == 0) return true;   // no page file at all
+                    int off = 0;
+                    while (true) {
+                        IntPtr e = new IntPtr(buf.ToInt64() + off);
+                        totalBytes += (long)(uint)Marshal.ReadInt32(e, 4) * 4096;
+                        usedBytes += (long)(uint)Marshal.ReadInt32(e, 8) * 4096;
+                        int nameLen = Marshal.ReadInt16(e, 16) & 0xFFFF;
+                        IntPtr namePtr = Marshal.ReadIntPtr(e, IntPtr.Size == 8 ? 24 : 20);
+                        string name = nameLen > 0 && namePtr != IntPtr.Zero ? Marshal.PtrToStringUni(namePtr, nameLen / 2) : "";
+                        int colon = name.IndexOf(":");
+                        if (colon > 0) { string d = name.Substring(colon - 1, 2).ToUpperInvariant(); if (drives.IndexOf(d) < 0) drives += (drives.Length > 0 ? " " : "") + d; }
+                        int next = Marshal.ReadInt32(e, 0);
+                        if (next <= 0) break;
+                        off += next;
+                    }
+                    return true;
+                } catch { return false; }
+                finally { Marshal.FreeHGlobal(buf); }
+            }
+            return false;
+        }
         // ---- RAM ----
         [StructLayout(LayoutKind.Sequential)]
         struct MemStatus { public uint Length; public uint MemoryLoad; public ulong TotalPhys, AvailPhys, TotalPage, AvailPage, TotalVirt, AvailVirt, AvailExt; }
@@ -678,8 +709,8 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "192";
-        public const string VersionDate = "2026-12-18";   // bump alongside Version at release time
+        public const string Version = "193";
+        public const string VersionDate = "2026-12-21";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 
@@ -695,7 +726,7 @@ namespace StarMaster {
         // backup
         TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives in the top bar
         // shader cache
-        TextBlock shaderStatus, shaderSizeTxt, shaderRunNote; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
+        TextBlock shaderStatus, shaderSizeTxt, shaderRunNote, pageFileTxt; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
         // VFX texture-streaming CVars (section in the Shader Cache card; merged into the selected channel's user.cfg)
         Dropdown cvChannel, cvMips; string[] cvMipChoices; bool cvPreload = false; Action<bool> setCvPreloadVisual; TextBlock cvCurrent; Border cvApplyBtn; bool cvBtnEnabled = true;
         CVarDef cvMipsDef, cvPreDef;      // catalog entries looked up by name once (no magic indices)
@@ -1116,7 +1147,11 @@ namespace StarMaster {
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♻", "Shader Cache", "cache clear + VFX texture streaming tweaks");
             body.Children.Add(new TextBlock { Text = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.", Foreground = Ui.Dim, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Margin = new Thickness(0, 0, 0, 10) });
-            shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 0, 10) }; body.Children.Add(shaderSizeTxt);
+            shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
+            pageFileTxt = new TextBlock { Text = "Page file: --", Foreground = Ui.Dim, FontSize = 11, FontFamily = Ui.Mono,
+                ToolTip = "Windows page file (virtual memory). Star Citizen uses a lot of memory - a small page file can cause crashes.\nGreen: 32 GB or more. Yellow: 16-32 GB. Red: under 16 GB or none.\nChange it in Windows: System > About > Advanced system settings > Performance Settings > Advanced > Virtual memory." };
+            WrapPanel sizeRow = new WrapPanel { Margin = new Thickness(0, 0, 0, 10) }; sizeRow.Children.Add(shaderSizeTxt); sizeRow.Children.Add(pageFileTxt); body.Children.Add(sizeRow);
+            UpdatePageFile();
             shaderClrBtn = Btn("♻  Clear shader cache", Ui.AccentGrad(), Ui.Ink, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left; body.Children.Add(shaderClrBtn);
             shaderRunNote = new TextBlock { Text = "Star Citizen is running - close it to clear the cache or apply tweaks.", Foreground = Ui.Warn, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(shaderRunNote);
             shaderStatus = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; body.Children.Add(shaderStatus);
@@ -1207,11 +1242,22 @@ namespace StarMaster {
                 // Do it once when the card first appears, then only every ~30s and NEVER while the game is running (the size barely changes and Clear is disabled anyway).
                 bool due = ++shaderTick >= 30;
                 if (!shaderSized || (due && !running)) { shaderTick = 0; shaderSized = true; RefreshShaderSize(); }
+                if (due || shaderTick == 0) UpdatePageFile();
             }
             if (ssUpdateBtn != null) {
                 SetSsBtnEnabled(!running);
                 ssRunNote.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
             }
+        }
+        // v193: Windows page file size, coloured by how comfortable it is for Star Citizen (cheap: one ntdll call)
+        void UpdatePageFile() {
+            if (pageFileTxt == null) return;
+            long total, used; string drives;
+            if (!SysMon.PageFile(out total, out used, out drives)) { pageFileTxt.Text = "Page file: n/a"; pageFileTxt.Foreground = Ui.Dim; return; }
+            if (total <= 0) { pageFileTxt.Text = "Page file: none"; pageFileTxt.Foreground = Ui.Crit; return; }
+            double gb = total / 1073741824.0;
+            pageFileTxt.Text = "Page file: " + gb.ToString("0") + " GB" + (drives.Length > 0 ? " (" + drives + ")" : "") + " \u00b7 " + (used / 1073741824.0).ToString("0.0") + " GB used";
+            pageFileTxt.Foreground = gb >= 31.5 ? Ui.Good : gb >= 15.5 ? Ui.Warn : Ui.Crit;
         }
         void SetShaderBtnEnabled(bool on) {
             if (shaderClrBtn == null || shaderBtnEnabled == on) return;

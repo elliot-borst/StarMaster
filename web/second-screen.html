@@ -1459,9 +1459,9 @@ function render(d) {
     $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");
     $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
-    { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level
+    { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level (v197: only a major warning, 5-6; the minor 3-4 stayed on at 100 % shields)
       const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
-      const [w, c] = lv >= 5 ? ["critical", "bad"] : lv >= 3 ? ["warning", "warn"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
+      const [w, c] = lv >= 5 ? ["critical", "bad"] : onS === true ? ["online", "good"] : onS === false ? ["offline", ""] : ["--", ""];
       e.textContent = w; e.className = c; shInfo(pwS, lv, typeof st.health === "number" ? st.health : null, onS); shieldFaces(st.shields || null); }
     const pw = st.power || {};
     // v127: a lamp whose system is switched off goes dark, not green (owner: WPN stayed green with weapons off);

@@ -98,6 +98,38 @@ namespace StarMaster {
     // v103: the game's local telemetry service (gRPC, off by default) - what live HUD / second-screen tools read.
     // Needs BOTH user.cfg CVars (per channel) AND the per-user environment variable GRPC_CLIENT_SERVER_ENABLED=true,
     // and the RSI Launcher fully restarted so the game inherits the variable. (Source: the AuxHUD README, 2026-12.)
+    // v194: the Windows page file setting (HKLM ...\\Memory Management, PagingFiles REG_MULTI_SZ). UI-free for the tests.
+    // Lines: "?:\\pagefile.sys" = Windows manages every drive; "C:\\pagefile.sys 0 0" (or no sizes) = Windows manages the size on C:;
+    // "C:\\pagefile.sys <initial MB> <max MB>" = a fixed size. Takes effect after a restart.
+    public static class PageFileCfg {
+        public const string Key = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
+        public const string Value = "PagingFiles";
+        public static readonly int[] SizesGb = { 16, 32, 40, 64 };
+        // gb: 0 = Windows managed, >0 = fixed (max) size in GB, -1 = none / unreadable. drive = "C:" etc. ("" for all drives / none)
+        public static int Describe(string[] lines, out string drive) {
+            drive = "";
+            if (lines == null) return -1;
+            foreach (string raw in lines) {
+                string l = (raw ?? "").Trim(); if (l.Length < 3) continue;
+                string[] p = l.Split(new char[] { (char)32, (char)9 }, StringSplitOptions.RemoveEmptyEntries);
+                if (p[0].StartsWith("?:")) return 0;
+                if (p[0].Length >= 2 && p[0][1] == (char)58) drive = p[0].Substring(0, 2).ToUpperInvariant();
+                long init = 0, max = 0;
+                if (p.Length >= 3) { long.TryParse(p[1], out init); long.TryParse(p[2], out max); }
+                if (max <= 0) return 0;
+                return (int)Math.Round(max / 1024.0);
+            }
+            return -1;
+        }
+        public static string[] Build(string drive, int gb) {
+            if (gb <= 0) return new string[] { "?:\\pagefile.sys" };
+            string mb = (gb * 1024).ToString(CultureInfo.InvariantCulture);
+            return new string[] { drive + "\\pagefile.sys " + mb + " " + mb };
+        }
+        public static string Label(int gb) { return gb <= 0 ? "Windows managed" : gb + " GB"; }
+        public static int ParseLabel(string s) { int n; return s != null && int.TryParse(s.Split((char)32)[0], out n) ? n : 0; }
+    }
+
     public static class Telemetry {
         public static readonly string[] CVarNames = { "grpc.client.server.enabled", "server.game.telemetry.enabled" };
         public const string EnvVar = "GRPC_CLIENT_SERVER_ENABLED";

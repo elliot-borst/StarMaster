@@ -226,6 +226,14 @@ namespace StarMaster {
                 Check(!Telemetry.CfgOn("grpc.client.server.enabled = 1\n"), "tel: only one of the two CVars = off");
                 // v181 (5.0): the telemetry passphrase
                 // v185: game actions switch + TriggerGameAction / ListTriggerableActions replies
+                { string d; int g;
+                  g = PageFileCfg.Describe(new string[] { "?:\\pagefile.sys" }, out d); Check(g == 0 && d == "", "pf: all drives = Windows managed");
+                  g = PageFileCfg.Describe(new string[] { "c:\\pagefile.sys 0 0" }, out d); Check(g == 0 && d == "C:", "pf: 0 0 = managed on C:");
+                  g = PageFileCfg.Describe(new string[] { "D:\\pagefile.sys 40960 40960", "" }, out d); Check(g == 40 && d == "D:", "pf: fixed 40 GB on D:");
+                  g = PageFileCfg.Describe(new string[0], out d); Check(g == -1, "pf: none");
+                  Check(PageFileCfg.Build("C:", 32)[0] == "C:\\pagefile.sys 32768 32768", "pf: Build fixed");
+                  Check(PageFileCfg.Build("C:", 0)[0] == "?:\\pagefile.sys", "pf: Build managed");
+                  Check(PageFileCfg.ParseLabel(PageFileCfg.Label(64)) == 64 && PageFileCfg.ParseLabel(PageFileCfg.Label(0)) == 0, "pf: label round trip"); }
                 Check(Telemetry.SetTrig("a = 1\n").Contains(Telemetry.TrigVar + " = 1"), "tel: SetTrig adds the game actions CVar");
                 Check(Telemetry.SetTrig(Telemetry.TrigVar + " = 0\n") == Telemetry.TrigVar + " = 0\n", "tel: SetTrig keeps the player's own value");
                 Check(GameActions.StatusOf(new byte[] { 0x08, 0x01 }) == 1 && GameActions.StatusOf(new byte[] { 0x12, 0x01, 0x41, 0x08, 0x03 }) == 3 && GameActions.StatusOf(new byte[0]) == 0, "act: TriggerGameAction status read");

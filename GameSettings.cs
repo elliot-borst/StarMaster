@@ -104,7 +104,14 @@ namespace StarMaster {
     public static class PageFileCfg {
         public const string Key = @"SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management";
         public const string Value = "PagingFiles";
-        public static readonly int[] SizesGb = { 16, 32, 40, 64 };
+        public static readonly int[] SizesGb = { 8, 16, 32, 64, 128 };   // standard RAM sizes only (owner, v195)
+        // the list entry for a configured size: Windows managed stays, an odd size (e.g. 100 GB) shows as the nearest standard size
+        public static int Nearest(int gb) {
+            if (gb <= 0) return 0;
+            int best = SizesGb[0];
+            foreach (int s in SizesGb) if (Math.Abs(s - gb) < Math.Abs(best - gb)) best = s;
+            return best;
+        }
         // gb: 0 = Windows managed, >0 = fixed (max) size in GB, -1 = none / unreadable. drive = "C:" etc. ("" for all drives / none)
         public static int Describe(string[] lines, out string drive) {
             drive = "";

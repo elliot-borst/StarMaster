@@ -233,6 +233,7 @@ namespace StarMaster {
                   g = PageFileCfg.Describe(new string[0], out d); Check(g == -1, "pf: none");
                   Check(PageFileCfg.Build("C:", 32)[0] == "C:\\pagefile.sys 32768 32768", "pf: Build fixed");
                   Check(PageFileCfg.Build("C:", 0)[0] == "?:\\pagefile.sys", "pf: Build managed");
+                  Check(PageFileCfg.Nearest(100) == 128 && PageFileCfg.Nearest(40) == 32 && PageFileCfg.Nearest(0) == 0 && PageFileCfg.Nearest(-1) == 0, "pf: nearest standard size");
                   Check(PageFileCfg.ParseLabel(PageFileCfg.Label(64)) == 64 && PageFileCfg.ParseLabel(PageFileCfg.Label(0)) == 0, "pf: label round trip"); }
                 Check(Telemetry.SetTrig("a = 1\n").Contains(Telemetry.TrigVar + " = 1"), "tel: SetTrig adds the game actions CVar");
                 Check(Telemetry.SetTrig(Telemetry.TrigVar + " = 0\n") == Telemetry.TrigVar + " = 0\n", "tel: SetTrig keeps the player's own value");

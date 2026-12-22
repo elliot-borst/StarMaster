@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using System.Threading;
+
+namespace StarMaster {
+    // The Star Citizen binding editor. Serves this repo's web\ folder from disk at /binds and
+    // exposes /api/binds/* so the page can read, save and deploy the real config files.
+    //
+    // Two rules this file exists to honour:
+    //   1. The repo copy of layout_ShadowHound.xml is the SOURCE OF TRUTH. The editor reads and
+    //      writes that file in place; deploying is a separate, explicit step that pushes it out to
+    //      every channel and iCloud. Editing a channel's copy directly would be thrown away.
+    //   2. Line endings must survive a round trip. The repo holds this file with LF and the
+    //      Windows working tree with CRLF, so writing the wrong ending makes git report all 893
+    //      lines as changed and destroys the history the repo exists for. Every write therefore
+    //      preserves the ending the file already had.
+    //
+    // Deliberately depends on nothing outside the framework and on no other StarMaster file, so
+    // it compiles into the test assembly too (build-installer.ps1 excludes BackupForm.cs there).
+    static class BindsServer {
+        public const string ProfileName = "layout_ShadowHound.xml";
+        // relative to a channel directory
+        public const string ProfileRel = @"user\client\0\controls\mappings\" + ProfileName;
+        public const string ActionMapsRel = @"user\client\0\Profiles\default\actionmaps.xml";
+        public const int MaxSaveBytes = 4 * 1024 * 1024;   // a profile is ~26 KB; this is generous
+
+        // Set by the UI (GameSettingsUi), the same hook pattern SecondScreen already uses for
+        // Press/Keys/Names. Tests set them directly.
+        public static Func<string> RepoRoot;    // C:\GitHub\StarBinding - the source of truth
+        public static Func<string> ScRoot;      // the Star Citizen install
+        public static Func<string> ICloudRoot;  // the iCloud Controls folder
+
+        // Fallbacks for when the UI has not supplied one. These are the paths Deploy-Bindings.ps1
+        // already hardcodes, so the GUI and the script agree on where things live.
+        public const string DefaultRepo = @"C:\GitHub\StarBinding";
+        public const string DefaultICloud = @"C:\Users\Egbor\iCloudDrive\Documents\Star Citizen\Controls";
+
+        // ---- paths ------------------------------------------------------------------------
+        static string Call(Func<string> f) { try { return f == null ? null : (f() ?? null); } catch { return null; } }
+
+        public static string Repo() {
+            string r = Call(RepoRoot);
+            if (!string.IsNullOrEmpty(r)) return r.Trim();
+            // no hook set (a test, or the UI has not wired it yet) - fall back to the known path
+            return Directory.Exists(DefaultRepo) ? DefaultRepo : null;
+        }
+        public static string Sc() {
+            string r = Call(ScRoot);
+            return string.IsNullOrEmpty(r) ? null : r.Trim();
+        }
+        public static string ICloud() {
+            string r = Call(ICloudRoot);
+            if (!string.IsNullOrEmpty(r)) return r.Trim();
+            return Directory.Exists(DefaultICloud) ? DefaultICloud : null;
+        }
+
+        public static string ProfilePath() {
+            string r = Repo();
+            return r == null ? null : Path.Combine(r, ProfileName);
+        }
+
+        // Every channel directory that actually has a mappings folder, plus iCloud. Enumerated
+        // rather than hardcoded so a new channel is picked up without a code change - the same
+        // behaviour as Deploy-Bindings.ps1.
+        public static List<string[]> DeployTargets() {
+            List<string[]> t = new List<string[]>();
+            string sc = Sc();
+            if (sc != null && Directory.Exists(sc)) {
+                try {
+                    foreach (string d in Directory.GetDirectories(sc)) {
+                        string m = Path.Combine(d, @"user\client\0\controls\mappings");
+                        if (Directory.Exists(m)) t.Add(new string[] { Path.GetFileName(d), Path.Combine(m, ProfileName) });
+                    }
+                } catch { }
+            }
+            string ic = ICloud();
+            if (!string.IsNullOrEmpty(ic)) {
+                try { if (Directory.Exists(ic)) t.Add(new string[] { "iCloud", Path.Combine(ic, ProfileName) }); } catch { }
+            }
+            return t;
+        }
+
+        // ---- line endings ------------------------------------------------------------------
+        // The ending already in the file wins. Detected from the first newline seen, which is
+        // what the file's own convention is; a lone stray LF in a CRLF file does not flip it.
+        public static string DetectEol(string s) {
+            if (s == null) return "\r\n";
+            int crlf = s.IndexOf("\r\n", StringComparison.Ordinal);
+            int lf = s.IndexOf('\n');
+            if (lf < 0) return "\r\n";
+            if (crlf >= 0 && crlf <= lf + 1) return "\r\n";
+            return "\n";
+        }
+        public static string ToEol(string s, string eol) {
+            if (s == null) return null;
+            string t = s.Replace("\r\n", "\n").Replace('\r', '\n');   // normalise first
+            if (eol == "\r\n") t = t.Replace("\n", "\r\n");
+            return t;
+        }
+
+        // ---- reading ----------------------------------------------------------------------
+        public static string ReadFile(string path) {
+            try {
+                if (path == null || !File.Exists(path)) return null;
+                byte[] b = File.ReadAllBytes(path);
+                return new UTF8Encoding(false).GetString(b);   // strips a BOM if present
+            } catch { return null; }
+        }
+
+        // Counts, for the status view. Never guesses an action name - it only counts what is there.
+        public static string CountOf(string xml, string tag) {
+            if (string.IsNullOrEmpty(xml)) return "0";
+            int n = 0, i = 0;
+            while ((i = xml.IndexOf("<" + tag, i, StringComparison.OrdinalIgnoreCase)) >= 0) { n++; i += tag.Length + 1; }
+            return n.ToString(CultureInfo.InvariantCulture);
+        }
+
+        // ---- writing ----------------------------------------------------------------------
+        // Atomic: a temp file then File.Replace, so a crash cannot leave half a profile.
+        // Returns null on success, else why it failed.
+        public static string WriteProfileAtomic(string path, string xml) {
+            if (path == null) return "no repo path";
+            if (xml == null) return "nothing to write";
+            if (xml.Length > MaxSaveBytes) return "profile too large";
+            try {
+                string existing = ReadFile(path);
+                string eol = existing == null ? "\r\n" : DetectEol(existing);
+                string outText = ToEol(xml, eol);
+                // a UTF8Encoding(false) write would add a BOM the original may not have had
+                byte[] b = new UTF8Encoding(false).GetBytes(outText);
+                string dir = Path.GetDirectoryName(path);
+                if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+                string tmp = path + ".tmp";
+                File.WriteAllBytes(tmp, b);
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                return null;
+            } catch (Exception ex) { return ex.Message; }
+        }
+
+        // ---- deploying --------------------------------------------------------------------
+        // repo -> every channel + iCloud, backing up anything overwritten first.
+        public static string Deploy(bool makeBackups, Action<string> log) {
+            string src = ProfilePath();
+            if (src == null || !File.Exists(src)) return "the repo has no " + ProfileName;
+            string content = ReadFile(src);
+            if (content == null) return "could not read " + src;
+
+            List<string[]> targets = DeployTargets();
+            if (targets.Count == 0) return "no deploy targets found - is the Star Citizen path right?";
+
+            string bkDir = null;
+            if (makeBackups) {
+                try {
+                    bkDir = Path.Combine(Repo(), ".backups",
+                        DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
+                } catch { bkDir = null; }
+            }
+
+            int done = 0;
+            foreach (string[] t in targets) {
+                string name = t[0], path = t[1];
+                string dir = Path.GetDirectoryName(path);
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) {
+                    if (log != null) log("SKIP " + name + ": no folder " + dir);
+                    continue;
+                }
+                try {
+                    if (makeBackups && bkDir != null && File.Exists(path)) {
+                        Directory.CreateDirectory(bkDir);
+                        File.Copy(path, Path.Combine(bkDir, "layout_ShadowHound." + name + ".xml"), true);
+                    }
+                    File.Copy(src, path, true);
+                    if (log != null) log("deployed -> " + path + "  [" + name + "]");
+                    done++;
+                } catch (Exception ex) {
+                    if (log != null) log("ERROR " + name + ": " + ex.Message);
+                }
+            }
+            if (done == 0) return "nothing was deployed";
+            return null;
+        }
+
+        // ---- status -----------------------------------------------------------------------
+        // What the page shows before it touches anything: the repo copy, and for every channel
+        // how the profile and the live actionmaps.xml compare. The profile only reaches the game
+        // through "Load"; in-game rebinds land in actionmaps.xml and never flow back, so a
+        // difference here is expected rather than an error.
+        public static string StatusJson() {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"ok\":true,");
+            string repo = Repo();
+            string src = ProfilePath();
+            string content = src != null && File.Exists(src) ? ReadFile(src) : null;
+
+            sb.Append("\"repo\":");
+            if (repo == null) sb.Append("null");
+            else sb.Append(JStr(repo));
+
+            sb.Append(",\"profile\":");
+            if (content == null) sb.Append("null");
+            else {
+                sb.Append("{\"path\":").Append(JStr(src))
+                  .Append(",\"bytes\":").Append(Bytes(src))
+                  .Append(",\"eol\":\"").Append(DetectEol(content) == "\r\n" ? "crlf" : "lf")
+                  .Append("\",\"rebinds\":").Append(CountOf(content, "rebind"))
+                  .Append(",\"modified\":").Append(Mtime(src)).Append('}');
+            }
+
+            sb.Append(",\"targets\":[");
+            List<string[]> ts = DeployTargets();
+            for (int i = 0; i < ts.Count; i++) {
+                if (i > 0) sb.Append(',');
+                string name = ts[i][0], p = ts[i][1];
+                string am = null;
+                // actionmaps.xml only exists for real channels, not for iCloud
+                string sc = Sc();
+                if (!string.IsNullOrEmpty(sc) && name != "iCloud") {
+                    string cand = Path.Combine(Path.GetDirectoryName(p) != null
+                        ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.Combine(sc, name, "user"))) ?? sc, name)
+                        : sc, ActionMapsRel);
+                    if (File.Exists(cand)) am = cand;
+                }
+                sb.Append("{\"name\":").Append(JStr(name))
+                  .Append(",\"path\":").Append(JStr(p))
+                  .Append(",\"exists\":").Append(File.Exists(p) ? "true" : "false")
+                  .Append(",\"bytes\":").Append(Bytes(p))
+                  .Append(",\"modified\":").Append(Mtime(p))
+                  .Append(",\"sameAsRepo\":").Append(SameAsRepo(content, p) ? "true" : "false");
+                if (am != null)
+                    sb.Append(",\"actionmaps\":").Append(JStr(am))
+                      .Append(",\"actionmapsBytes\":").Append(Bytes(am))
+                      .Append(",\"actionmapsModified\":").Append(Mtime(am));
+                sb.Append('}');
+            }
+            sb.Append("],\"inGameStep\":\"Options > Keybindings > Advanced Controls Customization > Control Profiles > ShadowHound > Load\"}");
+            return sb.ToString();
+        }
+
+        static bool SameAsRepo(string repoContent, string path) {
+            if (repoContent == null) return false;
+            string other = ReadFile(path);
+            if (other == null) return false;
+            // compare on normalised endings: the repo holds LF and the working tree CRLF, and that
+            // difference is a checkout artefact, not a real divergence
+            return string.Equals(ToEol(repoContent, "\n"), ToEol(other, "\n"), StringComparison.Ordinal);
+        }
+        static long Bytes(string p) {
+            try { return File.Exists(p) ? new FileInfo(p).Length : 0L; } catch { return 0L; }
+        }
+        static string Mtime(string p) {
+            try {
+                if (!File.Exists(p)) return "null";
+                return JStr(DateTime.FromFileTimeUtc(new FileInfo(p).LastWriteTimeUtc).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+            } catch { return "null"; }
+        }
+
+        // Minimal JSON string writer. No System.Web and no System.Text.Json on this target, and
+        // the codebase already hand-rolls its JSON, so this stays in house.
+        public static string JStr(string s) {
+            if (s == null) return "null";
+            StringBuilder sb = new StringBuilder("\"");
+            foreach (char ch in s) {
+                switch (ch) {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    default:
+                        if (ch < ' ') sb.Append("\\u").Append(((int)ch).ToString("x4", CultureInfo.InvariantCulture));
+                        else sb.Append(ch);
+                        break;
+                }
+            }
+            return sb.Append('"').ToString();
+        }
+
+        // ---- serving web\ from disk --------------------------------------------------------
+        // Served from disk rather than embedded so editing the page needs no rebuild-and-release.
+        public static string WebDir() {
+            string r = Repo();
+            return r == null ? null : Path.Combine(r, "web");
+        }
+
+        public static string ContentType(string path) {
+            string e = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            switch (e) {
+                case ".html": return "text/html; charset=utf-8";
+                case ".js": return "application/javascript; charset=utf-8";
+                case ".css": return "text/css; charset=utf-8";
+                case ".json": return "application/json; charset=utf-8";
+                case ".xml": return "application/xml; charset=utf-8";
+                case ".svg": return "image/svg+xml";
+                case ".png": return "image/png";
+                case ".jpg": case ".jpeg": return "image/jpeg";
+                case ".gif": return "image/gif";
+                case ".webp": return "image/webp";
+                case ".ico": return "image/x-icon";
+                case ".woff2": return "font/woff2";
+                case ".woff": return "font/woff";
+                case ".ttf": return "font/ttf";
+                case ".otf": return "font/otf";
+                case ".txt": case ".md": return "text/plain; charset=utf-8";
+                default: return "application/octet-stream";
+            }
+        }
+
+        // Returns the bytes to serve, or null. A request may not walk out of web\ - "/binds/../../"
+        // has to stop at the web root, and the server is reachable from the whole tailnet.
+        public static byte[] ServeWeb(string relative) {
+            string web = WebDir();
+            if (web == null) return null;
+            relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
+            if (relative.Length == 0 || relative == "index.html") relative = "index.html";
+            // reject anything that tries to escape
+            foreach (string part in relative.Split('/')) {
+                if (part == "..") return null;
+                if (part == "." || part.Length == 0) continue;
+            }
+            string full = Path.GetFullPath(Path.Combine(web, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string rootFull = Path.GetFullPath(web);
+            if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return null;
+            if (!File.Exists(full)) return null;
+            try { return File.ReadAllBytes(full); } catch { return null; }
+        }
+    }
+}

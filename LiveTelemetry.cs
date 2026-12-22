@@ -793,11 +793,20 @@ namespace StarMaster {
                 string path = c.Request.Url.AbsolutePath;
                 if (path == "/api/press") { DoPress(c); return; }
                 if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
+                // the binding editor's writes. POST has to be matched before the GET-only guard
+                // below, the same reason /api/press and /api/layouts are up here.
+                if (path == "/api/binds/save") { DoBindsSave(c); return; }
+                if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
                 if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
                 if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
+                // the binding editor, served from disk out of the StarBinding repo. Matched before
+                // the /api/ guard because these are not API paths.
+                if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
                 if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
+                if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
+                if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
                 // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
                 if (path == "/api/update") {
                     if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
@@ -836,6 +845,77 @@ namespace StarMaster {
             }
             string why = SaveLayouts(body);
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
+        }
+        // ---- the binding editor -------------------------------------------------------------
+        // Serves web\ out of the StarBinding repo, from disk rather than as an embedded resource,
+        // so editing the page needs no rebuild. Reachable from the home network and the tailnet,
+        // exactly like the second screen.
+        static void DoBinds(HttpListenerContext c, string path) {
+            string rel = path.Substring("/binds".Length);
+            // "/binds" with no slash would make the page's relative js/... and css/... URLs
+            // resolve against the root, so send the browser to the slashed form first.
+            if (rel == "" || rel == "/binds") {
+                c.Response.StatusCode = 302;
+                c.Response.RedirectLocation = "/binds/";
+                c.Response.ContentLength64 = 0;
+                c.Response.Close();
+                return;
+            }
+            byte[] body = BindsServer.ServeWeb(rel.TrimStart('/'));
+            if (body == null) { Send(c, 404, "text/plain", "not found under web\\"); return; }
+            SendBytes(c, 200, BindsServer.ContentType(rel), body);
+        }
+        // The profile as JSON, for the page to load. The XML travels as a string; the page hands it
+        // straight to its own XML layer, which is what makes the round trip byte-identical.
+        static string BindsProfileJson() {
+            string xml = BindsServer.ReadFile(BindsServer.ProfilePath());
+            StringBuilder sb = new StringBuilder("{\"ok\":");
+            sb.Append(xml == null ? "false" : "true");
+            sb.Append(",\"path\":").Append(BindsServer.JStr(BindsServer.ProfilePath()));
+            if (xml == null) sb.Append(",\"msg\":").Append(BindsServer.JStr("no profile in the repo yet"));
+            else {
+                sb.Append(",\"xml\":").Append(BindsServer.JStr(xml));
+                sb.Append(",\"eol\":\"").Append(BindsServer.DetectEol(xml) == "\r\n" ? "crlf" : "lf").Append('"');
+                sb.Append(",\"rebinds\":").Append(BindsServer.CountOf(xml, "rebind"));
+            }
+            return sb.Append('}').ToString();
+        }
+        // Save edits back to the repo copy - the source of truth. Deploying is a separate step.
+        static void DoBindsSave(HttpListenerContext c) {
+            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            if (c.Request.ContentLength64 > BindsServer.MaxSaveBytes) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+            string body;
+            using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
+                char[] buf = new char[BindsServer.MaxSaveBytes + 1]; int n = 0, k;
+                while (n < buf.Length && (k = rd.Read(buf, n, buf.Length - n)) > 0) n += k;
+                if (n > buf.Length) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+                body = new string(buf, 0, n);
+            }
+            string why = BindsServer.WriteProfileAtomic(BindsServer.ProfilePath(), body);
+            Send(c, why == null ? 200 : 400, "application/json",
+                 why == null ? "{\"ok\":true}" : JsonMsg(why));
+        }
+        // repo -> every channel + iCloud, backing up what it overwrites.
+        static void DoBindsDeploy(HttpListenerContext c) {
+            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            List<string> log = new List<string>();
+            string why = BindsServer.Deploy(true, delegate(string s) { log.Add(s); });
+            StringBuilder sb = new StringBuilder("{\"ok\":");
+            sb.Append(why == null ? "true" : "false");
+            if (why != null) sb.Append(",\"msg\":").Append(BindsServer.JStr(why));
+            sb.Append(",\"log\":[");
+            for (int i = 0; i < log.Count; i++) { if (i > 0) sb.Append(','); sb.Append(BindsServer.JStr(log[i])); }
+            sb.Append("]}");
+            Send(c, 200, "application/json", sb.ToString());
+        }
+        static void SendBytes(HttpListenerContext c, int code, string type, byte[] body) {
+            HttpListenerResponse r = c.Response;
+            r.StatusCode = code; r.ContentType = type; r.ContentLength64 = body == null ? 0 : body.Length; r.KeepAlive = false;
+            r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
+            if (body != null && body.Length > 0) r.OutputStream.Write(body, 0, body.Length);
+            r.Close();
         }
         static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
         public static bool AllowedHost(string hostHeader, string magicDns) {

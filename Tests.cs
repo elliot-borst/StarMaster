@@ -216,6 +216,62 @@ namespace StarMaster {
                 Check(SecondScreen.AllowedHost("astralhorizon.daggertooth-bebop.ts.net:8420", "astralhorizon.daggertooth-bebop.ts.net"), "host: this PC's MagicDNS name is allowed");
                 Check(!SecondScreen.AllowedHost("evil.example.com:8420", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("other.daggertooth-bebop.ts.net", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("", null) && !SecondScreen.AllowedHost("x.ts.net", null), "host: other names are refused (DNS rebinding)");
 
+                // the binding editor: line endings, atomic writes, path safety, deploy targets
+                { string dir = Path.Combine(Path.GetTempPath(), "sm-binds-" + Guid.NewGuid().ToString("N"));
+                  Directory.CreateDirectory(Path.Combine(dir, "web", "js"));
+                  Directory.CreateDirectory(Path.Combine(dir, "web", "fonts"));
+                  Directory.CreateDirectory(Path.Combine(dir, "sc", "LIVE", "user", "client", "0", "controls", "mappings"));
+                  Directory.CreateDirectory(Path.Combine(dir, "sc", "HOTFIX", "user", "client", "0", "controls", "mappings"));
+                  File.WriteAllText(Path.Combine(dir, "web", "js", "a.js"), "// js");
+                  File.WriteAllText(Path.Combine(dir, "web", "index.html"), "<html></html>");
+                  BindsServer.RepoRoot = delegate { return dir; };
+                  BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
+                  // point iCloud somewhere that does not exist, or the fallback to the real
+                  // C:\Users\...\Controls folder fires and the target count stops being 2
+                  BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
+                  try {
+                    // the whole reason this file exists: a write must not rewrite every line
+                    string pp = Path.Combine(dir, BindsServer.ProfileName);
+                    string eolText = "<a/>\r\n<b/>\r\n";
+                    File.WriteAllText(pp, eolText);
+                    Check(BindsServer.DetectEol(eolText) == "\r\n" && BindsServer.DetectEol("<a/>\n<b/>\n") == "\n", "binds: DetectEol tells CRLF from LF");
+                    BindsServer.WriteProfileAtomic(pp, eolText.Replace("\r\n", "\n"));   // hand it LF text
+                    Check(File.ReadAllText(pp) == eolText, "binds: writing LF text to a CRLF file restores CRLF (git must not see 893 changed lines)");
+                    File.WriteAllText(pp, "<a/>\n<b/>\n");
+                    BindsServer.WriteProfileAtomic(pp, "<a/>\r\n<b/>\r\n");
+                    Check(File.ReadAllText(pp) == "<a/>\n<b/>\n", "binds: writing CRLF text to an LF file restores LF");
+                    Check(BindsServer.ToEol("a\r\nb\rc\n", "\n") == "a\nb\nc\n", "binds: ToEol normalises mixed endings");
+                    // a failed write must leave the old file alone, not half a profile
+                    string before = File.ReadAllText(pp);
+                    Check(BindsServer.WriteProfileAtomic(pp, new string('x', BindsServer.MaxSaveBytes + 1)) != null
+                          && File.ReadAllText(pp) == before, "binds: an oversized save is refused and keeps the file");
+                    Check(BindsServer.CountOf("<rebind a=\"1\"/><rebind b=\"2\"/>", "rebind") == "2", "binds: CountOf counts rebinds");
+                    // path safety: the server is reachable from the whole tailnet
+                    Check(BindsServer.ServeWeb("js/a.js") != null, "binds: serves a file under web\\");
+                    Check(BindsServer.ServeWeb("../BindsServer.cs") == null && BindsServer.ServeWeb("js/../../LiveTelemetry.cs") == null, "binds: a request cannot walk out of web\\");
+                    Check(BindsServer.ServeWeb("js/nope.js") == null, "binds: a missing file is null, not an exception");
+                    Check(BindsServer.ContentType("a.woff2") == "font/woff2" && BindsServer.ContentType("a.js").StartsWith("application/javascript")
+                          && BindsServer.ContentType("a.css") == "text/css; charset=utf-8" && BindsServer.ContentType("a.unknown") == "application/octet-stream", "binds: content types");
+                    Check(BindsServer.ContentType("/") == "text/html; charset=utf-8" && BindsServer.ContentType("") == "text/html; charset=utf-8", "binds: an extensionless path is the page, not octet-stream");
+                    // deploy enumerates real channel folders, not a hardcoded pair. Order is not
+                    // guaranteed - GetDirectories returns filesystem order, not alphabetical.
+                    List<string[]> tg = BindsServer.DeployTargets();
+                    bool namesOk = tg.Count == 2;
+                    foreach (string[] t in tg) { if (t[0] != "LIVE" && t[0] != "HOTFIX") namesOk = false; }
+                    Check(namesOk, "binds: deploy targets are the channels that exist (" + tg.Count + ")");
+                    File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), "<profile/>");
+                    Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the repo copy out");
+                    Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");
+                    Check(!Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(false) creates no backup dir");
+                    Check(BindsServer.Deploy(true, null) == null && Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(true) makes a backup dir");
+                    string st = BindsServer.StatusJson();
+                    Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
+                    Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");
+                  } finally {
+                    BindsServer.RepoRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
+                    try { Directory.Delete(dir, true); } catch { }
+                  } }
+
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";
                 Check(!Telemetry.CfgOn(cfg), "tel: absent CVars = off");

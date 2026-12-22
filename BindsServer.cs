@@ -37,6 +37,7 @@ namespace StarMaster {
         // already hardcodes, so the GUI and the script agree on where things live.
         public const string DefaultRepo = @"C:\GitHub\StarBinding";
         public const string DefaultICloud = @"C:\Users\Egbor\iCloudDrive\Documents\Star Citizen\Controls";
+        public const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
 
         // ---- paths ------------------------------------------------------------------------
         static string Call(Func<string> f) { try { return f == null ? null : (f() ?? null); } catch { return null; } }
@@ -49,7 +50,11 @@ namespace StarMaster {
         }
         public static string Sc() {
             string r = Call(ScRoot);
-            return string.IsNullOrEmpty(r) ? null : r.Trim();
+            if (!string.IsNullOrEmpty(r)) return r.Trim();
+            // The UI field can be empty before the window is built, or when StarMaster was started
+            // headless. Without a fallback here the editor silently finds no channels and deploys
+            // to iCloud only, which looks like success but is not.
+            return Directory.Exists(DefaultScRoot) ? DefaultScRoot : null;
         }
         public static string ICloud() {
             string r = Call(ICloudRoot);
@@ -288,6 +293,8 @@ namespace StarMaster {
 
         public static string ContentType(string path) {
             string e = (Path.GetExtension(path) ?? "").ToLowerInvariant();
+            // an extensionless path or a bare "/" is the page itself, not an unknown type
+            if (e.Length == 0) return "text/html; charset=utf-8";
             switch (e) {
                 case ".html": return "text/html; charset=utf-8";
                 case ".js": return "application/javascript; charset=utf-8";

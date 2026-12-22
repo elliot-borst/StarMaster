@@ -252,6 +252,7 @@ namespace StarMaster {
                     Check(BindsServer.ServeWeb("js/nope.js") == null, "binds: a missing file is null, not an exception");
                     Check(BindsServer.ContentType("a.woff2") == "font/woff2" && BindsServer.ContentType("a.js").StartsWith("application/javascript")
                           && BindsServer.ContentType("a.css") == "text/css; charset=utf-8" && BindsServer.ContentType("a.unknown") == "application/octet-stream", "binds: content types");
+                    Check(BindsServer.ContentType("/") == "text/html; charset=utf-8" && BindsServer.ContentType("") == "text/html; charset=utf-8", "binds: an extensionless path is the page, not octet-stream");
                     // deploy enumerates real channel folders, not a hardcoded pair. Order is not
                     // guaranteed - GetDirectories returns filesystem order, not alphabetical.
                     List<string[]> tg = BindsServer.DeployTargets();

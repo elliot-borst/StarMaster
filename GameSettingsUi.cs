@@ -145,7 +145,7 @@ namespace StarMaster {
             gsSide.Visibility = voice ? Visibility.Collapsed : Visibility.Visible;
             Grid.SetColumnSpan(gsMain, voice ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, voice ? 0 : 18, 0);
             if (voice) VoiceRefresh();
-            if (name == "Keybinds") KbRefresh();
+            if (name == "Keybinds") { KbRefresh(); KbEditorStatus(); }
             if (name == "Telemetry") TelRefresh();
         }
 
@@ -199,7 +199,52 @@ namespace StarMaster {
             s.Children.Add(SpawnRow("Hide visor HUD", "presses your Visor HUD key (set above)", spawnHudOff, delegate (bool v) { spawnHudOff = v; SpawnChanged(); }));
             spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Text = spawnLast };
             s.Children.Add(spawnStatus);
+
+            // The full editor lives in StarBinding and StarMaster serves it. Nothing here
+            // pointed at it, so the only way to find the page was to already know the address.
+            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
+            s.Children.Add(new TextBlock { Text = "Keybinding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "The whole control profile, not just the two keys above: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save writes the repo copy, Deploy pushes it to every channel and iCloud." });
+            StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/binds/"); });
+            edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
+            Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
+                string repo = BindsServer.Repo();
+                if (!string.IsNullOrEmpty(repo) && Directory.Exists(repo)) Elevate.OpenUrl(repo);
+            });
+            edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
+            s.Children.Add(edRow);
+            kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+            s.Children.Add(kbEditorStatus);
+            KbEditorStatus();
+
             card.Child = s; return card;
+        }
+        TextBlock kbEditorStatus;
+        // Says what the editor would actually find, so a dead link is visible before it is clicked.
+        void KbEditorStatus() {
+            if (kbEditorStatus == null) return;
+            try {
+                string repo = BindsServer.Repo();
+                if (string.IsNullOrEmpty(repo) || !Directory.Exists(repo)) {
+                    kbEditorStatus.Text = "The StarBinding folder is not on this machine, so the editor will have nothing to load.";
+                    kbEditorStatus.Foreground = Ui.Warn;
+                    return;
+                }
+                string profile = Path.Combine(repo, "layout_ShadowHound.xml");
+                if (!File.Exists(profile)) {
+                    kbEditorStatus.Text = "No layout_ShadowHound.xml in the repo yet - the editor opens, but empty.";
+                    kbEditorStatus.Foreground = Ui.Warn;
+                    return;
+                }
+                kbEditorStatus.Text = "Reads " + profile;
+                kbEditorStatus.Foreground = Ui.Faint;
+            } catch (Exception ex) {
+                kbEditorStatus.Text = "Could not check the StarBinding folder: " + ex.Message;
+                kbEditorStatus.Foreground = Ui.Warn;
+            }
         }
         // ---------- v160: hide chat / visor HUD on spawn ----------
         bool spawnChatOff, spawnHudOff; TextBlock spawnStatus; string spawnLast = "";

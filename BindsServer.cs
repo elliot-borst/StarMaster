@@ -253,7 +253,8 @@ namespace StarMaster {
         static string Mtime(string p) {
             try {
                 if (!File.Exists(p)) return "null";
-                return JStr(DateTime.FromFileTimeUtc(new FileInfo(p).LastWriteTimeUtc).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
+                // LastWriteTimeUtc is already a DateTime; FromFileTimeUtc wants a long
+                return JStr(new FileInfo(p).LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
             } catch { return "null"; }
         }
 

@@ -230,11 +230,11 @@ namespace StarMaster {
                   try {
                     // the whole reason this file exists: a write must not rewrite every line
                     string pp = Path.Combine(dir, BindsServer.ProfileName);
-                    string crlf = "<a/>\r\n<b/>\r\n";
-                    File.WriteAllText(pp, crlf);
-                    Check(BindsServer.DetectEol(crlf) == "\r\n" && BindsServer.DetectEol("<a/>\n<b/>\n") == "\n", "binds: DetectEol tells CRLF from LF");
-                    BindsServer.WriteProfileAtomic(pp, crlf.Replace("\r\n", "\n"));   // hand it LF text
-                    Check(File.ReadAllText(pp) == crlf, "binds: writing LF text to a CRLF file restores CRLF (git must not see 893 changed lines)");
+                    string eolText = "<a/>\r\n<b/>\r\n";
+                    File.WriteAllText(pp, eolText);
+                    Check(BindsServer.DetectEol(eolText) == "\r\n" && BindsServer.DetectEol("<a/>\n<b/>\n") == "\n", "binds: DetectEol tells CRLF from LF");
+                    BindsServer.WriteProfileAtomic(pp, eolText.Replace("\r\n", "\n"));   // hand it LF text
+                    Check(File.ReadAllText(pp) == eolText, "binds: writing LF text to a CRLF file restores CRLF (git must not see 893 changed lines)");
                     File.WriteAllText(pp, "<a/>\n<b/>\n");
                     BindsServer.WriteProfileAtomic(pp, "<a/>\r\n<b/>\r\n");
                     Check(File.ReadAllText(pp) == "<a/>\n<b/>\n", "binds: writing CRLF text to an LF file restores LF");

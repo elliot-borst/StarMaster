@@ -226,7 +226,9 @@ namespace StarMaster {
                   File.WriteAllText(Path.Combine(dir, "web", "index.html"), "<html></html>");
                   BindsServer.RepoRoot = delegate { return dir; };
                   BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
-                  BindsServer.ICloudRoot = delegate { return null; };
+                  // point iCloud somewhere that does not exist, or the fallback to the real
+                  // C:\Users\...\Controls folder fires and the target count stops being 2
+                  BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
                   try {
                     // the whole reason this file exists: a write must not rewrite every line
                     string pp = Path.Combine(dir, BindsServer.ProfileName);
@@ -256,7 +258,7 @@ namespace StarMaster {
                     File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), "<profile/>");
                     Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the repo copy out");
                     Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");
-                    Check(Directory.Exists(Path.Combine(dir, ".backups")), "binds: no backup dir when backups are off");
+                    Check(!Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(false) creates no backup dir");
                     Check(BindsServer.Deploy(true, null) == null && Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(true) makes a backup dir");
                     string st = BindsServer.StatusJson();
                     Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");

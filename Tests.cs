@@ -252,9 +252,12 @@ namespace StarMaster {
                     Check(BindsServer.ServeWeb("js/nope.js") == null, "binds: a missing file is null, not an exception");
                     Check(BindsServer.ContentType("a.woff2") == "font/woff2" && BindsServer.ContentType("a.js").StartsWith("application/javascript")
                           && BindsServer.ContentType("a.css") == "text/css; charset=utf-8" && BindsServer.ContentType("a.unknown") == "application/octet-stream", "binds: content types");
-                    // deploy enumerates real channel folders, not a hardcoded pair
+                    // deploy enumerates real channel folders, not a hardcoded pair. Order is not
+                    // guaranteed - GetDirectories returns filesystem order, not alphabetical.
                     List<string[]> tg = BindsServer.DeployTargets();
-                    Check(tg.Count == 2 && tg[0][0] == "LIVE" && tg[1][0] == "HOTFIX", "binds: deploy targets are the channels that exist (" + tg.Count + ")");
+                    bool namesOk = tg.Count == 2;
+                    foreach (string[] t in tg) { if (t[0] != "LIVE" && t[0] != "HOTFIX") namesOk = false; }
+                    Check(namesOk, "binds: deploy targets are the channels that exist (" + tg.Count + ")");
                     File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), "<profile/>");
                     Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the repo copy out");
                     Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");

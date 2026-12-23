@@ -59,6 +59,22 @@ namespace StarMaster {
         }
         static int failed = 0, passed = 0;
 
+        static void RendererTests() {   // v219
+            string d = Path.Combine(Path.GetTempPath(), "sm-rend-" + Guid.NewGuid().ToString("N")), live = Path.Combine(d, "LIVE"), cache = Path.Combine(d, "cache");
+            string v5 = Path.Combine(cache, "starcitizen_(sc-alpha-5.0.0)_ab_0"), v4 = Path.Combine(cache, "starcitizen_(sc-alpha-4.8.0)_ab_0"), old = Path.Combine(cache, "old");
+            string j = "{\n  \"GraphicsSettings\": {\n    \"SettingsVersion\": 1,\n    \"GraphicsRenderer\": 1\n  }\n}\n";
+            try {
+                foreach (string p in new[] { live, Path.Combine(v5, "GraphicsSettings"), Path.Combine(v5, "shaders", "x"), v4, old }) Directory.CreateDirectory(p);
+                Renderer.Root = cache; Check(Renderer.FileOf(live) == null, "renderer: no build_manifest = no file");
+                File.WriteAllText(Path.Combine(live, "build_manifest.id"), "{ \"Data\": { \"Branch\": \"sc-alpha-5.0.0\" } }"); Check(Renderer.FileOf(live) == null, "renderer: version not started yet = no file");
+                string f = Path.Combine(v5, "GraphicsSettings", "GraphicsSettings.json"); File.WriteAllText(f, j); Check(Renderer.FileOf(live) == f, "renderer: finds this version's file");
+                File.WriteAllText(Path.Combine(live, "build_manifest.id"), "{\"Branch\":\"sc-alpha-4.8.0\"}"); Check(Renderer.FileOf(live) == null, "renderer: never another version's file");
+                Check(Renderer.Get(j) == "1" && Renderer.Get("{}") == null, "renderer: reads the number");
+                Check(Renderer.Set(j, "0") == j.Replace("Renderer\": 1", "Renderer\": 0"), "renderer: changes only that number");
+                File.WriteAllText(Path.Combine(v5, "shaders", "x", "a.sca"), "x"); File.WriteAllText(Path.Combine(v5, "b"), "x"); File.WriteAllText(Path.Combine(old, "c"), "x"); File.WriteAllText(Path.Combine(cache, "d"), "x");
+                Renderer.ClearCache(cache); Check(File.ReadAllText(f) == j && Directory.GetFileSystemEntries(cache, "*", SearchOption.AllDirectories).Length == 3, "renderer: clearing the shader cache keeps only the renderer choice");
+            } finally { Renderer.Root = null; try { Directory.Delete(d, true); } catch { } }
+        }
         static void ClaudeLinkTests() {   // v218
             string d = Path.Combine(Path.GetTempPath(), "sm-claude-" + Guid.NewGuid().ToString("N")), id = "local.mcpb.elliot-borst.starmaster", ext = Path.Combine(d, "Claude Extensions", id), set = Path.Combine(d, "Claude Extensions Settings"), cc = Path.Combine(d, ".claude.json"), cfg = Path.Combine(d, "claude_desktop_config.json");
             Func<ClaudeLink.State> desk = delegate { return ClaudeLink.Desktop(new[] { Path.Combine(d, "nowhere"), d }); };
@@ -147,6 +163,7 @@ namespace StarMaster {
                 Check(GameSettings.PresetValue(gr, 2) == "1" && GameSettings.PresetValue(gr, 5) == "3" && GameSettings.PresetValue(gr, 1) == "1", "gs: Ground Textures (Low/High only) - Medium preset rounds down to Low, Ultra to High");
                 Check(GameSettings.PresetValue(sh, 5) == "4" && GameSettings.PresetValue(sh, 3) == "3", "gs: Shader Quality caps at Very High");
                 Check(GameSettings.Find("Sharpening").Tab == "Effects", "gs: Sharpening lives on Effects (v99)");
+                Check(GameSettings.Find("SysSpec_WaterSim").Tab == "Quality" && GameSettings.Find("SysSpec_WaterSim").Quality && !GameSettings.Find(Renderer.Key).Quality, "gs: effect quality is on Quality; presets leave the renderer alone");
                 // v101: keybinds (actionmaps.xml)
                 string am = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n  <actionmap name=\"player_input_optical_tracking\">\n   <action name=\"hmd_lens_display_toggle\">\n    <rebind input=\"js2_ \"/>\n   </action>\n  </actionmap>\n </ActionProfiles>\n</ActionMaps>";
                 Check(Keybinds.GetKb(am, Keybinds.VisorMap, Keybinds.VisorAction) == null, "kb: no keyboard bind in the file -> null");
@@ -722,7 +739,7 @@ namespace StarMaster {
             File.Delete(unsignedExe);
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
 
-            ClaudeLinkTests();
+            ClaudeLinkTests(); RendererTests();
             EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
             VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)

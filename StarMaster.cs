@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("218.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("218.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("219.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("219.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "218";
+        public const string Version = "219";
         public const string VersionDate = "2026-12-24";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -1960,11 +1960,11 @@ namespace StarMaster {
             if (running) { shaderStatus.Text = "close Star Citizen first - it's holding the cache open"; shaderStatus.Foreground = Ui.Warn; return; }
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Star Citizen");
             if (!Directory.Exists(dir)) { shaderStatus.Text = "no shader cache found at " + dir; shaderStatus.Foreground = Ui.Dim; return; }
-            ShowConfirm("Clear shader cache", "Delete the Star Citizen shader cache?\n\n" + dir + "\n\nSafe to do - the game rebuilds it on next launch (the first load will be a bit slower). Close Star Citizen first.", "Clear cache", delegate {
+            ShowConfirm("Clear shader cache", "Delete the Star Citizen shader cache?\n\n" + dir + "\n\nSafe to do - the game rebuilds it on next launch (the first load will be a bit slower). Your Graphics Renderer choice is kept. Close Star Citizen first.", "Clear cache", delegate {
                 shaderStatus.Text = "clearing shader cache ..."; shaderStatus.Foreground = Ui.Dim;
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     string res; Brush fg;
-                    try { Directory.Delete(dir, true); res = "shader cache cleared - it rebuilds on next launch"; fg = Ui.Good; }
+                    try { Renderer.ClearCache(dir); res = "shader cache cleared - it rebuilds on next launch"; fg = Ui.Good; }
                     catch (Exception ex) { res = "could not fully clear (files in use? close Star Citizen and retry): " + ex.Message; fg = Ui.DangerFg; }
                     Dispatcher.BeginInvoke(new Action(delegate { shaderStatus.Text = res; shaderStatus.Foreground = fg; RefreshShaderSize(); }));
                 });

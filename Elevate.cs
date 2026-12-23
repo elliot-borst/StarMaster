@@ -302,6 +302,27 @@ namespace StarMaster {
 
         // Open a URL / document. An elevated app must not start the browser elevated, so hand it to Explorer
         // (the shell runs at the user's normal integrity) instead of ShellExecute-ing it ourselves.
+        // A page in its own window (Edge or Chrome without tabs), else a normal browser tab. When we are elevated the browser
+        // must not be: explorer opens a shortcut as the user, but takes no arguments itself, hence the .lnk.
+        public static void OpenApp(string url) {
+            try {
+                string exe = null;
+                foreach (string v in new string[] { "ProgramFiles(x86)", "ProgramFiles", "LocalAppData" })
+                    foreach (string p in new string[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }) {
+                        string root = Environment.GetEnvironmentVariable(v), f = string.IsNullOrEmpty(root) ? null : Path.Combine(root, p);
+                        if (exe == null && f != null && File.Exists(f)) exe = f;
+                    }
+                if (exe == null) { OpenUrl(url); return; }
+                if (!IsAdmin()) { Process.Start(exe, "--app=" + url); return; }
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, "StarMaster bindings.lnk");
+                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, "--app=" + url); OpenUrl(lnk);
+            } catch { OpenUrl(url); }
+        }
+        public static void WriteShortcut(string lnk, string exe, string args) {
+            const System.Reflection.BindingFlags Call = System.Reflection.BindingFlags.InvokeMethod, Set = System.Reflection.BindingFlags.SetProperty;
+            Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), l = t.InvokeMember("CreateShortcut", Call, null, sh, new object[] { lnk });
+            l.GetType().InvokeMember("TargetPath", Set, null, l, new object[] { exe }); l.GetType().InvokeMember("Arguments", Set, null, l, new object[] { args }); l.GetType().InvokeMember("Save", Call, null, l, null);
+        }
         public static void OpenUrl(string url) {
             try {
                 if (IsAdmin()) Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\"");

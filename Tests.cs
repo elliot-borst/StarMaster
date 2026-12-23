@@ -669,6 +669,9 @@ namespace StarMaster {
             Check(!Elevate.Sha256Matches(hf, ""), "sha256: empty expected hash rejected");
             File.Delete(hf);
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
+            string lnk = Path.Combine(Path.GetTempPath(), "starmaster-test-" + Guid.NewGuid().ToString("N") + ".lnk");
+            try { Elevate.WriteShortcut(lnk, Path.Combine(Environment.SystemDirectory, "notepad.exe"), "--app=http://localhost:8420/editor/"); Check(File.Exists(lnk) && System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(lnk)).Contains("--app=http://localhost:8420/editor/") | System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(lnk), 1, (int)new FileInfo(lnk).Length - 1).Contains("--app=http://localhost:8420/editor/"), "app window: the shortcut carries the address"); }
+            finally { File.Delete(lnk); }
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");
             // Signing: the self-updater only runs installers signed by the owner's Certum certificate
             const string O = "Open Source Developer Elliot Borst", Org = "Open Source Developer", L = "Wollongong", St = "New South Wales", Co = "AU";
@@ -702,6 +705,7 @@ namespace StarMaster {
             File.Delete(unsignedExe);
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
 
+            EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
             VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)
 

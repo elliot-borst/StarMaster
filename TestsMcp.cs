@@ -22,7 +22,7 @@ namespace StarMaster {
             foreach (int[] a in attrs) foreach (int v in a) w.Write(v);
             w.Write(text.ToArray()); return o.ToArray();
         }
-        static byte[] GameList() {
+        internal static byte[] GameList() {
             return Cry("-1 profile",
                 "0 ActivationMode name=tap onPress=0 multiTap=1 pressTriggerThreshold=-1 releaseTriggerThreshold=0.25",          // 1
                 "0 ActivationMode name=press onPress=1 multiTap=1 pressTriggerThreshold=-1 releaseTriggerThreshold=-1",

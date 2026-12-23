@@ -39,6 +39,7 @@ namespace StarMaster {
             foreach (string c in l) if (string.Equals(c, want.Trim(), StringComparison.OrdinalIgnoreCase)) return c;
             throw new ToolError("\"" + want + "\" is not installed. Installed: " + string.Join(", ", l.ToArray()) + ".");
         }
+        internal static string FolderOf(string channel) { return Path.Combine(Root(), channel); }
         internal static BindGame Game(string channel) {
             string dir = Path.Combine(Root(), channel); FileInfo f = new FileInfo(Path.Combine(dir, "Data.p4k"));
             string loose = Path.Combine(dir, Names); bool own = File.Exists(loose);   // the one StarStrings installs, which the game then uses
@@ -58,7 +59,33 @@ namespace StarMaster {
         static PlayerBinds Player(BindGame g) {
             string f = Path.Combine(g.Dir, BindsServer.ActionMapsRel); if (!File.Exists(f)) return PlayerBinds.Read(null, g);
             string xml = BindsServer.ReadFile(f); if (xml == null) throw new ToolError(f + " could not be read.");
-            try { return PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError(f + " is damaged: " + ex.Message); }
+            return Read(xml, g, f);
+        }
+        internal static PlayerBinds Read(string xml, BindGame g, string from) { try { return PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError(from + " is damaged: " + ex.Message); } }
+
+        // ---- for changing binds (BindsChange.cs)
+        internal static string Name(BindGame g, BindAction a) { return Title(a) + " (" + g.SectionLabel(a.Section) + ")"; }
+        internal static string Ways(BindGame g, PlayerBinds p, BindAction a) { List<string> l = new List<string>(); foreach (LiveBind b in p.Of(a)) l.Add(FullWay(g, b)); l.Sort(StringComparer.Ordinal); return l.Count == 0 ? "nothing" : string.Join(", ", l.ToArray()); }
+        // Way, with the game's own name for the press type where the plain word covers several ("press" is also hold, smart_toggle, ...)
+        static string FullWay(BindGame g, LiveBind b) {
+            string how = BindRules.How(g, b), mode = BindsEdit.ModeOf(b.Action, b.In.Dev, b.In.Mode);
+            return b.In.Show + " [" + (mode == how.Replace(' ', '_') ? how : how + ": " + mode) + (b.IsDefault ? ", game default" : "") + "]";
+        }
+        internal static List<string> NewClashes(BindGame g, PlayerBinds before, PlayerBinds after) { HashSet<string> had = new HashSet<string>(AllClashes(g, before)); List<string> l = AllClashes(g, after); l.RemoveAll(had.Contains); return l; }
+        static List<string> AllClashes(BindGame g, PlayerBinds p) {
+            Dictionary<string, List<LiveBind>> by = new Dictionary<string, List<LiveBind>>(); foreach (LiveBind b in p.Binds) { List<LiveBind> l; if (!by.TryGetValue(b.In.Key, out l)) by[b.In.Key] = l = new List<LiveBind>(); l.Add(b); }
+            List<string> all = new List<string>(); foreach (List<LiveBind> l in by.Values) all.AddRange(Clashes(g, l)); return all;
+        }
+        // One exact input as the game writes it, or an error: a bind is never saved on a guess
+        internal static string Exact(BindGame g, PlayerBinds p, string text) {
+            string dev; int inst; string[] parts; Split(text, out dev, out inst, out parts); KnownInput(g, p, text, true);
+            foreach (string x in parts) if (x == "alt" || x == "ctrl" || x == "shift") throw new ToolError("Left or right " + x + "? Write l" + x + " or r" + x + ".");
+            if (dev == "js") {
+                if (inst == 0) throw new ToolError("Which stick for \"" + text + "\"? Write js1 or js2 in front; star_citizen_status says which is which.");
+                if (!p.Sticks.Exists(delegate (string[] s) { return s[0] == inst.ToString(System.Globalization.CultureInfo.InvariantCulture); })) throw new ToolError(g.Channel + " has no stick js" + inst + ". star_citizen_status lists them.");
+            } else if (inst > 1) throw new ToolError("There is only one " + (dev == "gp" ? "gamepad: gp1." : "keyboard and mouse: kb1 and mo1.")); else inst = 1;
+            if (dev == "kb") foreach (string x in parts) if (Regex.IsMatch(x, "^(mouse\\d|mwheel|maxis)")) dev = "mo";
+            return dev + inst + "_" + string.Join("+", parts);
         }
 
         // ---- wording --------------------------------------------------------------------------
@@ -69,7 +96,7 @@ namespace StarMaster {
         static string Head(BindGame g, PlayerBinds p) {
             return "Star Citizen " + g.Channel + (g.Version == null ? "" : " " + g.Version.Major + "." + g.Version.Minor) + (p.HasFile ? "" : ". The player has no saved binds here yet, so these are the game's defaults") + ".\n";
         }
-        static string Cap(List<string> l, int max, string hint) {
+        internal static string Cap(List<string> l, int max, string hint) {
             StringBuilder sb = new StringBuilder(); for (int i = 0; i < l.Count && i < max; i++) sb.Append(l[i]).Append('\n');
             if (l.Count > max) sb.Append("... and " + (l.Count - max) + " more. " + hint + "\n");
             return sb.ToString();
@@ -151,12 +178,14 @@ namespace StarMaster {
             };
         }
         // "nothing is bound" would be a wrong answer to an input we only failed to understand
-        static void KnownInput(BindGame g, PlayerBinds p, string text) {
-            string dev; int inst; string[] parts; Split(text, out dev, out inst, out parts);
-            HashSet<string> known = new HashSet<string>(KeyNames.Values) { "alt", "ctrl", "shift", "tab", "enter", "backspace", "capslock", "home", "end", "pause", "print", "scrolllock", "numlock", "np_add", "np_subtract", "np_multiply", "np_divide", "np_period", "np_enter" };
-            foreach (BindAction a in g.Actions) foreach (BindInput d in a.Defaults) foreach (string x in d.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
-            foreach (LiveBind b in p.Binds) foreach (string x in b.In.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
-            foreach (string x in parts) if (!known.Contains(x) && !Regex.IsMatch(x, dev == "js" ? @"^(button\d+|hat\d+_(up|down|left|right)|slider\d|(rot)?[xyz])$" : @"^([a-z0-9]|f\d+|np_\d|mouse\d)$"))
+        // strict: only what this very device can have, for an input that is going to be saved
+        static void KnownInput(BindGame g, PlayerBinds p, string text, bool strict = false) {
+            string dev; int inst; string[] parts; Split(text, out dev, out inst, out parts); Func<string, bool> mine = delegate (string d) { return !strict || (d == "mo" ? "kb" : d) == dev; };
+            HashSet<string> known = strict && dev != "kb" ? new HashSet<string>() : new HashSet<string>(KeyNames.Values) { "alt", "ctrl", "shift", "tab", "enter", "backspace", "capslock", "home", "end", "pause", "print", "scrolllock", "numlock", "np_add", "np_subtract", "np_multiply", "np_divide", "np_period", "np_enter" };
+            foreach (BindAction a in g.Actions) foreach (BindInput d in a.Defaults) if (mine(d.Dev)) foreach (string x in d.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
+            foreach (LiveBind b in p.Binds) if (mine(b.In.Dev)) foreach (string x in b.In.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
+            int no; if (strict && dev == "js") foreach (string x in parts) if (x.StartsWith("button", StringComparison.Ordinal) && (!int.TryParse(x.Substring(6), out no) || no < 1 || no > 128)) throw new ToolError("A stick has buttons 1 to 128, not \"" + x + "\".");
+            foreach (string x in parts) if (!known.Contains(x) && !Regex.IsMatch(x, dev == "js" ? @"^(button\d+|hat\d+_(up|down|left|right)|slider\d|(rot)?[xyz])$" : strict && dev == "gp" ? @"^[abxy]$" : @"^([a-z0-9]|f\d+|np_\d|mouse\d)$"))
                 throw new ToolError("\"" + text + "\" isn't an input StarMaster knows (\"" + x + "\"). " + Examples);
         }
         public static string WhatDoes(string channel, string input) {

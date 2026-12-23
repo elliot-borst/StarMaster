@@ -13,9 +13,15 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
 
-**Asking Claude about binds (v201):** `StarMasterMcp.exe` is a read-only MCP server that works from the game's own files,
-so it works for every player, with or without the editor. It reads the binds the game is using (`actionmaps.xml`), which
-is not the deployed profile until you load that in the game. Connect it from Game Settings > Keybinds.
+**Asking Claude about binds, and having it change them (v201, v206):** `StarMasterMcp.exe` is an MCP server that works from
+the game's own files, for every player, with or without the editor. It reads the binds the game is using
+(`actionmaps.xml`). Its `change_binds` tool goes through the same code as Save to game: preview, the player agrees, backup,
+profile first (if there is one), then the game, only while the game is closed. Its stick numbers are the game file's, which
+may differ from the profile's. Connect it from Game Settings > Keybinds.
+
+**What changed, and when (v206):** `bind-changes.log` in the bindings folder has one row per changed bind: when, version,
+action, before -> after, who (the editor, Claude, StarMaster, a restored backup, or in the game itself), and the action's
+id. Read it first when the owner asks what a button used to do. Never edit it by hand.
 
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or

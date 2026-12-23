@@ -248,7 +248,11 @@ namespace StarMaster {
             Border open = Btn("Open", Ui.Card2, Ui.Text, false, delegate {
                 try { Directory.CreateDirectory(BindBackups.Dir()); Elevate.OpenUrl(BindBackups.Dir()); } catch (Exception ex) { BbSay("Could not open the folder: " + ex.Message, false); }
             }); open.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(open); row.Children.Add(Sp(10));
-            Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(back);
+            Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(back); row.Children.Add(Sp(10));
+            Border log = Btn("Change log", Ui.Card2, Ui.Text, false, delegate {
+                if (!File.Exists(BindLog.PathOf())) { BbSay("Nothing is logged yet. The log starts with the next bind that changes.", true); return; }
+                try { Elevate.OpenUrl(BindLog.PathOf()); } catch (Exception ex) { BbSay("Could not open the log: " + ex.Message, false); }
+            }); log.ToolTip = "Every bind that changed: when, from what, to what"; log.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(log);
             s.Children.Add(row);
             bbStatus = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
             BbShow(); return s;
@@ -311,14 +315,14 @@ namespace StarMaster {
             });
         }
 
-        // v201: connects the player's own Claude to StarMasterMcp.exe, which answers questions about their binds (read-only)
+        // v201: connects the player's own Claude to StarMasterMcp.exe, which answers questions about their binds and changes them
         StackPanel ClaudeSection() {
             string dir = AppDomain.CurrentDomain.BaseDirectory, ext = Path.Combine(dir, "StarMaster.mcpb"), exe = Path.Combine(dir, "StarMasterMcp.exe");
             StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Ask Claude about your binds", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "In plain English  \u00b7  it reads your binds, it can't change them", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { Text = "In plain English  \u00b7  it asks before it changes anything", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "\u201cWhat does button 3 do?\u201d \u201cDo any of my binds clash?\u201d In the Claude desktop app: open Settings \u203a Extensions and drag the file in. For Claude Code, copy the command and run it once." });
+                Text = "\u201cWhat does button 3 do?\u201d \u201cPut landing gear on the pinky button.\u201d In the Claude desktop app: open Settings \u203a Extensions and drag the file in. For Claude Code, copy the command and run it once." });
             TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Action<string, bool> say = delegate (string t, bool ok) { st.Text = t; st.Foreground = ok ? Ui.Good : Ui.Warn; };
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
@@ -684,6 +688,7 @@ namespace StarMaster {
                 visorAutoDone = visor; doorsAutoDone = doors; ahudAutoDone = ahud; mfdAutoDone = mfd; SaveConfig();
                 if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
             }
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate { BindLog.NoteAll(); });   // binds changed in the game's own menu join the change log
         }
         // gives each action its key in every channel's actionmaps.xml, ONCE per channel (done = "LIVE,HOTFIX"), and only
         // where the player has no keyboard key for it yet - a key they later change or clear is never overridden
@@ -701,8 +706,8 @@ namespace StarMaster {
                     string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0)), was = text;
                     foreach (string[] b in binds) if (Keybinds.GetKb(text, b[0], b[1]) == null) text = Keybinds.SetKb(text, b[0], b[1], b[2]);
                     if (text != was) {
-                        BindBackups.Add(p, BindBackups.Binds, ch);
-                        File.WriteAllText(p, text, new UTF8Encoding(bom));
+                        BindLog.Note(ch, BindLog.InGame); BindBackups.Add(p, BindBackups.Binds, ch);
+                        File.WriteAllText(p, text, new UTF8Encoding(bom)); BindLog.Note(ch, BindLog.ByStarMaster);
                     }
                     }
                     done.Add(ch); changed = true;
@@ -746,8 +751,8 @@ namespace StarMaster {
                 byte[] raw = File.ReadAllBytes(p);
                 bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
-                bak = BindBackups.Add(p, BindBackups.Binds, gsChannel.Value);
-                File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom));
+                BindLog.Note(gsChannel.Value, BindLog.InGame); bak = BindBackups.Add(p, BindBackups.Binds, gsChannel.Value);
+                File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom)); BindLog.Note(gsChannel.Value, BindLog.ByStarMaster);
                 }
                 KbRefresh();
                 kbStatus.Text = (key != null ? "✓ Visor HUD toggle bound to " + Keybinds.Label(key) : "✓ Bind removed") + " in " + gsChannel.Value + ". Backup: " + Path.GetFileName(bak);

@@ -42,7 +42,7 @@ The installer is built by compiling `installer.iss` with [Inno Setup](https://jr
 | `CLAUDE.md` | Project context / handoff doc |
 | `LICENSE` | GPL-3.0 licence |
 
-Runtime config (`config.txt`) stays out of git. Backups are saved to `Documents\StarMaster\Backups\`.
+Runtime config (`config.txt`) stays out of git. Backups are saved to `Documents\StarMaster\Backups\`; binds and game settings go in its `Bindings` folder, or wherever you choose in Game Settings > Keybinds.
 
 ## License
 Licence: [GPL-3.0](LICENSE) © Elliot Borst. (Versions released before 2026-11-26 were MIT.)

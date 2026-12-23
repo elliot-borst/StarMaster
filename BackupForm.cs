@@ -26,7 +26,8 @@ namespace StarMaster {
             List<string> s = new List<string>();
             try {
                 if (Directory.Exists(BackupsRoot))
-                    foreach (string d in Directory.GetDirectories(BackupsRoot)) s.Add(Path.GetFileName(d));
+                    foreach (string d in Directory.GetDirectories(BackupsRoot))
+                        if (Path.GetFileName(d) != "Bindings") s.Add(Path.GetFileName(d));   // binds and settings backups (BindBackups.cs), not a snapshot
             } catch { }
             s.Sort(); s.Reverse(); return s.ToArray();
         }

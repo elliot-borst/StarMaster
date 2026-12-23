@@ -53,8 +53,6 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 #sheet{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;gap:26px;padding:14px;--cw:236px;--pw:236px}
 #sheet.stack{flex-direction:column}
 .stick{display:grid;grid-template-columns:var(--cw) var(--pw) var(--cw);gap:0 14px;position:relative;align-items:center;grid-template-rows:auto 1fr}
-.arrange .stick{grid-template-rows:auto auto 1fr}
-#sheet.arrange{--pw:360px}
 .stick>h2{grid-column:1/-1;margin:0 0 6px;font-size:17px;font-weight:600;text-align:center}
 .stick>h2 small{color:var(--faint);font-weight:400;font-size:13px}
 .col{display:flex;flex-direction:column;gap:9px;justify-content:center}
@@ -71,23 +69,24 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .key.live{background:color-mix(in srgb,var(--good) 32%,var(--card))}
 .pic{position:relative;width:var(--pw);aspect-ratio:300/560}
 .pic svg.art{position:absolute;inset:0;width:100%;height:100%}
-.pic.photo{aspect-ratio:auto}
-.pic.photo img{display:block;width:100%;border-radius:14px}
 .dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;padding:0;border:2px solid var(--accent);background:color-mix(in srgb,var(--inset) 70%,transparent);font:600 10px Consolas,monospace;color:var(--text)}
 .dot.on{background:var(--accent);color:var(--ink)}
 .dot.live{background:var(--good);border-color:var(--good);color:var(--ink)}
 .dot.bad{border-color:var(--warn)}
-.arrange .dot{cursor:move;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent)}
 .dot.ghost{visibility:hidden}
+.stick.placed,.stick.placed .col{align-items:start;justify-content:start}.stick.placed .col{align-items:stretch}
+.arrange .box{cursor:move;border-color:var(--line2);touch-action:none;user-select:none}.arrange .key,.arrange .ctl{pointer-events:none}
+.arrange .dot{visibility:visible;cursor:move;touch-action:none;width:20px;height:20px;margin:-10px 0 0 -10px;background:none!important;border:2px dashed var(--text)!important;opacity:.75}.arrange .dot:hover{opacity:1}
+.box.moving{z-index:4;position:relative;box-shadow:0 8px 24px rgba(0,0,0,.6);border-color:var(--accent)}
+.sides{display:flex;gap:2px}.sides button{min-height:0;padding:0 5px;border:0;background:none;color:var(--faint);font-size:11px;line-height:16px;border-radius:4px}.sides button.on{background:var(--accent);color:var(--ink)}
 .art{user-select:none}.art text{font:600 8px Consolas,monospace;fill:var(--dim);text-anchor:middle;pointer-events:none}
 .ctl{fill:var(--card2);stroke:var(--accent);stroke-width:1.6;cursor:pointer}
 g .ctl[data-i^="button1 "]{fill:#a8323c}
 .ctl.free{stroke:var(--faint)}.ctl.bad{stroke:var(--warn)}.ctl:hover{filter:brightness(1.5)}
 .art .ctl.on{fill:var(--accent)!important;stroke:var(--text)}.art .ctl.live{fill:var(--good)!important;stroke:var(--good)}
-.arrange .ctl{pointer-events:none;opacity:.5}
 svg.wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 svg.wires path{fill:none;stroke:var(--line2);stroke-width:1.3}
-svg.wires path.on{stroke:var(--accent);stroke-width:2.4}
+svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stroke:var(--good);stroke-width:3}
 .nopic{width:var(--pw);border:2px dashed var(--line2);border-radius:16px;padding:26px 20px;text-align:center;color:var(--dim)}
 #keys{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;align-content:start}
 #keys .key{border:1px solid var(--line);border-radius:9px;background:var(--card);grid-template-columns:minmax(74px,auto) 1fr;padding:7px 10px}
@@ -134,7 +133,7 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}
  #nav button{border:0;border-radius:0;background:var(--card);padding:12px;color:var(--dim)}
  #nav button.on{color:var(--accent)}
  #toast{bottom:70px}
- #sheet{--cw:176px;--pw:136px;padding:8px}#sheet.arrange{--pw:260px}.stick{gap:0 8px}.dot{width:20px;height:20px;margin:-10px 0 0 -10px}
+ #sheet{--cw:176px;--pw:136px;padding:8px}.stick{gap:0 8px}.dot{width:20px;height:20px;margin:-10px 0 0 -10px}
  #top select{flex:1 1 40%;order:-1}#top .gap{display:none}#top button{flex:1 0 auto}#top button.plain{flex:0 0 auto}
  #tools{left:8px;right:8px}#tools select{flex:1}#tools button{padding:6px 11px}
  .act{padding-top:9px;padding-bottom:9px}
@@ -165,7 +164,7 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sm_ed_
 const PLACES = [['', 'Everything'], ['S', 'Ship'], ['T', 'Turret'], ['G', 'Ground'], ['F', 'On foot'], ['E', 'EVA']];
 const HOW = { press: 'Press', tap: 'Tap', delayed_press: 'Hold', double_tap: 'Double tap' };
 const G = { ready: false }, V = { binds: [], clashes: [], dead: [] };
-let changes = [], undo = [], redo = [], sel = null, cap = null, arrange = null, devs = {}, photos = {}, busy = 0;
+let changes = [], undo = [], redo = [], sel = null, cap = null, devs = {}, busy = 0, arrange = false, dragging = false;
 let place = store.get('place', 'S'), tab = store.get('view', 'sticks'), query = '', onlyFree = false; const open = new Set();
 
 async function api(path, body) {
@@ -189,7 +188,7 @@ async function open1(channel, source) {
 const draft = () => store.set('draft', changes.length ? { channel: G.channel, source: G.source, hash: G.hash, changes } : null);
 function view(j) {
   V.binds = j.binds.map(([a, input, how, mode, def], i) => ({ i, a: G.act[a], input, key: norm(input), dev: input.slice(0, 2), how, mode, def: !!def, bad: [] }));
-  V.clashes = j.clashes.map(([a, b, m]) => ({ a: V.binds[a], b: V.binds[b], mode: m })); V.dead = j.dead; G.running = j.running;
+  V.clashes = j.clashes.map(([a, b, m]) => ({ a: V.binds[a], b: V.binds[b], mode: m })); V.dead = j.dead; V.pending = j.pending || 0; V.cantReach = j.cantReach; G.running = j.running;
   V.clashes.forEach(c => { c.a.bad.push([c.b, c.mode]); c.b.bad.push([c.a, c.mode]); });
   V.byKey = new Map(); V.byAct = new Map();
   V.binds.forEach(b => { (V.byKey.get(b.key) || V.byKey.set(b.key, []).get(b.key)).push(b); (V.byAct.get(b.a) || V.byAct.set(b.a, []).get(b.a)).push(b); });
@@ -222,19 +221,28 @@ function assign(a, input) {
 }
 function remove(b) { change([edit(b.a, b.dev, '')], b.a.label + ' is off ' + pretty(b.input) + '.'); }
 function toDefault(a, dev) { change([edit(a, dev, null)], a.label + ' is back to the game\u2019s default.'); }
-const save = () => turn(async () => {
-  if (!changes.length) return true;
-  try { const j = await api('/api/editor/save', { channel: G.channel, source: G.source, hash: G.hash, changes }); G.hash = j.hash; changes = []; undo = []; redo = []; draft(); await refresh(); toast(G.source === 'profile' ? 'Saved to the profile. Deploy copies it to the game.' : 'Saved. The game uses it next time it starts.'); return true; }
-  catch (e) { toast(e.message, false, true); return false; }
+const save = ok => turn(async () => {
+  const prof = G.source === 'profile'; if (!changes.length && !(prof && V.pending)) return;
+  try {
+    const j = await api('/api/editor/' + (prof ? 'game' : 'save'), { channel: G.channel, source: G.source, hash: G.hash, changes, ok });
+    if (j.ask) return differs(j);
+    G.hash = j.hash; changes = []; undo = []; redo = []; draft(); await refresh();
+    if (j.cant) toast('Saved to your profile, but not to the game. ' + j.cant, false, true);
+    else if (j.running) toast('Saved to your profile. Close Star Citizen, then press Save to game.');
+    else if (j.notes && j.notes.length) ask('In the game, with a note', j.notes.map(x => h('p', { cls: 'warn' }, x)), 'OK');
+    else toast('Saved to ' + G.channel + '. The game uses it next time it starts.');
+  } catch (e) { toast(e.message, false, true); await refresh(); }
 });
-async function deploy() {
-  if (changes.length && !await save()) return;
-  let c = null; try { c = await api('/api/binds/check'); } catch (e) { c = { warnings: ['The check before Deploy didn\u2019t work: ' + e.message] }; }
-  const w = [...(c.warnings || []), ...(c.notChecked || [])];
-  ask('Deploy the profile?', [h('p', {}, 'Copies it to every installed version of the game, with a backup of what it replaces.'), ...w.map(x => h('p', { cls: 'warn' }, x))], w.length ? 'Deploy anyway' : 'Deploy', async () => {
-    try { await api('/api/binds/deploy', ''); ask('Deployed', [h('p', {}, 'One step left, in the game: Options \u203a Keybindings \u203a Advanced Controls Customization \u203a Control Profiles \u203a your profile \u203a Load.')], 'OK'); }
-    catch (e) { ask('Deploy had a problem', [h('p', { cls: 'warn' }, e.message)], 'OK'); }
-  }, true);
+// Saving would also change binds that aren't among the edits made here: say which, before anything is written
+function differs(j) {
+  const say = x => { if (x === null) return 'the game\u2019s default'; if (!x) return 'nothing'; const [i, how] = x.split('|'); return pretty(i) + (how === 'press' ? '' : ' (' + (HOW[how] || how).toLowerCase() + ')'); };
+  const row = (a, ...t) => h('div', { cls: 'bind' }, h('div', { cls: 't' }, h('b', {}, G.act[a].label)), h('div', { cls: 'sub' }, G.act[a].sec[1]), h('div', { cls: 'sub' }, ...t));
+  ask('Save to ' + G.channel + '?', [
+    ...j.warnings.map(x => h('p', { cls: 'warn' }, x)),
+    j.other.length ? h('p', {}, G.channel + ' has ' + count(j.other.length, 'other bind that differs', 'other binds that differ') + ' from your profile. Saving changes ' + (j.other.length === 1 ? 'it' : 'them') + ' to match:') : '',
+    h('div', {}, j.other.map(([a, from, to]) => row(a, say(from), ' \u2192 ', h('b', {}, say(to))))),
+    j.kept.length ? h('details', { style: 'margin-top:12px' }, h('summary', {}, count(j.kept.length, 'bind that is', 'binds that are') + ' only in the game will stay'), j.kept.map(([a, x]) => row(a, say(x)))) : ''
+  ], 'Save to game', () => save(j.ask), true);
 }
 function stale() { ask('The binds changed somewhere else', [h('p', {}, 'The file was changed since this page opened it. Reload to see it; your unsaved changes here would be lost.')], 'Reload', () => { run(() => load(G.channel, G.source)); }, true); }
 
@@ -260,7 +268,7 @@ const stickName = n => side(n) ? side(n).replace(/^./, c => c.toUpperCase()) + '
 
 // ---- devices: a picture and where each input sits on it ---------------------------------------------
 // Our own drawing of the VKB Gladiator EVO with the Space Combat Grip Premium, as the player sees it: right hand, the left one
-// is its mirror image. Drawn from scratch; photos were only looked at for where each control sits and its printed name.
+// is its mirror image. Drawn from scratch; pictures of the real one were only looked at for where each control sits and its printed name.
 const BODY = `<g stroke="var(--line2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
 <path d="M26 548l14-14h220l14 14q4 8-6 8H32q-10 0-6-8z" fill="var(--inset)"/>
 <path d="M44 540q-6 0-5-7l19-88q3-13 16-15l34-6h84l34 6q13 2 16 15l19 88q1 7-5 7z" fill="url(#gB)"/>
@@ -287,7 +295,10 @@ const GLAD = [
   { id: 'c1', n: 'Hat C1', at: [92, 284], hat: 20, keys: H5.map((d, i) => b(16 + i, d)) },
   { id: 'd1', n: 'Pinky (D1)', at: [91, 384], keys: [b(5)] },
   { id: 'st', n: 'Stick', at: [152, 330], keys: [['x', 'left / right'], ['y', 'forward / back'], ['rotz', 'twist']] },
-  { id: 'ff', n: 'Base buttons', at: [150, 465], keys: [b(27, 'F1'), b(28, 'F2'), b(29, 'F3')] },
+  // these three sit in the same order on both sticks, so they aren't mirrored
+  { id: 'f1', n: 'Base button F1', at: [150, 461.5], same: true, keys: [b(27)] },
+  { id: 'f2', n: 'Base button F2', at: [105, 465.5], same: true, keys: [b(28)] },
+  { id: 'f3', n: 'Base button F3', at: [195, 465.5], same: true, keys: [b(29)] },
   { id: 'en', n: 'Dial (EN1)', at: [90, 511], keys: [b(23), b(24)] },
   { id: 'sw', n: 'Switch (SW1)', at: [150, 508], keys: [b(25, 'up'), b(26, 'down')] },
   { id: 'lv', n: 'Base lever', at: [210, 511], keys: [['z']] }];
@@ -311,22 +322,22 @@ function drawing(groups, flip) {
   return `<svg class="art" viewBox="0 0 300 560" aria-hidden="true"><defs><linearGradient id="gG" x1="0" x2="1"><stop offset="0" stop-color="var(--line)"/><stop offset=".45" stop-color="var(--card2)"/><stop offset="1" stop-color="var(--inset)"/></linearGradient><linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--line)"/><stop offset="1" stop-color="var(--card)"/></linearGradient></defs><g${flip ? ' transform="translate(300 0) scale(-1 1)"' : ''}>${BODY}</g>${out.join('')}</svg>`;
 }
 const BUILT = { '231d:0200': { groups: GLAD }, '231d:0201': { groups: GLAD, flip: true } };
-const devKey = s => s[2] || 'stick-' + s[0], photoKey = s => 'ed-' + devKey(s).replace(':', '-');
+const devKey = s => s[2] || 'stick-' + s[0];
 
 function device(s) {
-  const k = devKey(s), own = devs[k] || {}, built = own.photo ? null : BUILT[k], groups = [], seen = new Set(), at = own.at || {}, names = own.names || {};
+  const k = devKey(s), own = devs[k] || {}, built = BUILT[k], groups = [], seen = new Set(), names = own.names || {};
   for (const g of built ? built.groups : []) {
-    const xy = at[g.id] || [(built.flip ? 300 - g.at[0] : g.at[0]) / 300, g.at[1] / 560];
-    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, drawn: !at[g.id], keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
+    const xy = !own.photo && own.at && own.at[g.id] || [(built.flip && !g.same ? 300 - g.at[0] : g.at[0]) / 300, g.at[1] / 560];
+    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
   }
-  // everything else that is bound, placed by the player, or on the connected stick
-  const extra = new Set(Object.keys(at).filter(x => /^(button|hat)/.test(x)).flatMap(x => /^hat\d+$/.test(x) ? ['up', 'right', 'down', 'left'].map(d => x + '_' + d) : [x]));
+  // everything else that is bound, or on the connected stick
+  const extra = new Set();
   V.binds.forEach(b => { const m = /^js(\d+)_(.+)$/.exec(b.input); if (m && m[1] == s[0] && !m[2].includes('+') && !(b.def && built)) extra.add(m[2]); });
   const pad = padOf(s); if (pad && !built) for (let i = 1; i <= pad.buttons.length; i++) extra.add('button' + i);
   const num = x => +(/\d+/.exec(x) || [0])[0], by = new Map();
   [...extra].filter(x => !seen.has(x)).sort((a, b) => (/^button/.test(a) ? 0 : 1) - (/^button/.test(b) ? 0 : 1) || num(a) - num(b) || (a < b ? -1 : 1)).forEach(x => { const m = /^(hat\d+)_(\w+)$/.exec(x), id = m ? m[1] : x; (by.get(id) || by.set(id, []).get(id)).push([x, m ? m[2] : '']); });
-  by.forEach((keys, id) => groups.push({ id, n: names[id] || '', at: at[id] || null, keys }));
-  return { k, s, built, photo: own.photo ? photos[photoKey(s)] : null, groups };
+  by.forEach((keys, id) => groups.push({ id, n: names[id] || '', at: null, keys }));
+  return { k, s, built, groups };
 }
 function spotOf(s, input) { for (const g of device(s).groups) for (const [i, t] of g.keys) if (i === input) return { id: g.id, n: g.n, key: t || (g.keys.length > 1 ? bare(i, 'js').toLowerCase() : '') }; return null; }
 const saveDevs = async k => { try { await api('/api/editor/devices', { [k]: devs[k] && Object.keys(devs[k]).length ? devs[k] : null }); } catch (e) { toast(e.message, false, true); } };
@@ -336,14 +347,14 @@ const dev = k => devs[k] || (devs[k] = {});
 function draw(fit) { drawTop(); drawNav(); drawList(); drawMid(fit); drawInfo(); }
 function seg(items, cur, pick, label) { return h('div', { cls: 'seg', role: 'group', 'aria-label': label }, items.map(([k, t]) => h('button', { cls: k === cur ? 'on' : '', 'aria-pressed': String(k === cur), onclick: () => pick(k) }, t))); }
 function drawTop() {
-  const n = changes.length, locked = G.source === 'game' && G.running;
+  const n = changes.length, prof = G.source === 'profile', off = G.running && !(prof && n), todo = n || prof && V.pending;
   const pickCh = h('select', { 'aria-label': 'Game version', onchange: e => { const v = e.target.value; leave(() => load(v, G.source), () => e.target.value = G.channel); } }, G.channels.map(([c, v]) => h('option', { value: c, selected: c === G.channel }, c + (v ? ' ' + v : ''))));
   const src = G.hasProfile && h('select', { 'aria-label': 'What to edit', onchange: e => { const v = e.target.value; leave(() => load(G.channel, v), () => e.target.value = G.source); } }, [['profile', 'My profile'], ['game', 'In the game now']].map(([v, t]) => h('option', { value: v, selected: v === G.source }, t)));
   $('top').replaceChildren(h('h1', {}, 'Bindings'), pickCh, src || '', seg(PLACES, place, k => { place = k; store.set('place', k); draw(); }, 'Where'), h('div', { cls: 'gap' }),
     h('button', { cls: V.clashes.length ? '' : 'plain', style: V.clashes.length ? 'color:var(--warn)' : '', onclick: () => { sel = { clashes: 1 }; phone('info'); draw(); } }, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'),
     h('button', { cls: 'plain', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', disabled: !undo.length, onclick: () => step(true) }, '\u21b6'), h('button', { cls: 'plain', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', disabled: !redo.length, onclick: () => step(false) }, '\u21b7'),
-    h('button', { cls: n ? 'go' : '', disabled: !n || locked, title: locked ? 'Close Star Citizen first: it writes its binds file when it exits.' : '', onclick: save }, locked && n ? 'Close the game to save' : n ? 'Save ' + n : 'Saved'),
-    G.source === 'profile' ? h('button', { onclick: deploy }, 'Deploy') : '');
+    h('button', { cls: todo && !off ? 'go' : '', disabled: !todo || off, title: !todo ? V.cantReach || G.channel + ' has all of this.' : off ? 'Star Citizen writes its binds file when it exits, so it has to be closed first.' : G.running ? 'Star Citizen is open, so this only goes to your profile for now.' : n ? count(n, 'change', 'changes') : count(V.pending, 'bind', 'binds') + ' in ' + G.channel + ' not up to date with your profile yet', onclick: () => save() },
+      !todo ? V.cantReach ? 'Saved' : 'In the game' : off ? 'Close the game to save' : G.running ? 'Save to profile' : 'Save to game'));
 }
 const count = (n, a, b) => n + ' ' + (n === 1 ? a : b);
 const chip = b => h('span', { cls: 'chip' + (b.def ? '' : ' mine') + (b.bad.length ? ' bad' : '') }, pretty(b.input) + (b.how === 'press' ? '' : ' \u00b7 ' + b.how));
@@ -374,14 +385,16 @@ let Z = { x: 0, y: 0, k: 1 };
 function drawMid(fit) {
   const mid = $('mid'), tabs = [['sticks', G.sticks.length > 1 ? 'Both sticks' : 'Stick'], ...(G.sticks.length > 1 ? G.sticks.map(s => ['s' + s[0], stickName(s[0])]) : []), ['kb', 'Keyboard & mouse'], ['gp', 'Gamepad']];
   if (!tabs.some(t => t[0] === tab)) tab = 'sticks';
-  const tools = h('div', { id: 'tools' }, h('select', { 'aria-label': 'Device', onchange: e => { tab = e.target.value; store.set('view', tab); arrange = null; draw(true); } }, tabs.map(([k, t]) => h('option', { value: k, selected: k === tab }, t))));
+  if (dragging) return;
+  const tools = h('div', { id: 'tools' }, h('select', { 'aria-label': 'Device', onchange: e => { tab = e.target.value; arrange = false; store.set('view', tab); draw(true); } }, tabs.map(([k, t]) => h('option', { value: k, selected: k === tab }, t))));
   const flat = tab === 'kb' || tab === 'gp'; mid.classList.toggle('flat', flat);
   if (flat) { mid.replaceChildren(listDevice(tab), tools, hint()); return; }
   const list = G.sticks.filter(s => tab === 'sticks' || tab === 's' + s[0]);
-  tools.append(h('button', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.2) }, '\u2212'), h('button', { 'aria-label': 'Zoom in', onclick: () => zoom(1.2) }, '+'), h('button', { onclick: () => { fitSheet(); } }, 'Fit'), h('button', { cls: arrange ? 'on' : '', 'aria-pressed': String(!!arrange), onclick: () => { arrange = arrange ? null : {}; draw(true); } }, arrange ? 'Done' : 'Arrange'));
+  tools.append(h('button', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.2) }, '\u2212'), h('button', { 'aria-label': 'Zoom in', onclick: () => zoom(1.2) }, '+'), h('button', { onclick: () => { fitSheet(); } }, 'Fit'));
+  if (list.length && innerWidth >= 900) tools.append(h('button', { cls: arrange ? 'go' : '', style: arrange ? 'background:var(--accent)' : '', 'aria-pressed': String(arrange), title: 'Move the boxes and where their lines go', onclick: () => { arrange = !arrange; draw(true); } }, arrange ? 'Done' : 'Arrange')); else arrange = false;
   if (!list.length) { mid.classList.add('flat'); mid.replaceChildren(h('div', { cls: 'note', style: 'max-width:460px;margin:60px auto;text-align:center;font-size:15px' }, 'The game hasn\u2019t recorded a joystick yet. Plug it in, start Star Citizen once, then reload this page. Your keyboard and gamepad binds are under the menu at the bottom right.'), tools); return; }
   const sheet = h('div', { id: 'sheet', cls: (list.length > 1 && mid.clientWidth < mid.clientHeight ? 'stack' : '') + (arrange ? ' arrange' : '') }, list.map(drawStick));
-  mid.replaceChildren(sheet, tools, hint());
+  mid.replaceChildren(sheet, tools, hint()); settle();
   if (fit) fitSheet(); else { apply(); wires(); } live();
 }
 function labels(key) {   // what one input does, in the chosen place
@@ -395,48 +408,83 @@ function keyRow(s, g, [input, t]) {
 }
 function drawStick(s) {
   const d = device(s), cols = [[], []], loose = [];
-  const box = g => h('div', { cls: 'box', 'data-g': g.id }, g.n || g.keys.length > 1 ? h('header', {}, g.n || 'Hat ' + g.id.replace(/\D/g, '')) : '', g.keys.map(k => keyRow(s, g, k)));
+  const own = devs[d.k] || {}, put = own.box;
+  const box = g => {
+    const e = h('div', { cls: 'box', 'data-g': g.id, 'data-y': put && put[g.id] ? put[g.id][1] : '' }, g.n || g.keys.length > 1 || arrange ? h('header', {}, g.n || (/^hat/.test(g.id) ? 'Hat ' + g.id.replace(/\D/g, '') : bare(g.id, 'js')), arrange && g.at ? sides(d.k, g) : '') : '', g.keys.map(k => keyRow(s, g, k)));
+    if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; e.classList.add('moving'); wires(); }, () => dropBox(e, d.k));
+    return e;
+  };
   d.groups.filter(g => g.at).sort((a, b) => a.at[1] - b.at[1]).forEach(g => cols[g.at[0] < .5 ? 0 : 1].push(g)); d.groups.filter(g => !g.at).forEach(g => loose.push(g));
-  // keep the two sides about equally tall
+  // where the player put them, or keep the two sides about equally tall
   const tall = c => c.reduce((n, g) => n + g.keys.length * 26 + 32, 0);
-  for (let i = 0; i < 20; i++) { const a = tall(cols[0]) > tall(cols[1]) ? 0 : 1, from = cols[a]; if (from.length < 2) break; const g = from.reduce((m, x) => Math.abs(x.at[0] - .5) < Math.abs(m.at[0] - .5) ? x : m); if (tall(from) - tall(cols[1 - a]) <= g.keys.length * 26 + 32) break; from.splice(from.indexOf(g), 1); cols[1 - a].push(g); cols[1 - a].sort((x, y) => x.at[1] - y.at[1]); }
+  if (put) { const all = [...cols[0].map(g => [g, 0]), ...cols[1].map(g => [g, 1])], y = g => put[g.id] ? put[g.id][1] : 1e9; cols[0] = []; cols[1] = []; all.sort((a, b) => y(a[0]) - y(b[0])).forEach(([g, c]) => cols[put[g.id] ? put[g.id][0] : c].push(g)); for (const g of loose.splice(0)) cols[put[g.id] ? put[g.id][0] : 1].push(g); cols.forEach(c => c.sort((a, b) => y(a) - y(b))); }
+  else for (let i = 0; i < 20; i++) { const a = tall(cols[0]) > tall(cols[1]) ? 0 : 1, from = cols[a]; if (from.length < 2) break; const g = from.reduce((m, x) => Math.abs(x.at[0] - .5) < Math.abs(m.at[0] - .5) ? x : m); if (tall(from) - tall(cols[1 - a]) <= g.keys.length * 26 + 32) break; from.splice(from.indexOf(g), 1); cols[1 - a].push(g); cols[1 - a].sort((x, y) => x.at[1] - y.at[1]); }
   loose.forEach(g => cols[tall(cols[0]) <= tall(cols[1]) ? 0 : 1].push(g));
-  const pic = h('div', { cls: 'pic' + (d.photo ? ' photo' : '') });
-  if (d.photo) pic.append(h('img', { src: d.photo, alt: s[1], onload: () => { wires(); } }));
-  else if (d.built) {
+  const pic = h('div', { cls: 'pic' });
+  if (d.built) {
     pic.innerHTML = drawing(d.built.groups, d.built.flip);
     pic.querySelectorAll('.ctl').forEach(e => {
       const list = e.dataset.i.split(' '), keys = list.map(x => norm('js' + s[0] + '_' + x)), acts = keys.map(k => labels(k)); e.dataset.keys = keys.join(' ');
       e.classList.toggle('on', !!sel && keys.includes(sel.key)); e.classList.toggle('bad', acts.some(a => a.l.some(x => x.bad.length))); e.classList.toggle('free', !acts.some(a => a.text));
       const ti = document.createElementNS(e.namespaceURI, 'title'); ti.textContent = list.map((x, n) => pretty('js' + s[0] + '_' + x) + ': ' + (acts[n].text || 'nothing')).join('\n'); e.append(ti);
-      e.addEventListener('click', () => { if (arrange) return; const n = (keys.indexOf(sel && sel.key) + 1) % keys.length; pick(keys[n], 'js' + s[0] + '_' + list[n]); });
+      e.addEventListener('click', () => { const n = (keys.indexOf(sel && sel.key) + 1) % keys.length; pick(keys[n], 'js' + s[0] + '_' + list[n]); });
     });
   }
-  const has = d.photo || d.built;
+  const has = d.built;
   if (has) d.groups.filter(g => g.at).forEach(g => pic.append(dot(s, d, g)));
-  if (d.photo || d.built) pic.addEventListener('click', e => { if (!arrange || !arrange.id || arrange.k !== d.k) return; const r = pic.getBoundingClientRect(); place1(d.k, arrange.id, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); });
-  const tools = arrange && h('div', { style: 'grid-column:1/-1;display:flex;gap:8px;justify-content:center;margin-bottom:8px' }, h('button', { onclick: () => photo(s) }, d.photo ? 'Change the photo' : 'Use a photo'), d.photo ? h('button', { onclick: () => { delete dev(d.k).photo; delete dev(d.k).at; saveDevs(d.k); draw(); } }, 'Remove the photo') : '', devs[d.k] && devs[d.k].at ? h('button', { onclick: () => { delete dev(d.k).at; saveDevs(d.k); draw(); } }, 'Reset positions') : '');
   const twin = s[2] && G.sticks.filter(x => x[2] === s[2]).length > 1 && h('button', { cls: 'plain', title: 'Two of the same stick look alike to the browser. Press a button on one: if the other lights up here, use this.', onclick: () => { store.set('swap', !store.get('swap')); last.clear(); draw(); } }, 'Wrong stick lights up?');
-  return h('div', { cls: 'stick', 'data-s': s[0] }, h('h2', {}, stickName(s[0]) + ' ', h('small', {}, s[1] + ' \u00b7 js' + s[0] + (padOf(s) ? ' \u00b7 connected' : '')), twin || ''), tools || '',
-    h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, h('p', {}, 'No picture for this stick yet.'), h('p', {}, 'Take a photo of it from above, then press each button and click where it is.'), h('button', { cls: 'go', onclick: () => photo(s) }, 'Add a photo')), h('div', { cls: 'col' }, cols[1].map(box)));
+  return h('div', { cls: 'stick' + (put && innerWidth >= 900 ? ' placed' : ''), 'data-s': s[0], 'data-pic': own.pic || 0 }, h('h2', {}, stickName(s[0]) + ' ', h('small', {}, s[1] + ' \u00b7 js' + s[0] + (padOf(s) ? ' \u00b7 connected' : '')), twin || ''),
+    h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, h('p', {}, 'We haven\u2019t drawn this stick yet, but everything else works: press a button on it to see what it does.')), h('div', { cls: 'col' }, cols[1].map(box)));
 }
 function dot(s, d, g) {
-  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot' + (g.drawn && !arrange ? ' ghost' : '') + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': { a1: 28, a4: 28, a3: 30, c1: 25, a2: 18, ff: 57, st: 18 }[g.id] || 11, title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` }, /^button/.test(g.keys[0][0]) && g.keys.length === 1 ? g.keys[0][0].slice(6) : '');
-  let from = null;
-  e.addEventListener('pointerdown', ev => { if (!arrange) return; ev.stopPropagation(); from = { x: ev.clientX, y: ev.clientY, moved: false }; e.setPointerCapture(ev.pointerId); });
-  e.addEventListener('pointermove', ev => { if (!from) return; const r = e.parentElement.getBoundingClientRect(); if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > 4) from.moved = true; if (from.moved) { g.at = [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))]; e.style.left = g.at[0] * 100 + '%'; e.style.top = g.at[1] * 100 + '%'; wires(); } });
-  e.addEventListener('pointerup', () => { if (from && from.moved) place1(d.k, g.id, ...g.at); from = null; });
+  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot ghost' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': { a1: 28, a4: 28, a3: 30, c1: 25, a2: 18, st: 18 }[g.id] || 11, title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` });
+  e.dataset.side = ((devs[d.k] || {}).side || {})[g.id] || '';
+  if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; wires(); }, () => { const P = e.parentElement.getBoundingClientRect(), D = e.getBoundingClientRect(), c = v => +Math.min(1, Math.max(0, v)).toFixed(4), o = dev(d.k); (o.at || (o.at = {}))[g.id] = [c((D.left + D.width / 2 - P.left) / P.width), c((D.top + D.height / 2 - P.top) / P.height)]; saveDevs(d.k); });
   e.addEventListener('click', ev => { ev.stopPropagation(); if (arrange) return; const i = keys.indexOf(sel && sel.key), k = g.keys[(i + 1) % g.keys.length]; pick(norm('js' + s[0] + '_' + k[0]), 'js' + s[0] + '_' + k[0]); });
   return e;
 }
-function place1(k, id, x, y) { const d = dev(k); (d.at || (d.at = {}))[id] = [+x.toFixed(4), +y.toFixed(4)]; arrange = {}; saveDevs(k); draw(); }
+// ---- Arrange: the player's own places for the boxes, and where on the stick each line ends
+function drag(e, move, drop) {
+  let from = null;
+  e.addEventListener('pointerdown', ev => { if (ev.button || ev.target.closest('.sides')) return; ev.stopPropagation(); ev.preventDefault(); from = { x: ev.clientX, y: ev.clientY, moved: false }; e.setPointerCapture(ev.pointerId); });
+  e.addEventListener('pointermove', ev => { if (!from) return; const x = ev.clientX - from.x, y = ev.clientY - from.y; if (!from.moved && Math.hypot(x, y) < 4) return; from.moved = dragging = true; move(x / Z.k, y / Z.k); });
+  const end = ok => () => { if (!from) return; const m = from.moved; from = null; dragging = false; if (m) { if (ok) drop(); draw(); } };
+  e.addEventListener('pointerup', end(true)); e.addEventListener('pointercancel', end(false));
+}
+function dropBox(e, k) {
+  const st = e.closest('.stick'), z = Z.k, H = st.querySelector('h2').getBoundingClientRect(), top = H.bottom + 6 * z, y = x => Math.round((x.getBoundingClientRect().top - top) / z), o = dev(k), first = !o.box, put = o.box || (o.box = {});
+  const mid = st.children[2].getBoundingClientRect(), B = e.getBoundingClientRect();
+  st.querySelectorAll('.col').forEach((c, i) => c.querySelectorAll('.box').forEach(b => { if (!put[b.dataset.g]) put[b.dataset.g] = [i, y(b)]; })); if (first) o.pic = y(st.children[2]);
+  put[e.dataset.g] = [B.left + B.width / 2 < mid.left + mid.width / 2 ? 0 : 1, y(e)];
+  const up = Math.min(0, put[e.dataset.g][1]); if (up) { Object.values(put).forEach(p => p[1] -= up); o.pic -= up; }   // above the top: everything else moves down
+  saveDevs(k);
+}
+// Puts every placed box at its own height; one that would cover another moves down
+function settle() {
+  document.querySelectorAll('.stick.placed').forEach(st => {
+    st.children[2].style.marginTop = st.dataset.pic + 'px';
+    st.querySelectorAll('.col').forEach(c => { let end = -9; c.querySelectorAll('.box').forEach(b => { const gap = b.dataset.y === '' ? 0 : Math.max(0, b.dataset.y - end - 9); b.style.marginTop = gap + 'px'; end += 9 + gap + b.offsetHeight; }); });
+  });
+}
+function sides(k, g) {
+  const now = ((devs[k] || {}).side || {})[g.id];
+  return h('span', { cls: 'sides', role: 'group', 'aria-label': 'Where the line meets the button' }, [['top', '\u25b2'], ['bottom', '\u25bc'], ['left', '\u25c0'], ['right', '\u25b6']].map(([n, t]) => h('button', { cls: n === now ? 'on' : '', 'aria-pressed': String(n === now), 'aria-label': n, title: n === now ? 'Back to automatic' : 'Line meets the button at the ' + n, onclick: () => { const o = dev(k), all = o.side || (o.side = {}); if (n === now) delete all[g.id]; else all[g.id] = n; saveDevs(k); draw(); } }, t + '\ufe0e')));
+}
+const placedDevs = () => G.sticks.map(devKey).filter(k => devs[k] && ['at', 'box', 'side'].some(x => devs[k][x] && Object.keys(devs[k][x]).length));
+function putBack() { ask('Put everything back?', [h('p', {}, 'The boxes and lines go back to where they were to start with, on every stick here.')], 'Put back', () => { for (const k of placedDevs()) { for (const x of ['at', 'box', 'side', 'pic', 'photo']) delete devs[k][x]; saveDevs(k); } draw(true); }); }
+const TALL = { f1: 8, f2: 8, f3: 8, en: 18, sw: 18, lv: 18, rt: 18, tr: 22, b1: 13 };   // half a control's height, where it isn't round
+function route(bx, by, m, dx, dy, r, t, side, left) {
+  if (!side || side === (left ? 'left' : 'right')) return `M${bx} ${by}H${m}L${dx + (left ? -r : r)} ${dy}`;
+  if (side === 'top' || side === 'bottom') { const s = side === 'top' ? -1 : 1; return `M${bx} ${by}H${m}L${dx} ${dy + s * (t + 14)}V${dy + s * t}`; }
+  const s = by < dy ? -1 : 1, far = dx + (left ? 1 : -1) * (r + 9); return `M${bx} ${by}H${m}L${dx} ${dy + s * (t + 9)}H${far}V${dy}H${dx + (left ? r : -r)}`;
+}
 function wires() {
   document.querySelectorAll('.stick').forEach(st => {
     st.querySelector('svg.wires')?.remove(); const z = Z.k, r = st.getBoundingClientRect(), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'wires');
     st.querySelectorAll('.dot').forEach(d => {
       const b = st.querySelector(`.box[data-g="${d.dataset.g}"]`); if (!b) return; const B = b.getBoundingClientRect(), D = d.getBoundingClientRect(), dx = (D.left + D.width / 2 - r.left) / z, dy = (D.top + D.height / 2 - r.top) / z;
-      const left = B.left < D.left, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), gap = d.classList.contains('ghost') ? +d.dataset.r * d.parentElement.offsetWidth / 300 : 13, p = document.createElementNS(svg.namespaceURI, 'path');
-      p.setAttribute('d', `M${bx} ${by}H${m}L${dx + (left ? -gap : gap)} ${dy}`); if (d.classList.contains('on')) p.setAttribute('class', 'on'); svg.append(p);
+      const left = B.left + B.width / 2 < D.left + D.width / 2, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), gap = d.classList.contains('ghost') ? +d.dataset.r * d.parentElement.offsetWidth / 300 : 13, p = document.createElementNS(svg.namespaceURI, 'path');
+      const s = d.offsetParent.offsetWidth / 300; p.setAttribute('d', route(bx, by, m, dx, dy, gap, (TALL[d.dataset.g] || +d.dataset.r) * s, d.dataset.side, left)); p.dataset.keys = d.dataset.keys; if (d.classList.contains('on')) p.setAttribute('class', 'on'); if (d.classList.contains('live')) p.classList.add('live'); svg.append(p);
     });
     st.append(svg);
   });
@@ -448,7 +496,7 @@ function listDevice(d) {
 }
 function hint() {
   if (cap) return h('div', { id: 'hint' }, 'Press a button or key for \u201c' + cap.label + '\u201d, or click one here', h('select', { 'aria-label': 'Mouse or gamepad', style: 'background:var(--ink);color:var(--accent);border:0;max-width:150px', onchange: e => pick('', e.target.value) }, h('option', { value: '' }, 'Mouse, gamepad\u2026'), [...MOUSE.map(k => 'mo1_' + k), ...PAD.map(k => 'gp1_' + k)].map(k => h('option', { value: k }, pretty(k)))), h('button', { onclick: () => { cap = null; draw(); } }, 'Cancel'));
-  if (arrange) return h('div', { id: 'hint' }, arrange.id ? 'Now click where ' + (bare(arrange.id, 'js') || arrange.id) + ' is on the picture' : 'Drag a dot to move it, or press a button on your stick to place it');
+  if (arrange) return h('div', { id: 'hint' }, 'Drag the boxes and dots. The arrows on a box pick where its line meets the button.', placedDevs().length ? h('button', { onclick: putBack }, 'Put back') : '');
   return '';
 }
 function pick(key, input) { if (cap) { const a = cap; cap = null; return assign(a, input); } sel = { key, input }; phone('info'); draw(); }
@@ -483,9 +531,20 @@ function drawInfo() {
   } else if (sel && sel.clashes) {
     out.push(shut(), h('h2', {}, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'), h('p', {}, V.clashes.length ? 'One press does two different things at the same time. To fix one, move or remove either action, or make one a tap and the other a hold. Some you may want to keep.' : 'No press does two different things at once.'),
       V.clashes.map(c => h('div', { cls: 'bind bad' }, h('div', { cls: 't' }, h('button', { cls: 'name', onclick: () => { sel = { key: c.a.key, input: c.a.input }; if (!inPlace(c.a.a) || !inPlace(c.b.a)) place = ''; draw(); } }, pretty(c.a.input))), h('div', { cls: 'sub' }, c.a.a.label + ' (' + c.a.how + ')'), h('div', { cls: 'sub' }, c.b.a.label + ' (' + c.b.how + ')'), c.mode ? h('div', { cls: 'sub' }, 'Only in ' + c.mode + ' mode') : '')));
-  } else out.push(h('h2', {}, 'Your binds'), h('p', {}, 'Press a button on your stick, or click one, to see what it does. Or find an action on the left and bind it.'), h('p', {}, G.source === 'profile' ? 'You are editing your profile. Save keeps a backup of the old one, and Deploy copies it to the game.' : 'You are editing the game\u2019s own binds. Saving needs the game closed, and keeps a backup.'));
-  if (!sel && V.dead.length) out.push(h('p', {}, count(V.dead.length, 'bind in the file is', 'binds in the file are') + ' for another version of the game, so ' + G.channel + ' ignores ' + (V.dead.length === 1 ? 'it' : 'them') + ': ' + [...new Set(V.dead.map(d => d[1]))].join(', ') + '.'));
+  } else out.push(h('h2', {}, 'Your binds'), h('p', {}, 'Press a button on your stick, or click one, to see what it does. Or find an action on the left and bind it.'), h('p', {}, G.source === 'profile' ? 'You are editing your profile. Save to game keeps it, puts it in ' + G.channel + ', and backs up what was there. Star Citizen has to be closed.' : 'You are editing the game\u2019s own binds. Saving needs the game closed, and keeps a backup.'));
+  if (!sel && V.dead.length) out.push(...deadBinds());
   const same = p.dataset.sel === JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]), t = p.scrollTop; p.dataset.sel = JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]); p.replaceChildren(h('div', { cls: 'pad' }, out.flat().filter(Boolean))); p.scrollTop = same ? t : 0;
+}
+// Binds for actions this version of the game doesn't have where the file has them: usually left from before a patch moved them
+function deadBinds() {
+  const n = V.dead.length, one = n === 1, used = [...new Set(V.dead.map(d => d[3]).filter(Boolean))], still = V.dead.filter(d => d[3]).length, moved = V.dead.filter(d => G.act.some(a => a.name === d[1])).length;
+  const clear = () => change(V.dead.map(d => ({ section: d[0], action: d[1], dev: d[2].slice(0, 2).toLowerCase(), input: null, mode: null })), count(n, 'unused bind', 'unused binds') + ' removed.');
+  const label = d => { const a = G.act.find(a => a.name === d[1]); return a ? a.label : d[1].replace(/^v_/, '').replace(/_/g, ' '); };
+  return [h('h2', { style: 'margin-top:22px;font-size:15px' }, count(n, 'unused bind', 'unused binds')),
+    h('p', {}, G.channel + ' ignores ' + (one ? 'this one' : 'these') + ': it doesn\u2019t have ' + (one ? 'that action' : 'those actions') + ' in the place your binds file lists ' + (one ? 'it' : 'them') + '.' + (moved ? ' A patch moved ' + (moved === n ? (one ? 'it' : 'them') : moved + ' of them') + '; what the button does now is shown on the stick.' : '')),
+    h('details', {}, h('summary', {}, 'Show ' + (one ? 'it' : 'them')), V.dead.map(d => h('div', { cls: 'bind' }, h('div', {}, label(d)), h('div', { cls: 'sub' }, pretty(d[2]) + ' \u00b7 ' + d[0] + (d[3] ? ' \u00b7 used by ' + d[3] : ''))))),
+    still ? h('p', { cls: 'warn' }, used.join(', ') + ' still uses ' + (still === n ? (one ? 'it' : 'all of them') : still + ' of them') + '.') : '',
+    h('button', { cls: 'plain big', onclick: () => still ? ask('Remove ' + count(n, 'unused bind', 'unused binds') + '?', [h('p', {}, used.join(', ') + ' still uses ' + (still === n ? (one ? 'it' : 'all of them') : still + ' of them') + '. After this, saving your binds to that version leaves ' + (still === 1 ? 'it' : 'them') + ' out.')], 'Remove', clear, true) : clear() }, 'Remove ' + (one ? 'it' : 'them'))];
 }
 function chooseAction(input) {
   let q = ''; const res = h('div', { style: 'max-height:50vh;overflow:auto;margin-top:8px' });
@@ -495,15 +554,6 @@ function chooseAction(input) {
   const close = ask('What should ' + pretty(input) + ' do?', [box, res], 'Cancel'); show(); box.focus();
 }
 function rename(s, g) { const box = h('input', { type: 'text', value: g.n, maxLength: 40, 'aria-label': 'Name', style: 'width:100%' }); ask('Name this control', [box], 'Save', () => { const d = dev(devKey(s)); d.names = d.names || {}; if (box.value.trim()) d.names[g.id] = box.value.trim(); else delete d.names[g.id]; saveDevs(devKey(s)); draw(); }, true); box.focus(); box.select(); }
-function photo(s) {
-  const pickFile = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
-    const f = e.target.files[0]; pickFile.remove(); if (!f) return;
-    try { const img = await createImageBitmap(f), k = Math.min(1, 1400 / Math.max(img.width, img.height)), c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) }); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)), r = await fetch('/api/binds/photo?name=' + photoKey(s), { method: 'POST', headers: { 'X-StarMaster': 'binds', 'Content-Type': 'image/jpeg' }, body: blob }), j = await r.json(); if (!r.ok) throw new Error(j.msg);
-      photos[photoKey(s)] = j.url + '?' + Date.now(); const d = dev(devKey(s)); if (!d.photo) d.at = {}; d.photo = true; await saveDevs(devKey(s)); arrange = {}; draw(true);
-    } catch (x) { toast('That photo didn\u2019t work: ' + x.message, false, true); }
-  } }); document.body.append(pickFile); pickFile.click();   // in the page: Safari drops a file box that isn't
-}
 function drawNav() { $('nav').replaceChildren(...[['acts', 'Actions'], ['mid', 'Controls'], ['info', 'Details']].map(([k, t]) => h('button', { cls: document.body.dataset.v === k ? 'on' : '', onclick: () => { phone(k); drawNav(); } }, t))); }
 function phone(v) { const was = document.body.dataset.v; document.body.dataset.v = v; if (v === 'mid' && was !== 'mid') requestAnimationFrame(wires); }
 
@@ -558,10 +608,9 @@ function poll() {
 }
 function live() {
   const keys = new Set(); last.forEach((p, n) => p.on.forEach(x => keys.add(norm('js' + n + '_' + x))));
-  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot,.ctl').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k))));
+  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot,.ctl,.wires path').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k))));
 }
 function pressed(s, input) {
-  if (arrange) { arrange = { k: devKey(s), id: input.replace(/_(up|down|left|right)$/, '') }; const g = device(s).groups.find(g => g.keys.some(k => k[0] === input)); if (g) arrange.id = g.id; draw(); return; }
   const full = 'js' + s[0] + '_' + input; pick(norm(full), full);
 }
 
@@ -582,13 +631,13 @@ addEventListener('beforeunload', e => { if (changes.length) e.preventDefault(); 
 
 // ---- StarMaster's theme, and whether the game is still running ----------------------------------------------
 let theme = ''; const paint = t => ['bg', 'card', 'card2', 'line', 'line2', 'text', 'dim', 'faint', 'accent', 'accent2', 'ink', 'inset'].forEach(k => /^#[0-9a-f]{6}$/i.test(t[k]) && document.documentElement.style.setProperty('--' + k, t[k]));
-async function tick() { if (document.hidden) return; try { const t = await (await fetch('/api/theme')).json(), s = JSON.stringify(t); if (s !== theme) { theme = s; paint(t); store.set('theme', t); } } catch {} if (G.ready && G.source === 'game' && G.running && changes.length && !$('ov')) turn(refresh); }
+async function tick() { if (document.hidden) return; try { const t = await (await fetch('/api/theme')).json(), s = JSON.stringify(t); if (s !== theme) { theme = s; paint(t); store.set('theme', t); } } catch {} if (G.ready && G.running && (changes.length || V.pending) && !$('ov') && !cap) turn(refresh); }
 paint(store.get('theme', {})); setInterval(tick, 5000); document.addEventListener('visibilitychange', tick);
 
 (async () => {
   tick();
   try {
-    [devs, photos] = await Promise.all([api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; }), api('/api/binds/photos').then(j => Object.fromEntries(j.photos.map(p => [p.name, p.url])))]);
+    devs = await api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; });
     if (innerWidth < 900 && !store.get('view')) tab = 's2';
     try { await load(store.get('channel'), store.get('source')); } catch { await load(); }
     drawFind(); poll();

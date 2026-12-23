@@ -549,9 +549,10 @@ namespace StarMaster {
             }
             return sb.Append('}').ToString();
         }
+        static string Embedded(string name) { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream(name)) using (StreamReader r = new StreamReader(rs)) return r.ReadToEnd(); }
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
-            try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.Editor.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.EditorPage = r.ReadToEnd(); } catch { }
+            try { SecondScreen.EditorPage = BindsEdit.Page(Embedded("StarMaster.Editor.html"), Embedded("StarMaster.StickLeft.svg"), Embedded("StarMaster.StickRight.svg")); } catch { }
             SecondScreen.Version = Version;
             ScreenApply();
         }

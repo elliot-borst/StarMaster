@@ -24,6 +24,10 @@ namespace StarMaster {
     public static partial class BindsEdit {
         public static Func<bool> GameRunning = delegate { return System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; };
         public const int MaxBody = 1024 * 1024;
+        // The page with the stick drawings (web\sticks\*.svg) in it; the page takes them apart
+        public static string Page(string html, string left, string right) {
+            return html.Replace("<!--STICKS-->", "<template data-art=\"left\">" + left + "</template><template data-art=\"right\">" + right + "</template>");
+        }
         const string DevicesName = "editor-devices.json";
         static readonly Regex InputRx = new Regex(@"^(kb|mo|gp|js)([1-9]\d?)_([a-z0-9_+\[\]]{1,60})$", RegexOptions.CultureInvariant);
 

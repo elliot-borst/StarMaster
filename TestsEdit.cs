@@ -114,6 +114,8 @@ namespace StarMaster {
 
         public static void Run(Action<bool, string> check, Func<byte[], bool, byte[]> p4k) {
             BindGame g = new BindGame(); g.ReadProfile(McpTests.GameList());
+            string artPage = BindsEdit.Page("<a><!--STICKS--><b>", "<svg>L</svg>", "<svg>R</svg>");
+            check(artPage.Contains("data-art=\"left\"") && artPage.Contains("<svg>L</svg>") && artPage.Contains("data-art=\"right\"") && artPage.Contains("<svg>R</svg>") && !artPage.Contains("<!--STICKS-->"), "editor page: both stick drawings are put in");
             string xml = "<ActionMaps>\n <ActionProfiles version=\"1\">\n  <options type=\"joystick\" instance=\"1\" Product=\" VKB  L   {0201231D-0000}\"/>\n  <modifiers />\n  <actionmap name=\"spaceship_movement\">\n   <action name=\"v_brake\">\n    <rebind input=\"js1_button3\"/>\n   </action>\n   <action name=\"v_gear\">\n    <rebind input=\"js1_ \"/>\n    <rebind input=\"kb1_g\"/>\n   </action>\n  </actionmap>\n  <actionmap name=\"old_section\">\n   <action name=\"v_brake\">\n    <rebind input=\"js1_button3\"/>\n   </action>\n  </actionmap>\n </ActionProfiles>\n</ActionMaps>\n";
             check(BindsEdit.Apply(xml, L(), g, false) == xml && BindsEdit.Apply(xml, L(Ch("spaceship_movement", "v_brake", "js", "js1_button3", null)), g, false).Replace(" ", "").Replace("\n", "") == xml.Replace(" ", "").Replace("\n", ""), "edit: a change to what it already is leaves the file as it was");
 

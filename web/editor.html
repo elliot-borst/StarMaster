@@ -8,7 +8,7 @@
 <!-- StarMaster's own binding editor. GPL-3.0, (c) Elliot Borst. The page shows and collects changes; StarMaster (BindsEdit.cs)
      reads the game, applies them, finds the clashes and writes the files. -->
 <style>
-:root{--bg:#120c14;--card:#1b141d;--card2:#241b27;--line:#3a2f40;--line2:#4d4057;--text:#f6eef7;--dim:#bcaec4;--faint:#918599;--accent:#f08bd8;--accent2:#c96bd0;--ink:#1a0f1c;--inset:#0e0910;--good:#5fdc8f;--warn:#ffc857;--bad:#ff6b6b}
+:root{--bg:#120c14;--card:#1b141d;--card2:#241b27;--line:#3a2f40;--line2:#4d4057;--text:#f6eef7;--dim:#bcaec4;--faint:#918599;--accent:#f08bd8;--accent2:#c96bd0;--ink:#1a0f1c;--inset:#0e0910;--art:var(--text);--good:#5fdc8f;--warn:#ffc857;--bad:#ff6b6b}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{grid-template-columns:minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto 1fr;-webkit-text-size-adjust:100%}
@@ -50,7 +50,8 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 #mid{position:relative;overflow:hidden;min-width:0;min-height:0;touch-action:none;cursor:grab;background:radial-gradient(circle at 50% 40%,var(--card) 0,var(--bg) 70%)}
 #mid.drag{cursor:grabbing}
 #mid.flat{touch-action:pan-y;cursor:default;overflow-y:auto}
-#sheet{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;gap:26px;padding:14px;--cw:236px;--pw:236px}
+#sheet{position:absolute;left:0;top:0;transform-origin:0 0;display:flex;gap:26px;padding:14px;--cw:236px;--pw:300px}
+#sheet.one{--pw:430px}
 #sheet.stack{flex-direction:column}
 .stick{display:grid;grid-template-columns:var(--cw) var(--pw) var(--cw);gap:0 14px;position:relative;align-items:center;grid-template-rows:auto 1fr}
 .stick>h2{grid-column:1/-1;margin:0 0 6px;font-size:17px;font-weight:600;text-align:center}
@@ -67,7 +68,7 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .key:hover{background:var(--card2)}
 .key.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:inherit}
 .key.live{background:color-mix(in srgb,var(--good) 32%,var(--card))}
-.pic{position:relative;width:var(--pw);aspect-ratio:300/560}
+.pic{position:relative;width:var(--pw);aspect-ratio:1040/1770}
 .pic svg.art{position:absolute;inset:0;width:100%;height:100%}
 .dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;padding:0;border:2px solid var(--accent);background:color-mix(in srgb,var(--inset) 70%,transparent);font:600 10px Consolas,monospace;color:var(--text)}
 .dot.on{background:var(--accent);color:var(--ink)}
@@ -79,11 +80,11 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .arrange .dot{visibility:visible;cursor:move;touch-action:none;width:20px;height:20px;margin:-10px 0 0 -10px;background:none!important;border:2px dashed var(--text)!important;opacity:.75}.arrange .dot:hover{opacity:1}
 .box.moving{z-index:4;position:relative;box-shadow:0 8px 24px rgba(0,0,0,.6);border-color:var(--accent)}
 .sides{display:flex;gap:2px}.sides button{min-height:0;padding:0 5px;border:0;background:none;color:var(--faint);font-size:11px;line-height:16px;border-radius:4px}.sides button.on{background:var(--accent);color:var(--ink)}
-.art{user-select:none}.art text{font:600 8px Consolas,monospace;fill:var(--dim);text-anchor:middle;pointer-events:none}
-.ctl{fill:var(--card2);stroke:var(--accent);stroke-width:1.6;cursor:pointer}
-g .ctl[data-i^="button1 "]{fill:#a8323c}
-.ctl.free{stroke:var(--faint)}.ctl.bad{stroke:var(--warn)}.ctl:hover{filter:brightness(1.5)}
-.art .ctl.on{fill:var(--accent)!important;stroke:var(--text)}.art .ctl.live{fill:var(--good)!important;stroke:var(--good)}
+.art{user-select:none}.lines{pointer-events:none}.lines>g{stroke:var(--art)}.lines [fill="#000"]{fill:var(--card)}.lines [fill="#fff"]{fill:var(--art)}
+.ctl{fill:var(--accent);fill-opacity:.13;stroke:none;cursor:pointer}.ctl.free{fill-opacity:0}.ctl:hover{fill-opacity:.35}
+.ctl.front{stroke:var(--accent);stroke-width:4;stroke-dasharray:9 7}.ctl.front.free{stroke:var(--faint)}.ctl.solid{stroke-dasharray:none}
+.ctl.bad{fill:var(--warn);fill-opacity:.3}.art .ctl.on{fill-opacity:.75}.art .ctl.live{fill:var(--good);fill-opacity:.85}
+.colours{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}.colours button{display:flex;align-items:center;gap:8px}.colours i{width:18px;height:18px;border-radius:50%;flex:none}
 svg.wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 svg.wires path{fill:none;stroke:var(--line2);stroke-width:1.3}
 svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stroke:var(--good);stroke-width:3}
@@ -149,6 +150,7 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
  <section id="info" class="side" aria-label="Details"><div class="scroll" id="detail"></div></section>
 </div>
 <nav id="nav"></nav>
+<!--STICKS-->
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -266,68 +268,58 @@ function pretty(input) {
 const side = n => { const s = G.sticks.find(x => x[0] === n), t = s ? ' ' + s[1] + ' ' : ''; return / (L|Left|LH) /i.test(t) ? 'left' : / (R|Right|RH) /i.test(t) ? 'right' : ''; };
 const stickName = n => side(n) ? side(n).replace(/^./, c => c.toUpperCase()) + ' stick' : 'Stick ' + n;
 
-// ---- devices: a picture and where each input sits on it ---------------------------------------------
-// Our own drawing of the VKB Gladiator EVO with the Space Combat Grip Premium, as the player sees it: right hand, the left one
-// is its mirror image. Drawn from scratch; pictures of the real one were only looked at for where each control sits and its printed name.
-const BODY = `<g stroke="var(--line2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
-<path d="M26 548l14-14h220l14 14q4 8-6 8H32q-10 0-6-8z" fill="var(--inset)"/>
-<path d="M44 540q-6 0-5-7l19-88q3-13 16-15l34-6h84l34 6q13 2 16 15l19 88q1 7-5 7z" fill="url(#gB)"/>
-<path d="M66 460q84-20 168 0l5 26q-89-20-178 0z" fill="var(--card)"/><path d="M61 488q89-19 178 0l9 48H52z" fill="var(--inset)"/><path d="M121 481l-4 55M179 481l4 55" fill="none"/>
-<path d="M98 444q-4-14 12-18h80q16 4 12 18-52 12-104 0z" fill="var(--card)"/><path d="M129 404h46v28q-23 8-46 0z" fill="var(--inset)"/>
-<path d="M196 366q18-10 34-4 14 8 12 26-2 14-20 16l-34 4z" fill="url(#gB)"/><path d="M212 374q16-4 20 6 2 12-8 16" fill="none"/>
-<path d="M58 186q-14-8-24 2-6 10 2 24l10 12 18-12z" fill="var(--inset)" class="ctl" data-i="button21 button22"/>
-<path d="M84 206q-20 4-20 20 0 18 12 32l14-4q-2-22 8-40z" fill="#a8323c" class="ctl" data-i="button1 button2"/>
-<path d="M104 200q-8 20-6 44-18 6-26 20-10 20 4 36 14 8 22 16-4 30-14 48-8 30 6 42 34 16 92 8 22-6 22-30-6-60 2-104 10-42 2-88z" fill="url(#gG)"/>
-<path d="M170 224q-10 90 2 188M180 344h22M180 354h22M180 364h22M180 374h22M180 384h22M118 204q36 18 78-4" fill="none" stroke-width="1.3"/>
-<path d="M72 366q18-12 34-4l4 40q-16 8-32 4-8-18-6-40z" fill="var(--card)"/>
-<path d="M56 74q12-40 62-46l8-8h50l8 8q52 8 66 52 8 34-2 58l-34 30q-6 42-34 44h-70q-30-4-46-24-20-60-8-114z" fill="url(#gG)"/>
-<path d="M66 80q12-34 56-40h58q46 6 58 44 6 28-2 48l-34 26q-4 34-26 40h-60q-28-4-40-22-16-54-10-96z" fill="var(--inset)"/>
-<path d="M126 40h48l-6 18-10 6v46h-16V64l-10-6z" fill="var(--card2)"/><path d="M142 48h16" stroke="var(--accent)" stroke-width="3.5"/></g>`;
-const H5 = ['up', 'right', 'down', 'left', 'press'], b = (n, k) => ['button' + n, k];
+// Sticks we have a drawing of: web/sticks/*.svg, which StarMaster puts in this page (BindsEdit.Page). "at" is where a control is on the
+// right stick's drawing, 1040 x 1770; the left one is its mirror image, except for the base (same). The two triggers are on the front,
+// where the drawing can't show them, so they get a dashed shape on the neck.
+const AW = 1040, AH = 1770, MIRROR = 1030, H5 = ['up', 'right', 'down', 'left', 'press'], b = (n, k) => ['button' + n, k];
 const GLAD = [
-  { id: 'a1', n: 'Mini stick (A1)', at: [96, 98], hat: 23, keys: [...['up', 'right', 'down', 'left'].map(d => ['hat1_' + d, d]), ['rotx', 'smooth left / right'], ['roty', 'smooth up / down']] },
-  { id: 'a4', n: 'Hat A4', at: [203, 102], hat: 23, keys: H5.map((d, i) => b(11 + i, d)) },
-  { id: 'a3', n: 'Hat A3', at: [146, 154], hat: 25, keys: H5.map((d, i) => b(6 + i, d)) },
-  { id: 'a2', n: 'Red button (A2)', at: [93, 157], keys: [b(3)] },
-  { id: 'b1', n: 'Side button (B1)', at: [51, 128], keys: [b(4)] },
-  { id: 'rt', n: 'Flip trigger', at: [44, 204], keys: [b(21), b(22)] },
-  { id: 'tr', n: 'Trigger', at: [77, 230], keys: [b(1, 'half'), b(2, 'full')] },
-  { id: 'c1', n: 'Hat C1', at: [92, 284], hat: 20, keys: H5.map((d, i) => b(16 + i, d)) },
-  { id: 'd1', n: 'Pinky (D1)', at: [91, 384], keys: [b(5)] },
-  { id: 'st', n: 'Stick', at: [152, 330], keys: [['x', 'left / right'], ['y', 'forward / back'], ['rotz', 'twist']] },
-  // these three sit in the same order on both sticks, so they aren't mirrored
-  { id: 'f1', n: 'Base button F1', at: [150, 461.5], same: true, keys: [b(27)] },
-  { id: 'f2', n: 'Base button F2', at: [105, 465.5], same: true, keys: [b(28)] },
-  { id: 'f3', n: 'Base button F3', at: [195, 465.5], same: true, keys: [b(29)] },
-  { id: 'en', n: 'Dial (EN1)', at: [90, 511], keys: [b(23), b(24)] },
-  { id: 'sw', n: 'Switch (SW1)', at: [150, 508], keys: [b(25, 'up'), b(26, 'down')] },
-  { id: 'lv', n: 'Base lever', at: [210, 511], keys: [['z']] }];
-function drawing(groups, flip) {
-  const X = x => flip ? 300 - x : x, c = (i, s) => s.replace(/^<(\w+)/, `<$1 class="ctl" data-i="${i}"`), out = [];
-  const g = Object.fromEntries(groups.map(x => [x.id, x])), at = id => [X(g[id].at[0]), g[id].at[1]];
-  for (const k of groups.filter(k => k.hat)) {   // four wedges and a middle, each its own button; directions are the player's, so never mirrored
-    const [x, y] = at(k.id), R = k.hat, q = R * .707, m = R * .4, p = m * .707, w = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
-    out.push(`<circle cx="${x}" cy="${y}" r="${R + 5}" fill="var(--card)" stroke="var(--line2)" stroke-width="2"/>`);
-    w.forEach((a, n) => out.push(c(k.keys[n][0], `<path d="M${x + a[0] * p} ${y + a[1] * p}L${x + a[0] * q} ${y + a[1] * q}A${R} ${R} 0 0 1 ${x + a[2] * q} ${y + a[3] * q}L${x + a[2] * p} ${y + a[3] * p}A${m} ${m} 0 0 0 ${x + a[0] * p} ${y + a[1] * p}z"/>`)));
-    out.push(c(k.id === 'a1' ? 'rotx roty' : k.keys[4][0], `<circle cx="${x}" cy="${y}" r="${m - 1.5}"/>`));
+  { id: 'a1', n: 'Mini stick (A1)', at: [376, 190], hat: 48, keys: [...['up', 'right', 'down', 'left'].map(d => ['hat1_' + d, d]), ['rotx', 'smooth left / right'], ['roty', 'smooth up / down']] },
+  { id: 'a4', n: 'Hat A4', at: [573, 195], hat: 58, keys: H5.map((d, i) => b(11 + i, d)) },
+  { id: 'a3', n: 'Hat A3', at: [470, 294], hat: 62, keys: H5.map((d, i) => b(6 + i, d)) },
+  { id: 'a2', n: 'Red button (A2)', at: [346, 328], keys: [b(3)] },
+  { id: 'b1', n: 'Side button (B1)', at: [270, 240], keys: [b(4)] },
+  { id: 'rt', n: 'Flip trigger', at: [470, 455], keys: [b(21), b(22)] },
+  { id: 'tr', n: 'Trigger', at: [556, 455], keys: [b(1, 'half'), b(2, 'full')] },
+  { id: 'c1', n: 'Hat C1', at: [348, 592], hat: 46, keys: H5.map((d, i) => b(16 + i, d)) },
+  { id: 'd1', n: 'Pinky (D1)', at: [421, 947], keys: [b(5)] },
+  { id: 'st', n: 'Stick', at: [512, 690], keys: [['x', 'left / right'], ['y', 'forward / back'], ['rotz', 'twist']] },
+  { id: 'f1', n: 'Base button F1', at: [518, 1308], same: true, keys: [b(27)] },
+  { id: 'f2', n: 'Base button F2', at: [355, 1318], same: true, keys: [b(28)] },
+  { id: 'f3', n: 'Base button F3', at: [680, 1318], same: true, keys: [b(29)] },
+  { id: 'sw', n: 'Switch (SW1)', at: [343, 1508], same: true, keys: [b(25, 'up'), b(26, 'down')] },
+  { id: 'lv', n: 'Base lever', at: [517, 1504], same: true, keys: [['z']] },
+  { id: 'en', n: 'Dial (EN1)', at: [691, 1508], same: true, keys: [b(23), b(24)] }];
+const REACH = { a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [10, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [46, 46], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
+const atOf = (g, flip) => [flip && !g.same ? MIRROR - g.at[0] : g.at[0], g.at[1]];
+const ART = Object.fromEntries([...document.querySelectorAll('template[data-art]')].map(e => { const s = e.content.querySelector('svg'), g = s && s.querySelector('mask > g'); return [e.dataset.art, g && { box: s.getAttribute('viewBox').split(' ').map(Number), lines: g.outerHTML }]; }));
+function drawing(built) {
+  const c = (i, s) => s.replace(/^<(\w+)/, `<$1 class="ctl" data-i="${i}"`), out = [], art = ART[built.art], box = (x, y, w, hh, r) => `<rect x="${x - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="${r}"/>`;
+  for (const g of built.groups) {
+    const [x, y] = atOf(g, built.flip);
+    if (g.hat) {   // four wedges and a middle, each its own button; directions are the player's, so never mirrored
+      const R = g.hat, q = R * .707, m = R * .4, p = m * .707, w = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
+      w.forEach((a, n) => out.push(c(g.keys[n][0], `<path d="M${x + a[0] * p} ${y + a[1] * p}L${x + a[0] * q} ${y + a[1] * q}A${R} ${R} 0 0 1 ${x + a[2] * q} ${y + a[3] * q}L${x + a[2] * p} ${y + a[3] * p}A${m} ${m} 0 0 0 ${x + a[0] * p} ${y + a[1] * p}z"/>`)));
+      out.push(c(g.id === 'a1' ? 'rotx roty' : g.keys[4][0], `<circle cx="${x}" cy="${y}" r="${m - 3}"/>`)); continue;
+    }
+    const all = g.keys.map(k => k[0]).join(' ');
+    out.push(...({
+      a2: () => [c(all, `<circle cx="${x}" cy="${y}" r="36"/>`)], b1: () => [c(all, box(x, y, 20, 54, 8))], d1: () => [c(all, box(x, y, 34, 140, 15))],
+      rt: () => [c(all, box(x, y, 72, 40, 16)).replace('class="ctl', 'class="ctl front')], tr: () => [c(all, box(x, y, 72, 40, 16)).replace('class="ctl', 'class="ctl front')],
+      sw: () => [c('button25', box(x, y - 42, 54, 78, 6)), c('button26', box(x, y + 42, 54, 78, 6))], en: () => [c('button23', box(x, y - 42, 50, 78, 6)), c('button24', box(x, y + 42, 50, 78, 6))],
+      lv: () => [c('z', box(x, y, 86, 124, 8))], f1: () => [c(all, box(x, y, 90, 44, 6))], f2: () => [c(all, box(x, y, 82, 42, 6))], f3: () => [c(all, box(x, y, 82, 42, 6))],
+      st: () => [c(all, `<path class="x" d="M${x} ${y - 46}l14 19h-8v21h21v-8l19 14-19 14v-8h-21v21h8l-14 19-14-19h8v-21h-21v8l-19-14 19-14v8h21v-21h-8z"/>`.replace(' class="x"', '')).replace('class="ctl', 'class="ctl front solid')]
+    }[g.id] || (() => []))());
   }
-  const [rx, ry] = at('a2'), [bx, by] = at('b1'), [dx, dy] = at('d1'), [ex, ey] = at('en'), [sx, sy] = at('sw'), [lx, ly] = at('lv'), [tx, ty] = at('st');
-  out.push(`<circle cx="${rx}" cy="${ry}" r="18" fill="var(--card)" stroke="var(--line2)" stroke-width="2"/>`, c('button3', `<circle cx="${rx}" cy="${ry}" r="13" style="fill:#d63a34"/>`),
-    c('button4', `<rect x="${bx - 6}" y="${by - 11}" width="12" height="22" rx="5"/>`), c('button5', `<circle cx="${dx}" cy="${dy}" r="9"/>`),
-    c('button23', `<path d="M${ex - 9} ${ey - 1}v-12q0-7 9-7t9 7v12z"/>`), c('button24', `<path d="M${ex - 9} ${ey + 2}v12q0 7 9 7t9-7V${ey + 2}z"/>`),
-    c('button25', `<path d="M${sx - 13} ${sy - 1}v-14q0-4 4-4h18q4 0 4 4v14z"/>`), c('button26', `<path d="M${sx - 13} ${sy + 2}v14q0 4 4 4h18q4 0 4-4V${sy + 2}z"/>`),
-    c('z', `<path d="M${lx - 9} ${ly - 14}q0-6 9-6t9 6v7h7v10h-7v11q0 6-9 6t-9-6z"/>`),
-    c('x y rotz', `<path d="M${tx} ${ty - 17}l5 7h-3v7h7v-3l7 5-7 5v-3h-7v7h3l-5 7-5-7h3v-7h-7v3l-7-5 7-5v3h7v-7h-3z"/>`));
-  [28, 27, 29].forEach((n, i) => out.push(c('button' + n, `<rect x="${95 + i * 45}" y="${i === 1 ? 454 : 458}" width="20" height="15" rx="4"/>`), `<text x="${105 + i * 45}" y="${i === 1 ? 465.5 : 469.5}">F${n - 26}</text>`));
-  return `<svg class="art" viewBox="0 0 300 560" aria-hidden="true"><defs><linearGradient id="gG" x1="0" x2="1"><stop offset="0" stop-color="var(--line)"/><stop offset=".45" stop-color="var(--card2)"/><stop offset="1" stop-color="var(--inset)"/></linearGradient><linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--line)"/><stop offset="1" stop-color="var(--card)"/></linearGradient></defs><g${flip ? ' transform="translate(300 0) scale(-1 1)"' : ''}>${BODY}</g>${out.join('')}</svg>`;
+  return `<svg class="art" viewBox="${art.box.join(' ')}" aria-hidden="true"><g class="lines">${art.lines}</g><g transform="translate(${art.box[0]} 0)">${out.join('')}</g></svg>`;
 }
-const BUILT = { '231d:0200': { groups: GLAD }, '231d:0201': { groups: GLAD, flip: true } };
+const BUILT = { '231d:0200': { groups: GLAD, art: 'right' }, '231d:0201': { groups: GLAD, art: 'left', flip: true } };
+for (const k in BUILT) if (!ART[BUILT[k].art]) delete BUILT[k];   // no drawing in the page: the plain list
 const devKey = s => s[2] || 'stick-' + s[0];
 
 function device(s) {
   const k = devKey(s), own = devs[k] || {}, built = BUILT[k], groups = [], seen = new Set(), names = own.names || {};
   for (const g of built ? built.groups : []) {
-    const xy = !own.photo && own.at && own.at[g.id] || [(built.flip && !g.same ? 300 - g.at[0] : g.at[0]) / 300, g.at[1] / 560];
+    const p = atOf(g, built.flip), xy = own.art === 2 && own.at && own.at[g.id] || [p[0] / AW, p[1] / AH];   // before art 2 the places were on another drawing
     groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
   }
   // everything else that is bound, or on the connected stick
@@ -390,10 +382,10 @@ function drawMid(fit) {
   const flat = tab === 'kb' || tab === 'gp'; mid.classList.toggle('flat', flat);
   if (flat) { mid.replaceChildren(listDevice(tab), tools, hint()); return; }
   const list = G.sticks.filter(s => tab === 'sticks' || tab === 's' + s[0]);
-  tools.append(h('button', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.2) }, '\u2212'), h('button', { 'aria-label': 'Zoom in', onclick: () => zoom(1.2) }, '+'), h('button', { onclick: () => { fitSheet(); } }, 'Fit'));
+  tools.append(h('button', { 'aria-label': 'Zoom out', onclick: () => zoom(1 / 1.2) }, '\u2212'), h('button', { 'aria-label': 'Zoom in', onclick: () => zoom(1.2) }, '+'), h('button', { onclick: () => { fitSheet(); } }, 'Fit'), h('button', { title: 'The colour of the stick drawings', onclick: lineColour }, 'Line colour'));
   if (list.length && innerWidth >= 900) tools.append(h('button', { cls: arrange ? 'go' : '', style: arrange ? 'background:var(--accent)' : '', 'aria-pressed': String(arrange), title: 'Move the boxes and where their lines go', onclick: () => { arrange = !arrange; draw(true); } }, arrange ? 'Done' : 'Arrange')); else arrange = false;
   if (!list.length) { mid.classList.add('flat'); mid.replaceChildren(h('div', { cls: 'note', style: 'max-width:460px;margin:60px auto;text-align:center;font-size:15px' }, 'The game hasn\u2019t recorded a joystick yet. Plug it in, start Star Citizen once, then reload this page. Your keyboard and gamepad binds are under the menu at the bottom right.'), tools); return; }
-  const sheet = h('div', { id: 'sheet', cls: (list.length > 1 && mid.clientWidth < mid.clientHeight ? 'stack' : '') + (arrange ? ' arrange' : '') }, list.map(drawStick));
+  const sheet = h('div', { id: 'sheet', cls: (list.length > 1 && mid.clientWidth < mid.clientHeight ? 'stack' : list.length === 1 && innerWidth >= 900 ? 'one' : '') + (arrange ? ' arrange' : '') }, list.map(drawStick));
   mid.replaceChildren(sheet, tools, hint()); settle();
   if (fit) fitSheet(); else { apply(); wires(); } live();
 }
@@ -422,7 +414,7 @@ function drawStick(s) {
   loose.forEach(g => cols[tall(cols[0]) <= tall(cols[1]) ? 0 : 1].push(g));
   const pic = h('div', { cls: 'pic' });
   if (d.built) {
-    pic.innerHTML = drawing(d.built.groups, d.built.flip);
+    pic.innerHTML = drawing(d.built);
     pic.querySelectorAll('.ctl').forEach(e => {
       const list = e.dataset.i.split(' '), keys = list.map(x => norm('js' + s[0] + '_' + x)), acts = keys.map(k => labels(k)); e.dataset.keys = keys.join(' ');
       e.classList.toggle('on', !!sel && keys.includes(sel.key)); e.classList.toggle('bad', acts.some(a => a.l.some(x => x.bad.length))); e.classList.toggle('free', !acts.some(a => a.text));
@@ -437,9 +429,9 @@ function drawStick(s) {
     h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, h('p', {}, 'We haven\u2019t drawn this stick yet, but everything else works: press a button on it to see what it does.')), h('div', { cls: 'col' }, cols[1].map(box)));
 }
 function dot(s, d, g) {
-  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot ghost' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': { a1: 28, a4: 28, a3: 30, c1: 25, a2: 18, st: 18 }[g.id] || 11, title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` });
+  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot ghost' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': (REACH[g.id] || [40])[0], 'data-t': (REACH[g.id] || [40, 40])[1], title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` });
   e.dataset.side = ((devs[d.k] || {}).side || {})[g.id] || '';
-  if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; wires(); }, () => { const P = e.parentElement.getBoundingClientRect(), D = e.getBoundingClientRect(), c = v => +Math.min(1, Math.max(0, v)).toFixed(4), o = dev(d.k); (o.at || (o.at = {}))[g.id] = [c((D.left + D.width / 2 - P.left) / P.width), c((D.top + D.height / 2 - P.top) / P.height)]; saveDevs(d.k); });
+  if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; wires(); }, () => { const P = e.parentElement.getBoundingClientRect(), D = e.getBoundingClientRect(), c = v => +Math.min(1, Math.max(0, v)).toFixed(4), o = dev(d.k); if (o.art !== 2) { o.art = 2; o.at = {}; } (o.at || (o.at = {}))[g.id] = [c((D.left + D.width / 2 - P.left) / P.width), c((D.top + D.height / 2 - P.top) / P.height)]; saveDevs(d.k); });
   e.addEventListener('click', ev => { ev.stopPropagation(); if (arrange) return; const i = keys.indexOf(sel && sel.key), k = g.keys[(i + 1) % g.keys.length]; pick(norm('js' + s[0] + '_' + k[0]), 'js' + s[0] + '_' + k[0]); });
   return e;
 }
@@ -470,9 +462,8 @@ function sides(k, g) {
   const now = ((devs[k] || {}).side || {})[g.id];
   return h('span', { cls: 'sides', role: 'group', 'aria-label': 'Where the line meets the button' }, [['top', '\u25b2'], ['bottom', '\u25bc'], ['left', '\u25c0'], ['right', '\u25b6']].map(([n, t]) => h('button', { cls: n === now ? 'on' : '', 'aria-pressed': String(n === now), 'aria-label': n, title: n === now ? 'Back to automatic' : 'Line meets the button at the ' + n, onclick: () => { const o = dev(k), all = o.side || (o.side = {}); if (n === now) delete all[g.id]; else all[g.id] = n; saveDevs(k); draw(); } }, t + '\ufe0e')));
 }
-const placedDevs = () => G.sticks.map(devKey).filter(k => devs[k] && ['at', 'box', 'side'].some(x => devs[k][x] && Object.keys(devs[k][x]).length));
-function putBack() { ask('Put everything back?', [h('p', {}, 'The boxes and lines go back to where they were to start with, on every stick here.')], 'Put back', () => { for (const k of placedDevs()) { for (const x of ['at', 'box', 'side', 'pic', 'photo']) delete devs[k][x]; saveDevs(k); } draw(true); }); }
-const TALL = { f1: 8, f2: 8, f3: 8, en: 18, sw: 18, lv: 18, rt: 18, tr: 22, b1: 13 };   // half a control's height, where it isn't round
+const placedDevs = () => G.sticks.map(devKey).filter(k => devs[k] && ['at', 'box', 'side'].some(x => (x !== 'at' || devs[k].art === 2) && devs[k][x] && Object.keys(devs[k][x]).length));
+function putBack() { ask('Put everything back?', [h('p', {}, 'The boxes and lines go back to where they were to start with, on every stick here.')], 'Put back', () => { for (const k of placedDevs()) { for (const x of ['at', 'box', 'side', 'pic', 'photo', 'art']) delete devs[k][x]; saveDevs(k); } draw(true); }); }
 function route(bx, by, m, dx, dy, r, t, side, left) {
   if (!side || side === (left ? 'left' : 'right')) return `M${bx} ${by}H${m}L${dx + (left ? -r : r)} ${dy}`;
   if (side === 'top' || side === 'bottom') { const s = side === 'top' ? -1 : 1; return `M${bx} ${by}H${m}L${dx} ${dy + s * (t + 14)}V${dy + s * t}`; }
@@ -483,8 +474,8 @@ function wires() {
     st.querySelector('svg.wires')?.remove(); const z = Z.k, r = st.getBoundingClientRect(), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'wires');
     st.querySelectorAll('.dot').forEach(d => {
       const b = st.querySelector(`.box[data-g="${d.dataset.g}"]`); if (!b) return; const B = b.getBoundingClientRect(), D = d.getBoundingClientRect(), dx = (D.left + D.width / 2 - r.left) / z, dy = (D.top + D.height / 2 - r.top) / z;
-      const left = B.left + B.width / 2 < D.left + D.width / 2, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), gap = d.classList.contains('ghost') ? +d.dataset.r * d.parentElement.offsetWidth / 300 : 13, p = document.createElementNS(svg.namespaceURI, 'path');
-      const s = d.offsetParent.offsetWidth / 300; p.setAttribute('d', route(bx, by, m, dx, dy, gap, (TALL[d.dataset.g] || +d.dataset.r) * s, d.dataset.side, left)); p.dataset.keys = d.dataset.keys; if (d.classList.contains('on')) p.setAttribute('class', 'on'); if (d.classList.contains('live')) p.classList.add('live'); svg.append(p);
+      const left = B.left + B.width / 2 < D.left + D.width / 2, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), gap = d.classList.contains('ghost') ? +d.dataset.r * d.parentElement.offsetWidth / AW : 13, p = document.createElementNS(svg.namespaceURI, 'path');
+      const s = d.offsetParent.offsetWidth / AW; p.setAttribute('d', route(bx, by, m, dx, dy, gap, +d.dataset.t * s, d.dataset.side, left)); p.dataset.keys = d.dataset.keys; if (d.classList.contains('on')) p.setAttribute('class', 'on'); if (d.classList.contains('live')) p.classList.add('live'); svg.append(p);
     });
     st.append(svg);
   });
@@ -556,6 +547,18 @@ function chooseAction(input) {
 function rename(s, g) { const box = h('input', { type: 'text', value: g.n, maxLength: 40, 'aria-label': 'Name', style: 'width:100%' }); ask('Name this control', [box], 'Save', () => { const d = dev(devKey(s)); d.names = d.names || {}; if (box.value.trim()) d.names[g.id] = box.value.trim(); else delete d.names[g.id]; saveDevs(devKey(s)); draw(); }, true); box.focus(); box.select(); }
 function drawNav() { $('nav').replaceChildren(...[['acts', 'Actions'], ['mid', 'Controls'], ['info', 'Details']].map(([k, t]) => h('button', { cls: document.body.dataset.v === k ? 'on' : '', onclick: () => { phone(k); drawNav(); } }, t))); }
 function phone(v) { const was = document.body.dataset.v; document.body.dataset.v = v; if (v === 'mid' && was !== 'mid') requestAnimationFrame(wires); }
+
+// ---- the colour of the drawings: the theme's, or the player's own (kept in this browser)
+const COLOURS = [['', 'Theme'], ['#ffffff', 'White'], ['#9aa0a6', 'Grey'], ['#f08bd8', 'Pink'], ['#b18cff', 'Violet'], ['#5aa9ff', 'Blue'], ['#4fe0e6', 'Cyan'], ['#5fdc8f', 'Green'], ['#ffc857', 'Amber'], ['#ff6b6b', 'Red']];
+const showLines = () => { const c = store.get('lines') || ''; if (/^#[0-9a-f]{6}$/i.test(c)) document.documentElement.style.setProperty('--art', c); else document.documentElement.style.removeProperty('--art'); };
+function lineColour() {
+  const cur = () => store.get('lines') || '', grid = h('div', { cls: 'colours' }), own = h('input', { type: 'text', placeholder: '#ff8800', maxLength: 7, 'aria-label': 'Your own colour, like #ff8800', oninput: e => { let v = e.target.value.trim(); if (v && v[0] !== '#') v = '#' + v; if (/^#[0-9a-f]{6}$/i.test(v)) set(v.toLowerCase(), true); } });
+  const set = (c, typed) => { store.set('lines', c); showLines(); show(); if (!typed) own.value = ''; };
+  const show = () => grid.replaceChildren(...COLOURS.map(([c, n]) => h('button', { cls: cur() === c ? 'on' : '', 'aria-pressed': String(cur() === c), onclick: () => set(c) }, h('i', { style: 'background:' + (c || 'var(--text)') }), n)));
+  if (cur() && !COLOURS.some(c => c[0] === cur())) own.value = cur();
+  show(); ask('Line colour', [grid, h('label', { cls: 'r', style: 'display:flex;gap:10px;align-items:center;margin-top:12px' }, 'Your own', own)], 'Done');
+}
+showLines();
 
 // ---- messages, always inside the page
 function ask(title, body, yes, act, no) {

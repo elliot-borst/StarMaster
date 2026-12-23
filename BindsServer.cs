@@ -32,8 +32,7 @@ namespace StarMaster {
         public static Func<string> ScRoot;      // the Star Citizen install
         public static Func<string> ICloudRoot;  // the iCloud Controls folder
 
-        // Fallbacks for when the UI has not supplied one. These are the paths Deploy-Bindings.ps1
-        // already hardcodes, so the GUI and the script agree on where things live.
+        // Fallbacks for when the UI has not supplied one: the default iCloud and Star Citizen folders.
         public const string DefaultICloud = @"C:\Users\Egbor\iCloudDrive\Documents\Star Citizen\Controls";
         public const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
 
@@ -155,8 +154,9 @@ namespace StarMaster {
             if (xml == null) return "nothing to write";
             if (xml.Length > MaxSaveBytes) return "profile too large";
             try {
-                string old = ReadFile(path);
-                if (old != null) {
+                if (File.Exists(path)) {
+                    string old = ReadFile(path);   // null here = the file is there but locked or unreadable
+                    if (old == null) return "the current profile could not be read, so nothing was saved - try again";
                     if (ToEol(old, "\n") == ToEol(xml, "\n")) return null;   // nothing changed
                     string dir = Path.Combine(Home(), ".backups", "saves");
                     Directory.CreateDirectory(dir);

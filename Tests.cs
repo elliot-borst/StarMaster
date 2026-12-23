@@ -248,6 +248,9 @@ namespace StarMaster {
                           && Directory.GetFiles(saves).Length == 1 && File.ReadAllText(Directory.GetFiles(saves)[0]) == "<a/>\n<b/>\n", "binds: a save backs up the old profile first");
                     BindsServer.SaveProfile("<d/>\n"); BindsServer.SaveProfile("<e/>\n");
                     Check(Directory.GetFiles(saves).Length == 3, "binds: quick saves in a row each keep their own backup");
+                    using (FileStream held = new FileStream(pp, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                        Check(BindsServer.SaveProfile("<x/>\n") != null, "binds: a locked profile is not saved over without a backup");
+                    Check(File.ReadAllText(pp) == "<e/>\n" && Directory.GetFiles(saves).Length == 3, "binds: the locked profile is unchanged");
                     Directory.Delete(saves, true); File.WriteAllText(saves, "a file where the folder should be");
                     Check(BindsServer.SaveProfile("<f/>\n") != null && File.ReadAllText(pp) == "<e/>\n", "binds: if the backup fails, the profile is not touched");
                     File.Delete(saves);

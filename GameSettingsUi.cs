@@ -212,7 +212,9 @@ namespace StarMaster {
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
             Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
                 string home = BindsServer.Home();
-                if (!string.IsNullOrEmpty(home) && Directory.Exists(home)) Elevate.OpenUrl(home);
+                if (string.IsNullOrEmpty(home)) return;
+                try { Directory.CreateDirectory(home); Elevate.OpenUrl(home); }   // first use: make it, so there is somewhere to put the files
+                catch (Exception ex) { kbEditorStatus.Text = "Could not open the bindings folder: " + ex.Message; kbEditorStatus.Foreground = Ui.Warn; }
             });
             edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
             s.Children.Add(edRow);

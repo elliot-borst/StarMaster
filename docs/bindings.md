@@ -9,7 +9,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 |---|---|
 | Code: editor hosting, Save, Deploy, device photos | StarMaster: `BindsServer.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
 | The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\`, `.backups\` | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
-| Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it |
+| Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
 
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
@@ -24,7 +24,8 @@ For the same reason the editor is not in the installer: on a PC without those fi
 2. **Save** keeps the version it replaces in `.backups\saves\`. If you edit by hand, copy the file there first: the
    folder is not a git repo.
 3. **Deploy** from the editor. It copies the profile to every channel and iCloud, and backs up what it overwrites in
-   `.backups\<date-time>\`. The iCloud copy is also the off-PC backup.
+   `.backups\<date-time>\`. iCloud then holds the last deployed profile, which is
+   the only copy off this PC. Older versions and saves that were never deployed are only in `.backups\`.
 4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
 5. Update the chart in the bindings folder, and add a line to the history when the reason matters.
 

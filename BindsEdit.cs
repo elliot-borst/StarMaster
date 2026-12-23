@@ -342,8 +342,8 @@ namespace StarMaster {
             try { return IntoGame(game, profile, applied, g); } catch (XmlException ex) { throw new ToolError("The binds file is damaged: " + ex.Message); }
         }
 
-        // "Save to game". Saves the changes to the profile, then puts the profile into the chosen version of the game. When that would
-        // also change something that isn't one of this page's changes, it writes nothing and says what, until it is sent again with ok.
+        // "Save to game". Saves the changes to the profile, then puts the profile into the chosen version of the game. First it writes
+        // nothing and says what will happen (this page's changes, what else changes in the game, what stays), until it is sent again with ok.
         public static string GameJson(string json) {
             Dictionary<string, object> b = Body(json);
             lock (BindsServer.SaveLock) {
@@ -365,14 +365,29 @@ namespace StarMaster {
                 if (S(b, "ok") != token) {
                     Dictionary<BindAction, int> at = new Dictionary<BindAction, int>(); for (int i = 0; i < g.Actions.Count; i++) at[g.Actions[i]] = i;
                     List<object> other = new List<object>(), kept = new List<object>();
-                    foreach (Diff d in m.Diffs) if (!mine.Exists(delegate (BindChange c) { return c.Section == d.A.Section && c.Action == d.A.Name && SlotOf(c.Dev) == d.Slot; })) other.Add(new object[] { at[d.A], d.From, d.Now });
+                    foreach (Diff d in m.Diffs) if (!mine.Exists(delegate (BindChange c) { return c.Section == d.A.Section && c.Action == d.A.Name && SlotOf(c.Dev) == d.Slot; })) other.Add(new object[] { at[d.A], Plain(d.A, d.Slot, d.From), Plain(d.A, d.Slot, d.Now) });
                     foreach (string[] k in m.Kept) kept.Add(new object[] { at[g.Find(k[0], k[1])], k[2] });
                     List<string> warn = new List<string>(); foreach (BindsCheck.Game x in BindsCheck.InstalledGames()) if (x.Name == g.Channel) { List<BindsCheck.Game> one = new List<BindsCheck.Game>(); one.Add(x); warn = BindsCheck.Check(next, one).Warnings; }
-                    if (other.Count > 0 || warn.Count > 0) { r["ask"] = token; r["other"] = other; r["kept"] = kept; r["warnings"] = warn; return Big(r); }
+                    List<object> own = Own(xml, next, mine, g, at);
+                    if (mine.Count > 0 || other.Count > 0 || warn.Count > 0) { r["ask"] = token; r["mine"] = own; r["other"] = other; r["kept"] = kept; r["warnings"] = warn; return Big(r); }
                 }
                 List<string> notes = new List<string>(); Put(g, next, m, notes, BindLog.ByEditor);
                 r["hash"] = Hash(ReadXml(path)); r["changed"] = m.Diffs.Count; r["notes"] = notes; return Big(r);
             }
+        }
+        // The game's default, when there is one: null. When there isn't, no entry is simply nothing
+        static string Plain(BindAction a, string slot, string text) { return text != null || a.Defaults.Exists(delegate (BindInput d) { return SlotOf(d.Dev) == slot; }) ? text : ""; }
+        // This page's changes as { action, before, after } in the profile. It holds one bind per action, so a new one can replace another device's
+        static List<object> Own(string was, string next, List<BindChange> mine, BindGame g, Dictionary<BindAction, int> at) {
+            Dictionary<BindAction, Dictionary<string, Slot>> a = Slots(was, g, null), b = Slots(next, g, null); Dictionary<string, Slot> none = new Dictionary<string, Slot>(), x, y; List<object> l = new List<object>(); HashSet<string> done = new HashSet<string>();
+            foreach (BindChange c in mine) {
+                BindAction act = g.Find(c.Section, c.Action); string slot = SlotOf(c.Dev); Slot from, to; if (act == null || !done.Add(c.Section + ":" + c.Action + ":" + slot)) continue;
+                if (!a.TryGetValue(act, out x)) x = none; if (!b.TryGetValue(act, out y)) y = none; x.TryGetValue(slot, out from); y.TryGetValue(slot, out to);
+                string f = Plain(act, slot, Text(act, from)), t = Plain(act, slot, Text(act, to));
+                if (from == null && !string.IsNullOrEmpty(t)) foreach (KeyValuePair<string, Slot> o in x) if (o.Value.Input.Length > 0 && !y.ContainsKey(o.Key)) f = Text(act, o.Value);
+                if (f != t) l.Add(new object[] { at[act], f, t });
+            }
+            return l;
         }
         // The game is closed: the profile first, then the game
         static void Put(BindGame g, string next, Merge m, List<string> notes, string who) {

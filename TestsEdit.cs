@@ -26,6 +26,7 @@ namespace StarMaster {
             File.WriteAllText(maps, file(R, L, act("spaceship_movement", "v_brake", "<rebind input=\"js2_button3\"/>") + act("player", "jump", "<rebind input=\"kb1_j\"/>")));
             check(BindsEdit.OpenJson("LIVE", "profile").Contains("\"pending\":0"), "game: the same stick counts as the same, whatever its number");
             string j1 = BindsEdit.GameJson(send(brake, null, "LIVE")), now = File.ReadAllText(maps);
+            check(tokenOf(j1) != null && Regex.IsMatch(j1, "\"mine\":\\[\\[\\d+,\"js1_button3\\|\\w+\",\"js1_button5\\|\\w+\"\\]\\]") && now.Contains("js2_button3"), "game: shows this page's own changes, from and to, before writing anything");
             if (tokenOf(j1) != null && j1.Contains("\"other\":[]")) { j1 = BindsEdit.GameJson(send(brake, tokenOf(j1), "LIVE")); now = File.ReadAllText(maps); }   // only the no-flight-axes warning
             check(now.Contains("js2_button5") && !now.Contains("js2_button3") && !now.Contains("js1_button5"), "game: a change lands on the right stick in the game");
             check(now.Contains("kb1_j"), "game: a bind made in the game stays");

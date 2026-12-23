@@ -112,6 +112,9 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
 #ov{position:fixed;inset:0;background:rgba(0,0,0,.62);display:grid;place-items:center;z-index:20;padding:14px}
 #ov>div{background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:20px;max-width:520px;width:100%;max-height:88vh;overflow:auto}
 #ov h2{margin:0 0 8px;font-size:18px}
+#ov>.wide{max-width:1560px;height:88vh;display:flex;flex-direction:column}#ov .three{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.three section{display:flex;flex-direction:column;min-height:0}.three section>div{overflow:auto;flex:1;min-height:0;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
+.three h3{margin:0;font-size:16px}.three p{margin:4px 0 6px;color:var(--dim)}.three h4{margin:14px 0 0;font-size:13px;color:var(--accent)}.three .sub{color:var(--faint);font-size:13px}.three .bind{padding:6px 10px;margin-top:6px}.three .was{color:var(--dim)}
 #ov .r{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:10px 14px;z-index:30;max-width:92vw;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.5)}
 #toast.bad{border-color:var(--bad)}
@@ -123,6 +126,7 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
  body:not(.picked) #info{display:none}
 }
 @media(max-width:899px){
+#ov>.wide{height:auto;display:block}#ov .three{display:block}.three section{display:block;margin-top:18px}.three section>div{overflow:visible}
  body{grid-template-rows:auto 1fr auto;padding-bottom:env(safe-area-inset-bottom)}
  #top{padding:6px 8px;gap:6px}#top h1,#top .wideonly{display:none}
  #top .seg{order:9;width:100%}#top .seg button{padding:7px 11px;flex:1 0 auto}
@@ -235,16 +239,23 @@ const save = ok => turn(async () => {
     else toast('Saved to ' + G.channel + '. The game uses it next time it starts.');
   } catch (e) { toast(e.message, false, true); await refresh(); }
 });
-// Saving would also change binds that aren't among the edits made here: say which, before anything is written
+// What saving will do, before anything is written: the changes made here, what else changes in the game, and what stays
 function differs(j) {
-  const say = x => { if (x === null) return 'the game\u2019s default'; if (!x) return 'nothing'; const [i, how] = x.split('|'); return pretty(i) + (how === 'press' ? '' : ' (' + (HOW[how] || how).toLowerCase() + ')'); };
-  const row = (a, ...t) => h('div', { cls: 'bind' }, h('div', { cls: 't' }, h('b', {}, G.act[a].label)), h('div', { cls: 'sub' }, G.act[a].sec[1]), h('div', { cls: 'sub' }, ...t));
-  ask('Save to ' + G.channel + '?', [
+  const L = G.channel, say = x => { if (x === null) return 'the game\u2019s default'; if (!x) return 'nothing'; const [i, how] = x.split('|'); return pretty(i) + (how === 'press' ? '' : ' (' + (HOW[how] || how).toLowerCase() + ')'); };
+  const row = (a, ...t) => h('div', { cls: 'bind' }, h('div', {}, h('b', {}, G.act[a].label), ' ', h('span', { cls: 'sub' }, G.act[a].sec[1])), h('div', {}, ...t)), move = ([a, from, to]) => row(a, h('span', { cls: 'was' }, say(from)), ' \u2192 ', h('b', {}, say(to)));
+  const part = (name, note, l, f) => l.length ? [h('h4', {}, name + ' (' + l.length + ')'), note ? h('p', {}, note) : '', l.map(f)] : [];
+  const add = j.other.filter(x => !x[1] && x[2]), out = j.other.filter(x => x[2] === ''), rest = j.other.filter(x => !add.includes(x) && !out.includes(x));
+  const col = (name, note, ...body) => h('section', {}, h('h3', {}, name), h('p', {}, note), h('div', {}, body.flat(3)));
+  const ours = j.kept.some(([a, x]) => G.act[a].section === 'vehicle_mfd' && /^kb1_rctrl\+/.test(x));
+  ask('Save to ' + L + '?', [
     ...j.warnings.map(x => h('p', { cls: 'warn' }, x)),
-    j.other.length ? h('p', {}, G.channel + ' has ' + count(j.other.length, 'other bind that differs', 'other binds that differ') + ' from your profile. Saving changes ' + (j.other.length === 1 ? 'it' : 'them') + ' to match:') : '',
-    h('div', {}, j.other.map(([a, from, to]) => row(a, say(from), ' \u2192 ', h('b', {}, say(to))))),
-    j.kept.length ? h('details', { style: 'margin-top:12px' }, h('summary', {}, count(j.kept.length, 'bind that is', 'binds that are') + ' only in the game will stay'), j.kept.map(([a, x]) => row(a, say(x)))) : ''
+    h('div', { cls: 'three' },
+      col('Your changes' + (j.mine.length ? ' (' + j.mine.length + ')' : ''), j.mine.length ? 'What you just changed. Saved to your profile and to ' + L + '.' : 'You haven\u2019t changed anything since your last save.', j.mine.map(move)),
+      col('Also updated in ' + L, j.other.length ? 'Already in your profile, but ' + L + ' is behind. Your profile stays as it is.' : 'Nothing else: the rest of ' + L + ' already matches your profile.',
+        part('Added to ' + L, '', add, move), part('Changed in ' + L, '', rest, move), part('Removed from ' + L, 'Your profile no longer has these.', out, move)),
+      col('Stays in ' + L + (j.kept.length ? ' (' + j.kept.length + ')' : ''), j.kept.length ? 'Only in ' + L + ', not in your profile. Saving leaves these alone.' + (ours ? ' The Right Ctrl keys are the ones StarMaster added for the second screen\u2019s MFD buttons.' : '') : 'Everything in ' + L + ' is in your profile too.', j.kept.map(([a, x]) => row(a, h('b', {}, say(x))))))
   ], 'Save to game', () => save(j.ask), true);
+  $('ov').firstChild.classList.add('wide');
 }
 function stale() { ask('The binds changed somewhere else', [h('p', {}, 'The file was changed since this page opened it. Reload to see it; your unsaved changes here would be lost.')], 'Reload', () => { run(() => load(G.channel, G.source)); }, true); }
 

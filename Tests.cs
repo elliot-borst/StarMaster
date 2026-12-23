@@ -669,6 +669,7 @@ namespace StarMaster {
             File.Delete(hf);
             Check(!Elevate.Sha256Matches(hf, AbcSha), "sha256: missing file rejected");
             string lnk = Path.Combine(Path.GetTempPath(), "starmaster-test-" + Guid.NewGuid().ToString("N") + ".lnk");
+            Check(Elevate.AppArgs("http://localhost:8420/editor/", @"C:\a b\StarMaster").StartsWith("--user-data-dir=\"C:\\a b\\StarMaster\\browser\" ") && Elevate.AppArgs("http://localhost:8420/editor/", "x").EndsWith(" --app=http://localhost:8420/editor/"), "app window: has a browser profile of its own");
             try { Elevate.WriteShortcut(lnk, Path.Combine(Environment.SystemDirectory, "notepad.exe"), "--app=http://localhost:8420/editor/"); Check(File.Exists(lnk) && System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(lnk)).Contains("--app=http://localhost:8420/editor/") | System.Text.Encoding.Unicode.GetString(File.ReadAllBytes(lnk), 1, (int)new FileInfo(lnk).Length - 1).Contains("--app=http://localhost:8420/editor/"), "app window: the shortcut carries the address"); }
             finally { File.Delete(lnk); }
             Check(Elevate.PawnIoSha256.Length == 64, "sha256: PawnIO pin is a full SHA-256");

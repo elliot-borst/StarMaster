@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#120c14">
 <title>StarMaster bindings</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3ClinearGradient id='g' x2='1' y2='1'%3E%3Cstop stop-color='%23ff9fd8'/%3E%3Cstop offset='1' stop-color='%239b7bff'/%3E%3C/linearGradient%3E%3Crect width='64' height='64' rx='14' fill='url(%23g)'/%3E%3Cg fill='%23140f17'%3E%3Crect x='11' y='45' width='42' height='10' rx='5'/%3E%3Cpath d='M28 30h9v16h-9z'/%3E%3Crect x='23' y='9' width='19' height='26' rx='8'/%3E%3Crect x='16' y='19' width='10' height='8' rx='4'/%3E%3C/g%3E%3Ccircle cx='32.5' cy='17' r='3.6' fill='%23ff9fd8'/%3E%3C/svg%3E">
 <!-- StarMaster's own binding editor. GPL-3.0, (c) Elliot Borst. The page shows and collects changes; StarMaster (BindsEdit.cs)
      reads the game, applies them, finds the clashes and writes the files. -->
 <style>
@@ -300,7 +301,7 @@ const GLAD = [
   { id: 'sw', n: 'Switch (SW1)', at: [343, 1508], same: true, keys: [b(25, 'up'), b(26, 'down')] },
   { id: 'lv', n: 'Base lever', at: [517, 1504], same: true, keys: [['z']] },
   { id: 'en', n: 'Dial (EN1)', at: [691, 1508], same: true, keys: [b(23), b(24)] }];
-const REACH = { a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [10, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [46, 46], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
+const REACH = { a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [10, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [84, 98], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
 const atOf = (g, flip) => [flip && !g.same ? MIRROR - g.at[0] : g.at[0], g.at[1]];
 const ART = Object.fromEntries([...document.querySelectorAll('template[data-art]')].map(e => { const s = e.content.querySelector('svg'), g = s && s.querySelector('mask > g'); return [e.dataset.art, g && { box: s.getAttribute('viewBox').split(' ').map(Number), lines: g.outerHTML }]; }));
 function drawing(built) {
@@ -318,7 +319,8 @@ function drawing(built) {
       rt: () => [c(all, box(x, y, 72, 40, 16)).replace('class="ctl', 'class="ctl front')], tr: () => [c(all, box(x, y, 72, 40, 16)).replace('class="ctl', 'class="ctl front')],
       sw: () => [c('button25', box(x, y - 42, 54, 78, 6)), c('button26', box(x, y + 42, 54, 78, 6))], en: () => [c('button23', box(x, y - 42, 50, 78, 6)), c('button24', box(x, y + 42, 50, 78, 6))],
       lv: () => [c('z', box(x, y, 86, 124, 8))], f1: () => [c(all, box(x, y, 90, 44, 6))], f2: () => [c(all, box(x, y, 82, 42, 6))], f3: () => [c(all, box(x, y, 82, 42, 6))],
-      st: () => [c(all, `<path class="x" d="M${x} ${y - 46}l14 19h-8v21h21v-8l19 14-19 14v-8h-21v21h8l-14 19-14-19h8v-21h-21v8l-19-14 19-14v8h21v-21h-8z"/>`.replace(' class="x"', '')).replace('class="ctl', 'class="ctl front solid')]
+      st: () => [...[['x', '+', 0], ['y', '+', 90], ['x', '-', 180], ['y', '-', 270]].map(([k, d, r]) => c(k, `<path data-dir="${d}" transform="rotate(${r} ${x} ${y})" d="M${x + 16} ${y - 9}h26v-13l28 22-28 22v-13h-26z"/>`)),
+        ...[['-', -1], ['+', 1]].map(([d, m]) => c('rotz', `<path data-dir="${d}" transform="translate(${x} ${y}) scale(${m} 1)" d="M9 -84A84 84 0 0 1 59 -59L52 -52L82 -38L76 -76L69 -69A98 98 0 0 0 10 -98z"/>`))].map(s => s.replace('class="ctl', 'class="ctl front solid'))
     }[g.id] || (() => []))());
   }
   return `<svg class="art" viewBox="${art.box.join(' ')}" aria-hidden="true"><g class="lines">${art.lines}</g><g transform="translate(${art.box[0]} 0)">${out.join('')}</g></svg>`;
@@ -613,17 +615,24 @@ function poll() {
     const hv = p.axes[9]; if (hv != null && hv <= 1.01 && hv !== 0) { const d = HATS[Math.round((hv + 1) * 3.5)]; if (d) on.add('hat1_' + d); }
     // a Gladiator's mini stick, clicked over to its smooth mode, sends these two axes instead of the hat
     if (BUILT[devKey(s)]) for (const [i, a] of [[3, 'rotx'], [4, 'roty']]) if (Math.abs(p.axes[i] || 0) > (was && was.on.has(a) ? .2 : .35)) on.add(a);
-    const now = { on, ax: p.axes.slice(0, 8), rest: was && was.rest || p.axes.slice(0, 8) }; last.set(s[0], now); if (!was) { drawMid(); continue; }
-    if (on.size !== was.on.size || [...on].some(x => !was.on.has(x))) {
+    // the stick itself, while it is off its middle; a lever stays where you leave it, so that (and any axis of a stick we don't know) only while it moves
+    const dir = {}, ref = was && was.ref || [], at = performance.now(), skip = new Set(on); AX.forEach((a, i) => {
+      const v = p.axes[i]; if (v == null || on.has(a)) return;
+      if (BUILT[devKey(s)] && /^(x|y|rotz)$/.test(a)) { if (Math.abs(v) > (was && was.on.has(a) ? .08 : .15)) { on.add(a); dir[a] = v < 0 ? '-' : '+'; } return; }
+      if (BUILT[devKey(s)] && a !== 'z') return;
+      const r = ref[i] || (ref[i] = { v, t: -1e9 }); if (Math.abs(v - r.v) > .03) { r.v = v; r.t = at; } if (at - r.t < 700) on.add(a);
+    });
+    const now = { on, dir, ref, ax: p.axes.slice(0, 8), rest: was && was.rest || p.axes.slice(0, 8) }; last.set(s[0], now); if (!was) { drawMid(); continue; }
+    if (on.size !== was.on.size || [...on].some(x => !was.on.has(x) || dir[x] !== was.dir[x])) {
       live();
-      const fresh = [...on].find(x => !was.on.has(x) && !(cap && /^rot/.test(x))); if (fresh && !$('ov') && document.hasFocus()) pressed(s, fresh);
+      const fresh = [...on].find(x => skip.has(x) && !was.on.has(x) && !(cap && /^rot/.test(x))); if (fresh && !$('ov') && document.hasFocus()) pressed(s, fresh);
     }
     if (cap) { const i = now.ax.findIndex((v, i) => AX[i] && Math.abs(v - now.rest[i]) > .6); if (i >= 0) { now.rest = now.ax.slice(); pressed(s, AX[i]); } } else now.rest = now.ax.slice();
   }
 }
 function live() {
-  const keys = new Set(); last.forEach((p, n) => p.on.forEach(x => keys.add(norm('js' + n + '_' + x))));
-  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot,.ctl,.wires path').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k))));
+  const keys = new Set(), dirs = {}; last.forEach((p, n) => p.on.forEach(x => { const k = norm('js' + n + '_' + x); keys.add(k); dirs[k] = p.dir[x]; }));
+  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot,.ctl,.wires path').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k) && (!e.dataset.dir || e.dataset.dir === dirs[k]))));
 }
 function pressed(s, input) {
   const full = 'js' + s[0] + '_' + input; pick(norm(full), full);

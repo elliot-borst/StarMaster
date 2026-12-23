@@ -72,15 +72,28 @@ namespace StarMaster {
         // rather than hardcoded so a new channel is picked up without a code change - the same
         // behaviour as Deploy-Bindings.ps1.
         public static List<string[]> DeployTargets() {
+            string noChannel;
+            return DeployTargets(out noChannel);
+        }
+
+        // noChannel: why no Star Citizen channel is among the targets (#138), or null when at least one is.
+        // Without it a missing or unlistable folder left only iCloud, and a deploy there looked like success.
+        public static List<string[]> DeployTargets(out string noChannel) {
             List<string[]> t = new List<string[]>();
             string sc = Sc();
-            if (sc != null && Directory.Exists(sc)) {
+            noChannel = null;
+            if (sc == null) noChannel = "the Star Citizen folder isn't set and " + DefaultScRoot + " doesn't exist";
+            else if (!Directory.Exists(sc)) noChannel = "the Star Citizen folder " + sc + " doesn't exist";
+            else {
                 try {
                     foreach (string d in Directory.GetDirectories(sc)) {
                         string m = Path.Combine(d, @"user\client\0\controls\mappings");
                         if (Directory.Exists(m)) t.Add(new string[] { Path.GetFileName(d), Path.Combine(m, ProfileName) });
                     }
-                } catch { }
+                    if (t.Count == 0) noChannel = "no channel in " + sc + " has a controls mappings folder";
+                } catch (Exception ex) {
+                    noChannel = "the Star Citizen folder " + sc + " could not be listed: " + ex.Message.TrimEnd('.', ' ');
+                }
             }
             string ic = ICloud();
             if (!string.IsNullOrEmpty(ic)) {
@@ -179,8 +192,9 @@ namespace StarMaster {
             string content = ReadFile(src);
             if (content == null) return "could not read " + src;
 
-            List<string[]> targets = DeployTargets();
-            if (targets.Count == 0) return "no deploy targets found - is the Star Citizen path right?";
+            string noChannel;
+            List<string[]> targets = DeployTargets(out noChannel);
+            if (targets.Count == 0) return "No Star Citizen channel was found (" + noChannel + "), so nothing was deployed.";
 
             string bkDir = null;
             if (makeBackups) {
@@ -192,6 +206,8 @@ namespace StarMaster {
 
             List<string> updated = new List<string>();
             StringBuilder failed = new StringBuilder();
+            // #138: iCloud alone is still updated, but the game got nothing, so it is not a success
+            if (noChannel != null) failed.Append("No Star Citizen channel was found (").Append(noChannel).Append("). ");
             foreach (string[] t in targets) {
                 string name = t[0], path = t[1];
                 string dir = Path.GetDirectoryName(path);

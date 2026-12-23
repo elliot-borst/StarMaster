@@ -346,6 +346,23 @@ namespace StarMaster {
                     Check(depWhy != null && depWhy.Contains("LIVE was not updated: ") && depWhy.Contains("HOTFIX was not updated: ") && depWhy.EndsWith("Nothing was deployed."), "binds: deploy names every channel when all fail");
                     depJson = SecondScreen.BindsDeployJson(out depCode);
                     Check(depCode == 200 && depJson.StartsWith("{\"ok\":true,\"log\":[") && File.ReadAllText(hotP) == "<v3/>", "binds: a full deploy is ok");
+                    // #138: no game channel is not a success, even when iCloud was updated
+                    string icDir = Path.Combine(dir, "icloud"), noSc = Path.Combine(dir, "no-sc"), emptySc = Path.Combine(dir, "empty-sc");
+                    Directory.CreateDirectory(icDir); Directory.CreateDirectory(emptySc);
+                    BindsServer.ICloudRoot = delegate { return icDir; };
+                    BindsServer.ScRoot = delegate { return noSc; };
+                    string noCh;
+                    Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "the Star Citizen folder " + noSc + " doesn't exist", "binds: a missing Star Citizen folder is said (" + noCh + ")");
+                    depJson = SecondScreen.BindsDeployJson(out depCode);
+                    Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"No Star Citizen channel was found (the Star Citizen folder ") && depJson.Contains("Updated: iCloud.\""), "binds: iCloud alone is reported, not passed (" + depJson + ")");
+                    Check(File.ReadAllText(Path.Combine(icDir, BindsServer.ProfileName)) == "<v3/>", "binds: iCloud is still updated without a channel");
+                    BindsServer.ScRoot = delegate { return emptySc; };
+                    Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "no channel in " + emptySc + " has a controls mappings folder", "binds: a folder without channels is said (" + noCh + ")");
+                    BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
+                    depWhy = BindsServer.Deploy(false, null);
+                    Check(depWhy == "No Star Citizen channel was found (no channel in " + emptySc + " has a controls mappings folder), so nothing was deployed.", "binds: no target at all says why (" + depWhy + ")");
+                    BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
+                    Check(BindsServer.DeployTargets(out noCh).Count == 2 && noCh == null, "binds: channels found = no complaint");
                     string st = BindsServer.StatusJson();
                     Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
                     Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");

@@ -2,7 +2,7 @@
 
 Why each ShadowHound bind is where it is. The profile started from the **Buzzkiller Dual VKB 4.8** layout and is now
 maintained on its own. This is background, not a script to re-apply: the current binds are always in
-`layout_ShadowHound.xml` in the private StarBinding repo. How to change them: [bindings.md](bindings.md).
+`layout_ShadowHound.xml` in StarMaster's bindings folder. How to change them: [bindings.md](bindings.md).
 
 **Stick numbers:** left = `js1`, right = `js2` throughout. Entries from before 2026-12-22 were written with the opposite
 numbers and have been converted.

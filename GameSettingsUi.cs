@@ -200,19 +200,21 @@ namespace StarMaster {
             spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Text = spawnLast };
             s.Children.Add(spawnStatus);
 
-            // The full editor lives in StarBinding and StarMaster serves it. Nothing here
+            // The full editor is served from StarMaster's bindings folder. Nothing here
             // pointed at it, so the only way to find the page was to already know the address.
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
             s.Children.Add(new TextBlock { Text = "Keybinding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "The whole control profile, not just the two keys above: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save writes the repo copy, Deploy pushes it to every channel and iCloud." });
+                Text = "The whole control profile, not just the two keys above: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save keeps the old version as a backup, Deploy pushes the profile to every channel and iCloud." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/binds/"); });
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
             Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
-                string repo = BindsServer.Repo();
-                if (!string.IsNullOrEmpty(repo) && Directory.Exists(repo)) Elevate.OpenUrl(repo);
+                string home = BindsServer.Home();
+                if (string.IsNullOrEmpty(home)) return;
+                try { Directory.CreateDirectory(home); Elevate.OpenUrl(home); }   // first use: make it, so there is somewhere to put the files
+                catch (Exception ex) { kbEditorStatus.Text = "Could not open the bindings folder: " + ex.Message; kbEditorStatus.Foreground = Ui.Warn; }
             });
             edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
             s.Children.Add(edRow);
@@ -227,22 +229,22 @@ namespace StarMaster {
         void KbEditorStatus() {
             if (kbEditorStatus == null) return;
             try {
-                string repo = BindsServer.Repo();
-                if (string.IsNullOrEmpty(repo) || !Directory.Exists(repo)) {
-                    kbEditorStatus.Text = "The StarBinding folder is not on this machine, so the editor will have nothing to load.";
+                string home = BindsServer.Home();
+                if (string.IsNullOrEmpty(home) || !File.Exists(Path.Combine(home, "web", "index.html"))) {
+                    kbEditorStatus.Text = "The editor's files are not on this PC (they are not part of the download). StarMaster looks for them in " + home;
                     kbEditorStatus.Foreground = Ui.Warn;
                     return;
                 }
-                string profile = Path.Combine(repo, "layout_ShadowHound.xml");
+                string profile = Path.Combine(home, BindsServer.ProfileName);
                 if (!File.Exists(profile)) {
-                    kbEditorStatus.Text = "No layout_ShadowHound.xml in the repo yet - the editor opens, but empty.";
+                    kbEditorStatus.Text = "No layout_ShadowHound.xml in the bindings folder yet - the editor opens, but empty.";
                     kbEditorStatus.Foreground = Ui.Warn;
                     return;
                 }
                 kbEditorStatus.Text = "Reads " + profile;
                 kbEditorStatus.Foreground = Ui.Faint;
             } catch (Exception ex) {
-                kbEditorStatus.Text = "Could not check the StarBinding folder: " + ex.Message;
+                kbEditorStatus.Text = "Could not check the bindings folder: " + ex.Message;
                 kbEditorStatus.Foreground = Ui.Warn;
             }
         }

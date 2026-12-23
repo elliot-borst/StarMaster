@@ -1,5 +1,7 @@
 Handover: the Star Citizen keybinding editor, and what state it is in.
 
+> **Changed in v198 (2026-12-23):** StarMaster now serves the editor from `Documents\StarMaster\Bindings`, not `C:\GitHub\StarBinding`. After rebuilding the page in StarBinding, copy its `web\` into that folder. Paths below describe the setup before v198.
+
 ## What you are picking up
 
 Two repos, both on `main`, both clean. The 2026-12-22 handover's six open threads are done — five were built, merged, deployed to AstralHorizon and verified live on 2026-12-23 (the sixth, tiny text at 0.177 zoom, is inherent, not fixable):

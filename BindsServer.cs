@@ -6,17 +6,16 @@ using System.Text;
 using System.Threading;
 
 namespace StarMaster {
-    // The Star Citizen binding editor. Serves this repo's web\ folder from disk at /binds and
+    // The Star Citizen binding editor. Serves the bindings folder's web\ from disk at /binds and
     // exposes /api/binds/* so the page can read, save and deploy the real config files.
     //
     // Two rules this file exists to honour:
-    //   1. The repo copy of layout_ShadowHound.xml is the SOURCE OF TRUTH. The editor reads and
+    //   1. The layout_ShadowHound.xml in StarMaster's own bindings folder (v198:
+    //      Documents\StarMaster\Bindings) is the SOURCE OF TRUTH. The editor reads and
     //      writes that file in place; deploying is a separate, explicit step that pushes it out to
     //      every channel and iCloud. Editing a channel's copy directly would be thrown away.
-    //   2. Line endings must survive a round trip. The repo holds this file with LF and the
-    //      Windows working tree with CRLF, so writing the wrong ending makes git report all 893
-    //      lines as changed and destroys the history the repo exists for. Every write therefore
-    //      preserves the ending the file already had.
+    //   2. Line endings must survive a round trip, so a saved profile differs from its backup only
+    //      where a bind changed. Every write preserves the ending the file already had.
     //
     // Deliberately depends on nothing outside the framework and on no other StarMaster file, so
     // it compiles into the test assembly too (build-installer.ps1 excludes BackupForm.cs there).
@@ -29,24 +28,26 @@ namespace StarMaster {
 
         // Set by the UI (GameSettingsUi), the same hook pattern SecondScreen already uses for
         // Press/Keys/Names. Tests set them directly.
-        public static Func<string> RepoRoot;    // C:\GitHub\StarBinding - the source of truth
+        public static Func<string> HomeRoot;    // overrides Home() - used by the tests
         public static Func<string> ScRoot;      // the Star Citizen install
         public static Func<string> ICloudRoot;  // the iCloud Controls folder
 
-        // Fallbacks for when the UI has not supplied one. These are the paths Deploy-Bindings.ps1
-        // already hardcodes, so the GUI and the script agree on where things live.
-        public const string DefaultRepo = @"C:\GitHub\StarBinding";
+        // Fallbacks for when the UI has not supplied one: the default iCloud and Star Citizen folders.
         public const string DefaultICloud = @"C:\Users\Egbor\iCloudDrive\Documents\Star Citizen\Controls";
         public const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
 
         // ---- paths ------------------------------------------------------------------------
         static string Call(Func<string> f) { try { return f == null ? null : (f() ?? null); } catch { return null; } }
 
-        public static string Repo() {
-            string r = Call(RepoRoot);
-            if (!string.IsNullOrEmpty(r)) return r.Trim();
-            // no hook set (a test, or the UI has not wired it yet) - fall back to the known path
-            return Directory.Exists(DefaultRepo) ? DefaultRepo : null;
+        // v198: StarMaster's own folder, beside its Backups. Holds the profile, web\ (the editor page),
+        // photos\ and .backups\. No other project's folder is ever read.
+        public static string DefaultHome() {
+            string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+            return string.IsNullOrEmpty(docs) ? null : Path.Combine(docs, "StarMaster", "Bindings");
+        }
+        public static string Home() {
+            string r = Call(HomeRoot);
+            return string.IsNullOrEmpty(r) ? DefaultHome() : r.Trim();
         }
         public static string Sc() {
             string r = Call(ScRoot);
@@ -63,7 +64,7 @@ namespace StarMaster {
         }
 
         public static string ProfilePath() {
-            string r = Repo();
+            string r = Home();
             return r == null ? null : Path.Combine(r, ProfileName);
         }
 
@@ -127,7 +128,7 @@ namespace StarMaster {
         // Atomic: a temp file then File.Replace, so a crash cannot leave half a profile.
         // Returns null on success, else why it failed.
         public static string WriteProfileAtomic(string path, string xml) {
-            if (path == null) return "no repo path";
+            if (path == null) return "no bindings folder";
             if (xml == null) return "nothing to write";
             if (xml.Length > MaxSaveBytes) return "profile too large";
             try {
@@ -145,11 +146,34 @@ namespace StarMaster {
             } catch (Exception ex) { return ex.Message; }
         }
 
+        // Save from the editor: keep the version being replaced, then write. The folder is not a git
+        // repo, so .backups\ is the only way back from a bad save - if the copy fails, nothing is written.
+        public static string SaveProfile(string xml) {
+            string path = ProfilePath();
+            if (path == null) return "no bindings folder";
+            if (xml == null) return "nothing to write";
+            if (xml.Length > MaxSaveBytes) return "profile too large";
+            try {
+                if (File.Exists(path)) {
+                    string old = ReadFile(path);   // null here = the file is there but locked or unreadable
+                    if (old == null) return "the current profile could not be read, so nothing was saved - try again";
+                    if (ToEol(old, "\n") == ToEol(xml, "\n")) return null;   // nothing changed
+                    string dir = Path.Combine(Home(), ".backups", "saves");
+                    Directory.CreateDirectory(dir);
+                    string stem = Path.Combine(dir, "layout_ShadowHound." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture));
+                    string bak = stem + ".xml";
+                    for (int i = 2; File.Exists(bak); i++) bak = stem + "-" + i.ToString(CultureInfo.InvariantCulture) + ".xml";
+                    File.Copy(path, bak, false);
+                }
+            } catch (Exception ex) { return "could not back up the old profile, so nothing was saved: " + ex.Message; }
+            return WriteProfileAtomic(path, xml);
+        }
+
         // ---- deploying --------------------------------------------------------------------
-        // repo -> every channel + iCloud, backing up anything overwritten first.
+        // the bindings folder -> every channel + iCloud, backing up anything overwritten first.
         public static string Deploy(bool makeBackups, Action<string> log) {
             string src = ProfilePath();
-            if (src == null || !File.Exists(src)) return "the repo has no " + ProfileName;
+            if (src == null || !File.Exists(src)) return "the bindings folder has no " + ProfileName;
             string content = ReadFile(src);
             if (content == null) return "could not read " + src;
 
@@ -159,7 +183,7 @@ namespace StarMaster {
             string bkDir = null;
             if (makeBackups) {
                 try {
-                    bkDir = Path.Combine(Repo(), ".backups",
+                    bkDir = Path.Combine(Home(), ".backups",
                         DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
                 } catch { bkDir = null; }
             }
@@ -189,14 +213,14 @@ namespace StarMaster {
         }
 
         // ---- status -----------------------------------------------------------------------
-        // What the page shows before it touches anything: the repo copy, and for every channel
+        // What the page shows before it touches anything: the bindings folder's copy, and for every channel
         // how the profile and the live actionmaps.xml compare. The profile only reaches the game
         // through "Load"; in-game rebinds land in actionmaps.xml and never flow back, so a
         // difference here is expected rather than an error.
         public static string StatusJson() {
             StringBuilder sb = new StringBuilder();
             sb.Append("{\"ok\":true,");
-            string repo = Repo();
+            string repo = Home();   // the JSON keys "repo" / "sameAsRepo" are what the page reads; they mean this folder
             string src = ProfilePath();
             string content = src != null && File.Exists(src) ? ReadFile(src) : null;
 
@@ -248,7 +272,7 @@ namespace StarMaster {
             if (repoContent == null) return false;
             string other = ReadFile(path);
             if (other == null) return false;
-            // compare on normalised endings: the repo holds LF and the working tree CRLF, and that
+            // compare on normalised endings: copies can differ only in LF / CRLF, and that
             // difference is a checkout artefact, not a real divergence
             return string.Equals(ToEol(repoContent, "\n"), ToEol(other, "\n"), StringComparison.Ordinal);
         }
@@ -287,7 +311,7 @@ namespace StarMaster {
         // ---- serving web\ from disk --------------------------------------------------------
         // Served from disk rather than embedded so editing the page needs no rebuild-and-release.
         public static string WebDir() {
-            string r = Repo();
+            string r = Home();
             return r == null ? null : Path.Combine(r, "web");
         }
 
@@ -337,8 +361,8 @@ namespace StarMaster {
 
         // ---- custom photos -------------------------------------------------------------------
         // Per-device photographs the user attaches in the editor: a real photo of their VKB
-        // stick instead of the blueprint line art. Stored in <repo>\photos\ next to the
-        // profile, so they travel with the repo and survive a reload - which is the whole
+        // stick instead of the blueprint line art. Stored in photos\ next to the
+        // profile, so they travel with it and survive a reload - which is the whole
         // point, since before this they lived only in memory and vanished on refresh.
         //
         // The page keys each photo by the device's VID/PID (falling back to the slot number),
@@ -350,7 +374,7 @@ namespace StarMaster {
         public const int MaxPhotoBytes = 12 * 1024 * 1024;   // a phone photo; generous
 
         public static string PhotosDir() {
-            string r = Repo();
+            string r = Home();
             return r == null ? null : Path.Combine(r, PhotosDirName);
         }
 
@@ -392,7 +416,7 @@ namespace StarMaster {
             if (bytes == null || bytes.Length == 0) return "empty photo";
             if (bytes.Length > MaxPhotoBytes) return "photo too large";
             string dir = PhotosDir();
-            if (dir == null) return "no repo path";
+            if (dir == null) return "no bindings folder";
             try {
                 Directory.CreateDirectory(dir);
                 // the page sends a bare key (no extension), so the sanitised name is the stem

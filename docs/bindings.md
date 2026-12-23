@@ -7,7 +7,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 
 | Thing | Where |
 |---|---|
-| Code: editor hosting, Save, Deploy, device photos | StarMaster: `BindsServer.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
+| Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
 | The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\`, `.backups\` | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
@@ -28,6 +28,7 @@ For the same reason the editor is not in the installer: on a PC without those fi
    the only copy off this PC. Older versions and saves that were never deployed are only in `.backups\`.
    If a target can't be backed up or written (a locked file, say), the others are still updated, and the editor shows
    an error naming what failed and what was updated.
+   Deploy checks the saved profile first; see [The check before Deploy](#the-check-before-deploy).
 4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
 5. Update the chart in the bindings folder, and add a line to the history when the reason matters.
 
@@ -60,6 +61,21 @@ There are two files per channel, and mixing them up causes most false alarms:
   message or a visible effect before trusting an action.
 - **Deploy to every channel**, not only the one being played.
 
+## The check before Deploy
+
+The editor asks `/api/binds/check` first, and lets you cancel or deploy anyway when:
+
+- pitch, yaw, roll or a strafe axis (`v_strafe_lateral`, `v_strafe_vertical`, `v_strafe_longitudinal`) has no stick axis
+  in `spaceship_movement`. A blank rebind such as `js2_ ` doesn't count as bound;
+- a bound action is in a section where an installed channel doesn't have it, and it isn't also bound in a section where
+  that channel does. So old door and port entries kept for HOTFIX give no warning;
+- something could not be checked. That is always said, never passed over.
+
+The section list comes from each channel's own `defaultProfile.xml`, inside its `Data.p4k`, so it follows every patch and
+each channel is judged by its own version. An action that only a newer channel has is not reported for an older one.
+Don't use the editor's `catalog-sc.js` for this: it says 5.0, but still lists the door and port actions in their 4.8
+sections. The check does not know about actions that exist but do nothing.
+
 ## The owner's sticks
 
 Two VKB Gladiator EVO sticks and no throttle.
@@ -86,6 +102,8 @@ other way round until at least June 2026, so older backups use the opposite numb
 | The menu won't capture a button | Unplug other controllers, then fully restart the game |
 
 ## After a game patch
+
+Deploy's check names binds whose action moved or went away. It can't see binds made in game, so also:
 
 1. Before loading anything, compare the live `actionmaps.xml` with the newest backup from before the patch. Missing
    binds usually mean actions that moved or were renamed.

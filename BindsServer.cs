@@ -334,5 +334,156 @@ namespace StarMaster {
             if (!File.Exists(full)) return null;
             try { return File.ReadAllBytes(full); } catch { return null; }
         }
+
+        // ---- custom photos -------------------------------------------------------------------
+        // Per-device photographs the user attaches in the editor: a real photo of their VKB
+        // stick instead of the blueprint line art. Stored in <repo>\photos\ next to the
+        // profile, so they travel with the repo and survive a reload - which is the whole
+        // point, since before this they lived only in memory and vanished on refresh.
+        //
+        // The page keys each photo by the device's VID/PID (falling back to the slot number),
+        // so a photo follows the physical stick even if the game renumbers the slots - the
+        // js1/js2 renumber of 2026-12-22 is exactly why slot-only keying would be wrong. Only
+        // the page knows the device data, so the keying is its job; StarMaster just stores,
+        // lists and serves named files under photos\ and never interprets the name.
+        public const string PhotosDirName = "photos";
+        public const int MaxPhotoBytes = 12 * 1024 * 1024;   // a phone photo; generous
+
+        public static string PhotosDir() {
+            string r = Repo();
+            return r == null ? null : Path.Combine(r, PhotosDirName);
+        }
+
+        // The page sends a device key (e.g. "231d-0201" or "slot-2"). Sanitise it so it can
+        // never carry a path separator or walk out of photos\. Returns null if nothing usable
+        // is left. Dots are kept (a key may contain one); everything else non-alphanumeric
+        // becomes an underscore.
+        public static string SafePhotoName(string name) {
+            if (string.IsNullOrEmpty(name)) return null;
+            StringBuilder sb = new StringBuilder();
+            foreach (char ch in name) {
+                bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
+                          || ch == '-' || ch == '_' || ch == '.';
+                sb.Append(ok ? ch : '_');
+            }
+            string s = sb.ToString().Trim('.');
+            if (s.Length == 0) return null;
+            if (s.Length > 80) s = s.Substring(0, 80);
+            return s;
+        }
+
+        // The extension to store a photo under, from the content type the browser sent for the
+        // file. Anything unrecognised is stored as webp, the format the device images use.
+        public static string PhotoExt(string contentType) {
+            string ct = (contentType ?? "").ToLowerInvariant();
+            if (ct.Contains("png")) return "png";
+            if (ct.Contains("jpeg") || ct.Contains("jpg")) return "jpg";
+            if (ct.Contains("gif")) return "gif";
+            return "webp";
+        }
+
+        // Save a photo under the device key. Replaces any existing file with the same stem but
+        // a different extension, so re-uploading as webp does not leave a stale .jpg behind.
+        // Returns null on success, else why it failed; savedFile gets the stored file name.
+        public static string SavePhoto(string name, byte[] bytes, string contentType, out string savedFile) {
+            savedFile = null;
+            string safe = SafePhotoName(name);
+            if (safe == null) return "bad photo name";
+            if (bytes == null || bytes.Length == 0) return "empty photo";
+            if (bytes.Length > MaxPhotoBytes) return "photo too large";
+            string dir = PhotosDir();
+            if (dir == null) return "no repo path";
+            try {
+                Directory.CreateDirectory(dir);
+                // the page sends a bare key (no extension), so the sanitised name is the stem
+                DeletePhotoFiles(dir, safe);
+                string file = safe + "." + PhotoExt(contentType);
+                string path = Path.Combine(dir, file);
+                string tmp = path + ".tmp";
+                File.WriteAllBytes(tmp, bytes);
+                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                savedFile = file;
+                return null;
+            } catch (Exception ex) { return ex.Message; }
+        }
+
+        // Delete every file under dir whose stem is stem (any extension). Used before a
+        // re-upload so a changed format does not leave the old file behind.
+        static void DeletePhotoFiles(string dir, string stem) {
+            try {
+                foreach (string f in Directory.GetFiles(dir)) {
+                    string fn = Path.GetFileName(f);
+                    if (string.Equals(Path.GetFileNameWithoutExtension(fn), stem, StringComparison.OrdinalIgnoreCase)) {
+                        File.Delete(f);
+                    }
+                }
+            } catch { }
+        }
+
+        // Delete a photo by device key. Deleting a key that is not stored is not an error.
+        // Returns null on success, else why it failed.
+        public static string DeletePhoto(string name) {
+            string safe = SafePhotoName(name);
+            if (safe == null) return "bad photo name";
+            string dir = PhotosDir();
+            if (dir == null || !Directory.Exists(dir)) return null;
+            try {
+                DeletePhotoFiles(dir, safe);
+                return null;
+            } catch (Exception ex) { return ex.Message; }
+        }
+
+        // The stored photos as JSON: {ok:true, photos:[{name,url,bytes},...]}. name is the file
+        // stem (the device key), url is what the page puts in an <img src>. Sorted by name so
+        // the list is stable.
+        public static string PhotosJson() {
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"ok\":true,\"photos\":[");
+            string dir = PhotosDir();
+            List<string[]> files = new List<string[]>();   // [stem, url, bytes]
+            if (dir != null && Directory.Exists(dir)) {
+                try {
+                    foreach (string f in Directory.GetFiles(dir)) {
+                        string fn = Path.GetFileName(f);
+                        string ext = (Path.GetExtension(fn) ?? "").ToLowerInvariant();
+                        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif" && ext != ".webp") continue;
+                        files.Add(new string[] {
+                            Path.GetFileNameWithoutExtension(fn),
+                            "/binds/" + PhotosDirName + "/" + fn,
+                            Bytes(f).ToString(CultureInfo.InvariantCulture)
+                        });
+                    }
+                } catch { }
+            }
+            files.Sort(delegate(string[] a, string[] b) {
+                return string.Compare(a[0], b[0], StringComparison.OrdinalIgnoreCase);
+            });
+            for (int i = 0; i < files.Count; i++) {
+                if (i > 0) sb.Append(',');
+                sb.Append("{\"name\":").Append(JStr(files[i][0]))
+                  .Append(",\"url\":").Append(JStr(files[i][1]))
+                  .Append(",\"bytes\":").Append(files[i][2])
+                  .Append('}');
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
+        // Serve the bytes of photos\<relative>, or null. Same walk-out guard as ServeWeb.
+        public static byte[] ServePhoto(string relative) {
+            string dir = PhotosDir();
+            if (dir == null) return null;
+            relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
+            if (relative.Length == 0) return null;
+            foreach (string part in relative.Split('/')) {
+                if (part == "..") return null;
+                if (part == "." || part.Length == 0) continue;
+            }
+            string full = Path.GetFullPath(Path.Combine(dir, relative.Replace('/', Path.DirectorySeparatorChar)));
+            string rootFull = Path.GetFullPath(dir);
+            if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return null;
+            if (!File.Exists(full)) return null;
+            try { return File.ReadAllBytes(full); } catch { return null; }
+        }
     }
 }

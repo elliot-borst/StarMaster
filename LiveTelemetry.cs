@@ -876,7 +876,17 @@ namespace StarMaster {
             } else {
                 body = BindsServer.ServeWeb(trimmed);
             }
-            if (body == null) { Send(c, 404, "text/plain", "not found under web\\"); return; }
+            if (body == null) {
+                // The page itself is missing and there is no web root at all: the installer was
+                // built without a bundle (no StarBinding checkout beside it) and the bindings
+                // folder has no page. Say so instead of a bare 404.
+                if ((trimmed == "" || trimmed == "index.html") && BindsServer.WebDir() == null) {
+                    Send(c, 200, "text/html; charset=utf-8", BindsServer.MissingPage());
+                    return;
+                }
+                Send(c, 404, "text/plain", "not found under web\\");
+                return;
+            }
             SendBytes(c, 200, BindsServer.ContentType(trimmed), body);
         }
         // The profile as JSON, for the page to load. The XML travels as a string; the page hands it

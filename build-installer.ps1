@@ -74,6 +74,23 @@ if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
 
+# ---- the binding editor page (v201): bundle StarBinding\web into the installer ----------
+# Friends without a StarBinding checkout get the /binds/ page from {app}\web-bundle (BindsServer
+# falls back to it when Documents\StarMaster\Bindings has no web\). Synced from the checkout
+# beside this repo on every release build. A clean clone without the checkout builds without
+# the page - the app then serves an explanatory page at /binds/ instead of a bare 404.
+$bundleWeb = $false
+$sbWeb = 'C:\GitHub\StarBinding\web'
+if (Test-Path $sbWeb) {
+    $bundleDst = Join-Path $PSScriptRoot 'web-bundle'
+    if (Test-Path $bundleDst) { Remove-Item $bundleDst -Recurse -Force }
+    Copy-Item $sbWeb $bundleDst -Recurse
+    $bundleWeb = $true
+    Write-Host 'bundled the binding editor page (web-bundle\)'
+} else {
+    Write-Warning 'C:\GitHub\StarBinding\web not found - building WITHOUT the /binds/ page'
+}
+
 # ---- installer ----
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
@@ -82,6 +99,7 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found - install from https://jrsoftware.org/isdl.php' }
 $isccArgs = @('/Q', "/DMyAppVersion=$version")
+if ($bundleWeb) { $isccArgs += '/DBundleWeb' }
 if (-not $Unsigned) {
     # Inno signs the setup AND the uninstaller with this command ($q = quote, $f = the file, quoted)
     $isccArgs += '/DSign'

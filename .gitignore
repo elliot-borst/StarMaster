@@ -7,6 +7,8 @@ Backups/
 StarMaster.exe
 StarMaster-Setup.exe
 dist/
+# The binding editor page, synced from C:\GitHub\StarBinding\web by build-installer.ps1
+web-bundle/
 
 # Scratch / temp
 _test.ps1

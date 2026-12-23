@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("199.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("199.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("200.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("200.0.0.0")]
 
 namespace StarMaster {
 
@@ -655,6 +655,14 @@ namespace StarMaster {
             Name = name; Bg = bg; Card = card; Card2 = card2; Line = line; Line2 = line2; Text = text; Dim = dim; Faint = faint; Accent = accent; Accent2 = accent2; Ink = ink; Inset = inset; GradA = gradA; GradB = gradB;
         }
         public Theme Logo(string a, string b) { LogoA = a; LogoB = b; return this; }
+        // v200: for the binding editor page, which wears the same colours. Names and hex values are ours: nothing to escape.
+        public string Json() {
+            string[] k = { "name", "bg", "card", "card2", "line", "line2", "text", "dim", "faint", "accent", "accent2", "ink", "inset", "gradA", "gradB" };
+            string[] v = { Name, Bg, Card, Card2, Line, Line2, Text, Dim, Faint, Accent, Accent2, Ink, Inset, GradA, GradB };
+            StringBuilder sb = new StringBuilder("{");
+            for (int i = 0; i < k.Length; i++) sb.Append(i > 0 ? "," : "").Append('"').Append(k[i]).Append("\":\"").Append(v[i]).Append('"');
+            return sb.Append('}').ToString();
+        }
     }
     static class Ui {
         public static SolidColorBrush B(string hex) { SolidColorBrush b = new SolidColorBrush(C(hex)); b.Freeze(); return b; }
@@ -709,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "199";
+        public const string Version = "200";
         public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -838,7 +846,7 @@ namespace StarMaster {
             // v112: a request from this PC (http://127.0.0.1:8420/api/update) checks for an update right away - used after a release
             SecondScreen.UpdateRequested = delegate { Dispatcher.BeginInvoke(new Action(delegate { CheckUpdate(false); })); };
             SecondScreen.InitLayouts(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "screens.json"));   // v171: Screen Designer layouts
-            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames;   // v119: the second screen's Controls buttons
+            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames; SecondScreen.Theme = delegate { return Ui.Current.Json(); };   // v119: the second screen's Controls buttons
             // The binding editor at /binds. It reads the shared SC-folder field live rather than
             // caching it, so changing the field in the UI changes where the editor deploys to.
             // HomeRoot/ICloudRoot are left unset: the profile and page live in StarMaster's own

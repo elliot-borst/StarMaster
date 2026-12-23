@@ -15,7 +15,7 @@ What shipped on 2026-12-23, in merge order:
 2. **The import-status line wraps on phones** (StarBinding #12) — `white-space: normal` in the 900px media query; desktop keeps its single line.
 3. **The dead `kbGameSwitchModal` is gone** (StarBinding #13) — markup, guard, wiring and Escape branch removed via builder step 29; the game select switches straight through, undo is the safety net.
 4. **Compare & Inherit is back** (StarBinding #14) — `transfer.js` ships again (builder KEEP list; its VV* globals rename via step 13), the modal is re-inserted with SC copy, and card B gained a **backup picker** fed from the vault (`addBackup` dedupes by content signature, so loading never bloats the vault). `compareProfiles` no longer rejects same-game comparisons (step 31) — that was the whole point: diff the current profile against a backup. Entry: export caret menu → Compare & Inherit. **Scope:** the comparison covers the canonical transfer actions (34 for ShadowHound); bindings without a canonical mapping are kept and the summary says "+N Star Citizen binds not covered by the comparison (not listed)". Full-coverage same-game diffing (synthetic canonicals for every action) is the natural follow-up thread — the engine rows are keyed by `canon.ACTIONS`, so it means synthesising canonical entries for unmapped SC actions and making `applyComparePlan` honour them.
-5. **The default colour theme is Violet** (StarBinding #15) — the head script defaults to Violet (the app's Orchid family) and keeps the `theme-color` meta in step with the active skin; Amber stays reachable via the picker; a saved choice always wins.
+5. **The colours are StarMaster's** (v200) — `GET /api/theme`, turned into the page's tokens by `tools/sbtheme.js`. No theme picker in the editor.
 
 The modal is also now scrollable with a sticky head/foot (`.kb-modal` overflow-y auto) — at 390x844 the compare modal's Apply button used to be clipped and unreachable.
 
@@ -27,7 +27,7 @@ All five were verified at 390x844 and 1600x1000 against a mock StarMaster, then 
 - `StarMaster/CLAUDE.md` — the release process, and the file-by-file notes.
 - `StarBinding/tools/build-veantur-bundle.py` — the builder. **32 steps** that regenerate `web/` from the upstream mirror. **Read it before touching anything in `web/`**: almost all of it is generated, and hand edits there are lost on the next build. Every patch step is strict: a missed anchor raises, it never skips silently.
 - `StarBinding/tools/sb_skins.py` — the five colour palettes (Amber is still the CSS base; Violet is applied by the head script).
-- `StarBinding/tools/starbridge.js` — the StarBridge layer: status strip, Save/Deploy, skin picker, photo store.
+- `StarBinding/tools/starbridge.js` — the StarBridge layer: Save/Deploy and channel chips in the command bar, messages, theme polling, photo store. `starbridge.css` + `sb_layout.py` — the one-screen layout and wheel zoom (`python tools/sb_layout.py web` applies them without the full builder).
 - `StarBinding/tools/sb-hardware.py` — fetches and converts the 136 device images.
 
 ## The things that will bite you

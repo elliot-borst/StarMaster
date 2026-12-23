@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("213.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("213.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("214.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("214.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "213";
+        public const string Version = "214";
         public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -733,7 +733,7 @@ namespace StarMaster {
         DispatcherTimer timer;
         // backup
         volatile string bindBackupDir;   // v205: where binds and settings backups go; null = the default (BindBackups)
-        volatile string scRootNow; TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives in the top bar
+        volatile string scRootNow; TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives on the Settings screen
         // shader cache
         TextBlock shaderStatus, shaderSizeTxt, shaderRunNote, pageFileTxt; Dropdown pfDrop; Border pfSetBtn; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
         // VFX texture-streaming CVars (section in the Shader Cache card; merged into the selected channel's user.cfg)
@@ -785,6 +785,9 @@ namespace StarMaster {
             CurrentVer = WholeVersion.Parse(Version);
             bool firstRun = !File.Exists(cfgPath);   // decided before anything can write it
             LoadConfig();
+            // v214: a new install starts with everything on; an existing config.txt is never changed. Only for the installed copy,
+            // so a loose or test copy can't add itself to Windows' start-up or write to the game's folder.
+            if (firstRun && RunningFromInstallDir()) { startMinimized = true; SetStartWithWindows(true); telAuto = true; Loaded += delegate { SaveConfig(); }; }
             // v102: one-time move of everyone's overlay show/hide hotkey to the default, Right Arrow (owner request), so it
             // can never clash with the Visor HUD toggle on Left Arrow. Later changes in the card are kept.
             if (!migrHotkeyRight) { monHotkey = "Right"; monHotkeyOn = true; migrHotkeyRight = true; Loaded += delegate { SaveConfig(); }; }
@@ -808,8 +811,9 @@ namespace StarMaster {
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.Children.Add(Header());
-            // v97: two screens share the space under the header - the dashboard cards and Game Settings (switch in the header)
+            // the screens share the space under the header (tabs in the header)
             Grid screens = new Grid { Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(screens, 1); root.Children.Add(screens);
+            setView = SettingsScreen(); screens.Children.Add(setView);   // first: the other screens read the SC folder from it
             dashView = (FrameworkElement)Cards(); screens.Children.Add(dashView);
             screens.Children.Add(GameSettingsScreen());
             Grid shell = new Grid(); shell.Children.Add(root); shell.Children.Add(BuildOverlay());
@@ -874,7 +878,7 @@ namespace StarMaster {
             // Open MINIMISED (not the Maximised set above): Application.Run() calls Show(), and a minimised +
             // off-taskbar + Hidden window never paints, so there's no maximised flash before Loaded->Hide() runs
             // (the flash could linger under post-update AV/disk load). Restore() puts it back in shownState (Maximised).
-            if (startMinimized || (App.MinimizedArg && !firstRun)) { WindowState = WindowState.Minimized; ShowInTaskbar = false; Visibility = Visibility.Hidden; Loaded += delegate { Hide(); }; }
+            if ((startMinimized || App.MinimizedArg) && !firstRun) { WindowState = WindowState.Minimized; ShowInTaskbar = false; Visibility = Visibility.Hidden; Loaded += delegate { Hide(); }; }
             if (autostart) ToggleRun();
             Loaded += delegate { ApplyOverlay(); };   // restore the over-the-game overlay if it was on last session (but ApplyOverlay keeps it off the desktop when we launch straight to the tray with no game running)
             if (monFpsOn) Loaded += delegate { System.Threading.ThreadPool.QueueUserWorkItem(delegate { FpsMon.Start(); }); };   // FPS defaults on
@@ -1051,63 +1055,69 @@ namespace StarMaster {
             ver.Inlines.Add(new Run("  ·  " + VersionDate) { Foreground = Ui.Faint, FontSize = 9.5 });
             ttl.Children.Add(ver);
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
-            // Dashboard / Game Settings
+            // v214: every screen has its own tab; the app's own settings sit behind the one at the far right
             UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
-            // the two app-wide launch settings get their own pill (v81)
-            Border lp = HeaderPill(); lp.Margin = new Thickness(12, 0, 0, 0);
-            StackPanel lpRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            lpRow.Children.Add(LaunchToggleRow(startMinimized, "Start minimised", delegate (bool v) { startMinimized = v; }));
-            StackPanel sww = LaunchToggleRow(StartWithWindowsOn(), "Start with Windows", delegate (bool v) { SetStartWithWindows(v); });
-            sww.Margin = new Thickness(18, 0, 0, 0); lpRow.Children.Add(sww);
-            // v104: the game-telemetry switch on the main page too (same setting as Game Settings > Telemetry, kept in sync)
-            StackPanel tel = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 0, 0, 0), ToolTip = "Star Citizen's local telemetry service - live flight data for HUDs and second screens. Details: Game Settings > Telemetry." };
-            tel.Children.Add(Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet));
-            tel.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Dim, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            lpRow.Children.Add(tel);
-            lp.Child = lpRow; DockPanel.SetDock(lp, Dock.Left); d.Children.Add(lp);
-            // shared SC-folder field (used by Backup + StarStrings; was duplicated in both cards)
-            Border scSec = HeaderPill(); scSec.Margin = new Thickness(12, 0, 0, 0); scSec.Padding = new Thickness(14, 0, 6, 0);
-            StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            scRow.Children.Add(new TextBlock { Text = "Star Citizen Directory", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+            Border st = HeaderPill(); st.Padding = new Thickness(3); scrTabs["Settings"] = ScreenTab("⚙  Settings", delegate { ShowScreen("Settings"); }); st.Child = scrTabs["Settings"];
+            DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
+            // hands-off update status line: only there while an update installs itself, is blocked, or (a loose copy) is available
+            updateNotice = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
+            updateNotice.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
+            updateNoticeText = new TextBlock { Text = "", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480 };
+            updateNotice.Children.Add(updateNoticeText);
+            updateNotice.MouseLeftButtonUp += delegate { if (portableUpdate != null) OpenPage(portableUpdate); };
+            DockPanel.SetDock(updateNotice, Dock.Right); d.Children.Add(updateNotice);
+            StyleScreenTabs("Dashboard");
+            return d;
+        }
+        // ---------- Settings (v214): what used to fill the top bar. Built before the other screens, which read scRoot. ----------
+        FrameworkElement SettingsScreen() {
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), Width = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+            StackPanel s = new StackPanel();
+            s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+
+            StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal };
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
-            scRootNow = scRoot.Text.Trim(); scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); };
+            scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; };
             // v83: pick-only - the path comes from the Explorer folder picker, so it's always a real directory
             // v84: plain display text (no box, not clickable) - Browse... is the way to change it
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);
-            scRoot.FontFamily = Ui.Font; scRoot.FontSize = 11; scRoot.Foreground = Ui.Text;
+            scRoot.FontFamily = Ui.Font; scRoot.FontSize = 11.5; scRoot.Foreground = Ui.Text; scRoot.MaxWidth = 400;
             scRow.Children.Add(scRoot);
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
-            browse.Padding = new Thickness(12, 4, 12, 4); browse.Margin = new Thickness(36, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center; ((TextBlock)browse.Child).FontSize = 10.5;
+            browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
             scRow.Children.Add(browse);
-            scSec.Child = scRow; DockPanel.SetDock(scSec, Dock.Left); d.Children.Add(scSec);
-            updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtn.VerticalAlignment = VerticalAlignment.Center; updBtnLbl = (TextBlock)updBtn.Child; updBtn.Height = PillH; updBtn.Padding = new Thickness(16, 0, 16, 0); updBtn.CornerRadius = new CornerRadius(12); updBtnLbl.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(updBtn, Dock.Right); d.Children.Add(updBtn);
-            // hands-off update status line in the top row; shown instead of the Check button while an
-            // update downloads + installs itself (no Download/Later buttons - it's a status, not a prompt)
-            updateNotice = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
-            updateNotice.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            updateNoticeText = new TextBlock { Text = "", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            updateNotice.Children.Add(updateNoticeText);
-            DockPanel.SetDock(updateNotice, Dock.Right); d.Children.Add(updateNotice);
+            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow));
+
+            s.Children.Add(SettingRow("Start with Windows", "Opens StarMaster when you sign in.", Toggle(StartWithWindowsOn(), delegate (bool v) { SetStartWithWindows(v); })));
+            s.Children.Add(SettingRow("Start minimised", "Opens in the tray, next to the clock.", Toggle(startMinimized, delegate (bool v) { startMinimized = v; SaveConfig(); })));
+            // the same setting as on the Telemetry tab, kept in sync by TelRefresh
+            s.Children.Add(SettingRow("Game telemetry", "Live flight data for second screens and voice alerts. More on the Telemetry tab.", Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet)));
+
             // colour theme picker (v91) - switches live, no restart
-            Border thp = HeaderPill(); thp.Margin = new Thickness(0, 0, 12, 0); thp.Padding = new Thickness(14, 0, 6, 0);
-            StackPanel thr = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            thr.Children.Add(new TextBlock { Text = "Theme", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            thr.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Ui.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            StackPanel thr = new StackPanel { Orientation = Orientation.Horizontal };
+            thr.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Ui.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             string[] tn = new string[Ui.Themes.Length]; for (int i = 0; i < tn.Length; i++) tn[i] = Ui.Themes[i].Name;
-            Dropdown th = new Dropdown(tn, Ui.Current.Name, 124); th.BorderThickness = new Thickness(0); th.Background = Brushes.Transparent;
+            Dropdown th = new Dropdown(tn, Ui.Current.Name, 160);
             th.OnChange = delegate (string v) { Ui.ApplyTheme(Ui.FindTheme(v)); RefreshAppIcons(); SaveConfig(); };
             thr.Children.Add(th);
-            thp.Child = thr; DockPanel.SetDock(thp, Dock.Right); d.Children.Add(thp);
-            return d;
+            s.Children.Add(SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
+
+            updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
+            s.Children.Add(SettingRow("Updates", "New versions install by themselves. This checks right now.", updBtn));
+            card.Child = s; return card;
+        }
+        UIElement SettingRow(string label, string help, FrameworkElement control) {
+            Grid g = new Grid { MinHeight = 34 };
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            StackPanel t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
+            t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = 12.5 });
+            t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            g.Children.Add(t);
+            control.HorizontalAlignment = HorizontalAlignment.Left; control.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(control, 1); g.Children.Add(control);
+            return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 13, 0, 13), Child = g };
         }
         Border HeaderPill() { return new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(12), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }; }
-        StackPanel LaunchToggleRow(bool on, string label, Action<bool> changed) {
-            StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            s.Children.Add(Toggle(on, changed));
-            s.Children.Add(new TextBlock { Text = label, Foreground = Ui.Dim, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            return s;
-        }
-
         // ---------- in-app modal overlay (replaces every OS popup / MessageBox) ----------
         UIElement BuildOverlay() {
             overlayHost = new Grid { Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x06, 0x08, 0x0f)), Visibility = Visibility.Collapsed };
@@ -1269,7 +1279,7 @@ namespace StarMaster {
             int preVal = CVars.Clamp(cvPreDef, cvPreload ? 1 : 0);
             string channelRoot, cfg;
             try { channelRoot = Path.Combine(scRoot.Text.Trim(), cvChannel.Value); cfg = Path.Combine(channelRoot, "user.cfg"); }
-            catch { shaderStatus.Text = "SC folder path is invalid - fix it in the top bar (no quotes)"; shaderStatus.Foreground = Ui.Warn; return; }   // e.g. a pasted Explorer "Copy as path" with quotes - Path.Combine throws, don't crash
+            catch { shaderStatus.Text = "SC folder path is invalid - fix it in Settings (no quotes)"; shaderStatus.Foreground = Ui.Warn; return; }   // e.g. a pasted Explorer "Copy as path" with quotes - Path.Combine throws, don't crash
             if (!Directory.Exists(channelRoot)) { shaderStatus.Text = "channel not found: " + channelRoot; shaderStatus.Foreground = Ui.Warn; return; }
             ShowConfirm("Apply VFX streaming tweaks", "Writes to:\n\n" + cfg + "\n\n" + cvMipsDef.Name + " = " + mipsVal + "\n" + cvPreDef.Name + " = " + preVal + "\n\nYour other user.cfg settings are kept (existing lines updated in place). Takes effect on the next game launch.", "Apply", delegate {
                 if (ScRunning()) { shaderStatus.Text = "close Star Citizen first - user.cfg is only read at launch"; shaderStatus.Foreground = Ui.Warn; return; }   // re-check: the game may have launched while the confirm sat open
@@ -2350,9 +2360,10 @@ namespace StarMaster {
                 // don't publish a portable build at all, but the guard stays: a loose copy - an old portable,
                 // a dev build, one on a USB stick - must NOT be silently installed over, because the silent
                 // install would replace the INSTALLED copy and leave THIS exe stale, re-triggering every
-                // launch. Flip the header button to the Releases page instead.
+                // launch. Point the header and the Check button at the Releases page instead.
                 portableUpdate = info;
                 SetUpdBtn("↑  " + info.Tag + " available - open Releases", Ui.Accent);
+                ShowUpdateStatus(info.Tag + " available - open Releases"); updateNotice.Cursor = Cursors.Hand;
                 return;
             }
             updating = true;
@@ -2382,12 +2393,11 @@ namespace StarMaster {
                 }));
             });
         }
-        // the status line lives where the Check button was (which hides to make room)
         void ShowUpdateStatus(string text) {
             if (updateNotice == null || updateNoticeText == null) return;
-            updateNoticeText.Text = text;
+            updateNoticeText.Text = text; updateNoticeText.ToolTip = text;
+            if (portableUpdate == null) SetUpdBtn("↻  Check for updates", Ui.Text);   // the check itself is done
             updateNotice.Visibility = Visibility.Visible;
-            if (updBtn != null) updBtn.Visibility = Visibility.Collapsed;
         }
         void OpenPage(Updater.Info info) { Elevate.OpenUrl(info != null && info.PageUrl != null ? info.PageUrl : Updater.ReleasesPage); }
         // start-with-Windows is managed in-app (per-user HKCU Run key - the silent installer can't ask)
@@ -2500,7 +2510,7 @@ namespace StarMaster {
                     string ln = line.Trim(); if (ln.Length == 0 || ln.StartsWith("#")) continue;
                     if (line.StartsWith("ovr=")) { LocOverride o = LocOverrides.Decode(line.Substring(4).TrimEnd('\r', '\n')); if (o != null) overrides.Add(o); continue; }   // before the '|' command-row test: a name may contain '|'
                     if (ln.IndexOf('|') >= 0) { string[] f = ln.Split('|'); if (f.Length >= 7) { Cmd c = new Cmd(); c.Label = f[0]; c.Shift = f[1] == "1"; c.Ctrl = f[2] == "1"; c.Alt = f[3] == "1"; c.Key = f[4]; int iv; int.TryParse(f[5], out iv); c.Interval = iv < 1 ? 1 : (iv > 3600 ? 3600 : iv); c.Enabled = f[6] == "1"; commands.Add(c); } }
-                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (v.Length > 0) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (v.Length > 0) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (v.Length > 0) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
+                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (v.Length > 0) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (v.Length > 0) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (v.Length > 0) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
                 }
             } catch { }
             // Always-present locked defaults: back-fill any that are missing (incl. for users upgrading from a pre-v4 config that only had Wipe Visor) and mark existing ones locked so they can't be deleted.
@@ -2549,6 +2559,7 @@ namespace StarMaster {
                 sb.AppendLine("mon_hotkey=" + monHotkey);
                 sb.AppendLine("migr_hotkey_right=" + (migrHotkeyRight ? "1" : "0"));
                 sb.AppendLine("visor_auto=" + visorAutoDone);
+                if (telAuto) sb.AppendLine("tel_auto=1");
                 sb.AppendLine("bind_backups=" + bindBackupDir); sb.AppendLine("doors_auto=" + doorsAutoDone); sb.AppendLine("ahud_auto=" + ahudAutoDone); sb.AppendLine("mfd_auto=" + mfdAutoDone);
                 sb.AppendLine("screen_on=" + (screenOn ? "1" : "0"));
                 VoiceSaveConfig(sb);
@@ -2639,7 +2650,7 @@ namespace StarMaster {
             if (fire && cb != null) cb(val);
         }
         public int Val { get { return val; } }
-        public void SetVal(int pct) { Apply(pct, false); }   // programmatic set, no callback (v97 Game Settings)
+        public void SetVal(int pct) { Apply(pct, false); }   // programmatic set, no callback (v97 Graphics)
     }
 
     // the over-the-game OSD: a borderless, always-on-top, transparent window. Draggable; "lock" makes it click-through (WS_EX_TRANSPARENT) so clicks pass to the game.

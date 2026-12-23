@@ -21,7 +21,7 @@ namespace StarMaster {
         static string Root() {
             string r = ScRoot == null ? null : ScRoot();
             if (string.IsNullOrEmpty(r)) r = BindsServer.DefaultScRoot;
-            if (!Directory.Exists(r)) throw new ToolError("The Star Citizen folder " + r + " doesn't exist. Set the right one in StarMaster (Star Citizen Directory, in the top bar).");
+            if (!Directory.Exists(r)) throw new ToolError("The Star Citizen folder " + r + " doesn't exist. Set the right one in StarMaster (Settings, top right > Star Citizen folder).");
             return r;
         }
         // LIVE first, then by name

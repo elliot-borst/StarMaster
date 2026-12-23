@@ -147,7 +147,6 @@ namespace StarMaster {
             foreach (TextBlock m in new[] { kbCurrent, kbClash, kbStatus }) { m.FontSize = 11; m.TextWrapping = TextWrapping.Wrap; m.Margin = new Thickness(0, 6, 0, 0); m.Visibility = Visibility.Collapsed; msgs.Children.Add(m); }
             FrameworkElement visor = BindRow("Visor HUD", "Shows or hides your visor HUD in the game. The game has this but gives it no key. Change it while the game is closed; your old binds are backed up first.", kbOn, kbKey, msgs);
             visor.ToolTip = "In the game: Keybindings \u203a \u201c[Experimental] VR - Visor Toggle On / Off\u201d (" + Keybinds.VisorAction + "). Saved for the version picked on the right.";
-            s.Children.Add(visor);
 
             // v102: the same setting as on the Overlay tab
             hkKbDrop = new Dropdown(HotkeyChoices, HkLabel(monHotkey), 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
@@ -159,8 +158,9 @@ namespace StarMaster {
             s.Children.Add(BindRow("Hide chat when you spawn in", "The game always starts with chat on. StarMaster presses your chat key (F12 by default) once, a few seconds after you load in. Needs game telemetry.",
                 Toggle(spawnChatOff, delegate (bool v) { spawnChatOff = v; SpawnChanged(); }), null, null));
             spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Text = spawnLast, Visibility = spawnLast.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
-            s.Children.Add(BindRow("Hide visor HUD when you spawn in", "The same for the visor HUD, with the Visor HUD key above. Needs game telemetry.",
+            s.Children.Add(BindRow("Hide visor HUD when you spawn in", "The same for the visor HUD, with the Visor HUD key below. Needs game telemetry.",
                 Toggle(spawnHudOff, delegate (bool v) { spawnHudOff = v; SpawnChanged(); }), null, spawnStatus));
+            s.Children.Add(visor);   // last (owner)
 
             // The full editor is served from StarMaster's bindings folder. Nothing here
             // pointed at it, so the only way to find the page was to already know the address.
@@ -283,19 +283,24 @@ namespace StarMaster {
             s.Children.Add(new TextBlock { Text = "StarMaster MCP", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "An MCP server  \u00b7  lets Claude read and change your Star Citizen binds", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "MCP is how Claude connects to other apps. Add this server once, then just ask: \u201cWhat does button 3 do?\u201d, \u201cDo any of my binds clash?\u201d, \u201cPut landing gear on the pinky button.\u201d Claude shows you every change before it saves, and backs up your old binds first." });
+                Text = "MCP is how Claude connects to other apps. Add this server once, then just ask: \u201cWhat does button 3 do?\u201d, \u201cDo any of my binds clash?\u201d, \u201cPut landing gear on the pinky button.\u201d Claude shows you every change before it saves, and backs up your old binds first. You only need one of these: the one for the Claude you use." });
             string cmd = "claude mcp add --scope user starmaster -- \"" + exe + "\"";
             TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Action<string, bool> say = delegate (string t, bool ok) { st.Text = t; st.Foreground = ok ? Ui.Good : Ui.Warn; };
-            Func<string, string, Border, UIElement> way = delegate (string app, string how, Border btn) {   // the step on the left, its button on the right
+            Func<string, string, Border, TextBlock, UIElement> way = delegate (string app, string how, Border btn, TextBlock state) {   // the step on the left, its button on the right
                 TextBlock t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center };
                 t.Inlines.Add(new Run(app) { Foreground = Ui.Text, FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new Run("  \u00b7  " + how));
+                state.FontSize = 11; state.Margin = new Thickness(0, 4, 0, 0); StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; left.Children.Add(t); left.Children.Add(state);
                 btn.Padding = new Thickness(14, 8, 14, 8); btn.MinWidth = 140; btn.Margin = new Thickness(14, 0, 0, 0); btn.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(btn, Dock.Right);
-                DockPanel d = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; d.Children.Add(btn); d.Children.Add(t); return d;
+                DockPanel d = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; d.Children.Add(btn); d.Children.Add(left); return d;
             };
-            Border file = Btn("Show the file", Ui.AccentGrad(), Ui.Ink, true, delegate {
+            Border file = Btn("Add to Claude", Ui.AccentGrad(), Ui.Ink, true, delegate {
                 if (!File.Exists(ext)) { say("StarMaster.mcpb is missing from " + dir + ". Install StarMaster again.", false); return; }
-                try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Drag StarMaster.mcpb into Claude's Extensions page.", true); } catch (Exception ex) { say("Could not open the folder: " + ex.Message, false); }
+                try {
+                    string app = ClaudeLink.DesktopExe();
+                    if (app != null) { Elevate.RunAsUser(app, "\"" + ext + "\"", "Add StarMaster to Claude.lnk"); say("Claude is opening. Press Install when it asks.", true); return; }
+                    System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Couldn't find the Claude desktop app. If you have it, open its Settings \u203a Desktop app \u203a Extensions and drag StarMaster.mcpb in.", false);
+                } catch (Exception ex) { say("Could not open Claude: " + ex.Message, false); }
             });
             Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {
                 if (!File.Exists(exe)) { say("StarMasterMcp.exe is missing from " + dir + ". Install StarMaster again.", false); return; }
@@ -304,9 +309,25 @@ namespace StarMaster {
             // the command itself, selectable; wraps instead of scrolling
             Border box = new Border { Margin = new Thickness(0, 10, 0, 0), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8, 10, 8),
                 Child = new TextBox { Text = cmd, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = 11 } };
-            s.Children.Add(way("Claude desktop app", "open Settings \u203a Extensions and drag this file in.", file));
-            s.Children.Add(way("Claude Code", "run this command once in a terminal, then restart Claude Code.", copy)); s.Children.Add(box);
-            s.Children.Add(st); return s;
+            s.Children.Add(way("Claude desktop app", "press Add, then Install in Claude.", file, claudeDesktop = new TextBlock()));
+            s.Children.Add(way("Claude Code", "run this command once in a terminal, then restart Claude Code.", copy, claudeCode = new TextBlock())); s.Children.Add(box);
+            s.Children.Add(st);
+            // looks again while the tab is open, so the light changes by itself once Claude has it
+            DispatcherTimer look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) }; look.Tick += delegate { ClaudeRefresh(); };
+            s.IsVisibleChanged += delegate { if (s.IsVisible) { ClaudeRefresh(); look.Start(); } else look.Stop(); };
+            return s;
+        }
+        TextBlock claudeDesktop, claudeCode; bool claudeBusy;
+        void ClaudeRefresh() {
+            if (claudeBusy) return; claudeBusy = true;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                ClaudeLink.State d = ClaudeLink.Desktop(), c = ClaudeLink.Code();
+                Dispatcher.BeginInvoke(new Action(delegate { claudeBusy = false; ClaudeShow(claudeDesktop, d); ClaudeShow(claudeCode, c); }));
+            });
+        }
+        static void ClaudeShow(TextBlock t, ClaudeLink.State s) {
+            t.Text = "\u25cf  " + (s == ClaudeLink.State.Yes ? "Added" : s == ClaudeLink.State.Off ? "Added, but switched off in Claude" : s == ClaudeLink.State.Unknown ? "Couldn't check" : "Not added");
+            t.Foreground = s == ClaudeLink.State.Yes ? (Brush)Ui.Good : s == ClaudeLink.State.Off ? Ui.Warn : Ui.Faint;
         }
         TextBlock kbEditorStatus;
         // Says what the editor would actually find, so a dead link is visible before it is clicked.

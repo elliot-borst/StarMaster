@@ -63,7 +63,7 @@ $csc = "$fw\csc.exe"
     /reference:"$fw\WPF\PresentationFramework.dll" /reference:"$fw\WPF\PresentationCore.dll" /reference:"$fw\WPF\WindowsBase.dll" `
     /reference:"$fw\System.Xaml.dll" /reference:System.Core.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:lib\LibreHardwareMonitorLib.dll `
-    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindBackups.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs BindsChange.cs BindLog.cs JsonCheck.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-left.svg,StarMaster.StickLeft.svg /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-right.svg,StarMaster.StickRight.svg
+    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindBackups.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs BindsChange.cs BindLog.cs ClaudeLink.cs JsonCheck.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-left.svg,StarMaster.StickLeft.svg /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-right.svg,StarMaster.StickRight.svg
 if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
 if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'StarMaster.exe') }   # before ISCC embeds it
 
@@ -82,10 +82,14 @@ try {
     $w = New-Object IO.StreamWriter($zip.CreateEntry('manifest.json').Open())
     $w.Write((Get-Content (Join-Path $PSScriptRoot 'mcp-manifest.json') -Raw).Replace('"0.0.0"', "`"$version.0.0`"")); $w.Dispose()
     [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe'), 'server/StarMasterMcp.exe') | Out-Null
+    # the logo Claude shows: the 256 px picture inside StarMaster.ico (its first entry, already a PNG)
+    $ico = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'StarMaster.ico')); $len = [BitConverter]::ToInt32($ico, 14); $at = [BitConverter]::ToInt32($ico, 18)
+    if ($ico[6] -ne 0 -or $ico[$at] -ne 0x89) { throw 'StarMaster.ico does not start with a 256 px PNG' }
+    $w = $zip.CreateEntry('icon.png').Open(); $w.Write($ico, $at, $len); $w.Dispose()
 } finally { $zip.Dispose() }
 
 # ---- tests (dependency-free runner; a failure stops the release build) ----
-& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs TestsVoice.cs Tests.cs
+& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs TestsVoice.cs Tests.cs
 if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }

@@ -7,6 +7,7 @@
   "long_description": "Ask in plain English what a button does, what an action is bound to, which binds clash and which buttons are free. It can also change your binds: it shows you what will change first, backs up the old ones, and needs the game closed. Needs StarMaster installed; it stays up to date with StarMaster.",
   "author": { "name": "Elliot Borst", "url": "https://github.com/elliot-borst/StarMaster" },
   "homepage": "https://github.com/elliot-borst/StarMaster",
+  "icon": "icon.png",
   "license": "GPL-3.0",
   "keywords": ["star citizen", "keybindings", "joystick"],
   "server": {

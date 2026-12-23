@@ -59,6 +59,23 @@ namespace StarMaster {
         }
         static int failed = 0, passed = 0;
 
+        static void ClaudeLinkTests() {   // v218
+            string d = Path.Combine(Path.GetTempPath(), "sm-claude-" + Guid.NewGuid().ToString("N")), id = "local.mcpb.elliot-borst.starmaster", ext = Path.Combine(d, "Claude Extensions", id), set = Path.Combine(d, "Claude Extensions Settings"), cc = Path.Combine(d, ".claude.json"), cfg = Path.Combine(d, "claude_desktop_config.json");
+            Func<ClaudeLink.State> desk = delegate { return ClaudeLink.Desktop(new[] { Path.Combine(d, "nowhere"), d }); };
+            string ours = "{\"mcpServers\":{\"x\":{\"command\":\"C:\\\\a b\\\\StarMasterMcp.exe\"}}}";
+            try {
+                Directory.CreateDirectory(d); Check(desk() == ClaudeLink.State.No && ClaudeLink.Code(cc) == ClaudeLink.State.No, "claude: nothing there = not added");
+                Directory.CreateDirectory(ext); Check(desk() == ClaudeLink.State.No, "claude: an empty folder left behind = not added");
+                File.WriteAllText(Path.Combine(ext, "manifest.json"), "{}"); Check(desk() == ClaudeLink.State.Yes, "claude: extension installed = added");
+                Directory.CreateDirectory(set); File.WriteAllText(Path.Combine(set, id + ".json"), "{\n  \"isEnabled\": false\n}"); Check(desk() == ClaudeLink.State.Off, "claude: extension switched off");
+                File.WriteAllText(Path.Combine(set, id + ".json"), "{\"isEnabled\":true}"); Check(desk() == ClaudeLink.State.Yes, "claude: extension switched on");
+                Directory.Delete(ext, true); Check(desk() == ClaudeLink.State.No, "claude: extension removed");
+                File.WriteAllText(cfg, ours); Check(desk() == ClaudeLink.State.Yes, "claude: added to the desktop app by hand");
+                File.WriteAllText(cc, "{\"mcpServers\":{\"starmaster\":{\"command\":\"other.exe\"}},\"projects\":{\"C:/p\":" + ours + "}}"); Check(ClaudeLink.Code(cc) == ClaudeLink.State.No, "claude: another server, or one project only = not added");
+                File.WriteAllText(cc, ours); Check(ClaudeLink.Code(cc) == ClaudeLink.State.Yes, "claude: command run = added");
+                File.WriteAllText(cc, "{\"mcpServers\":"); Check(ClaudeLink.Code(cc) == ClaudeLink.State.Unknown, "claude: half-written file = couldn't check");
+            } finally { try { Directory.Delete(d, true); } catch { } }
+        }
         static void Check(bool ok, string name) {
             if (ok) { passed++; return; }
             failed++; Console.WriteLine("FAIL  " + name);
@@ -705,6 +722,7 @@ namespace StarMaster {
             File.Delete(unsignedExe);
             Check(!Signing.VerifyOwnerSigned(unsignedExe, out why, out definite) && !definite, "signing: missing file rejected, retryable");
 
+            ClaudeLinkTests();
             EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
             VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)

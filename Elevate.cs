@@ -308,7 +308,7 @@ namespace StarMaster {
         public static string AppArgs(string url, string dir) { return "--user-data-dir=\"" + Path.Combine(dir, "browser") + "\" --no-first-run --no-default-browser-check --start-maximized --app=" + url; }
         public static void OpenApp(string url) {
             try {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, "StarMaster bindings.lnk"), args = AppArgs(url, dir);
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), args = AppArgs(url, dir);
                 string exe = null;
                 foreach (string v in new string[] { "ProgramFiles(x86)", "ProgramFiles", "LocalAppData" })
                     foreach (string p in new string[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }) {
@@ -316,9 +316,14 @@ namespace StarMaster {
                         if (exe == null && f != null && File.Exists(f)) exe = f;
                     }
                 if (exe == null) { OpenUrl(url); return; }
-                if (!IsAdmin()) { Process.Start(exe, args); return; }
-                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, args); OpenUrl(lnk);
+                RunAsUser(exe, args, "StarMaster bindings.lnk");
             } catch { OpenUrl(url); }
+        }
+        // Starts a program with arguments, never as admin (see above for the shortcut)
+        public static void RunAsUser(string exe, string args, string shortcut) {
+            if (!IsAdmin()) { Process.Start(exe, args); return; }
+            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, shortcut);
+            Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, args); OpenUrl(lnk);
         }
         public static void WriteShortcut(string lnk, string exe, string args) {
             const System.Reflection.BindingFlags Call = System.Reflection.BindingFlags.InvokeMethod, Set = System.Reflection.BindingFlags.SetProperty;

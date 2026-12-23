@@ -19,7 +19,8 @@ is not the deployed profile until you load that in the game. Connect it from Gam
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
 the parts are rewritten.
-For the same reason the editor is not in the installer: on a PC without those files the Keybinds tab says so.
+For the same reason the editor is not in public installers (owner decision, 2026-12-23): never release a build made with
+`build-installer.ps1 -WithEditor` until the authors have licensed it. On a PC without those files the Keybinds tab says so.
 
 ## Changing a bind
 

@@ -14,7 +14,7 @@ namespace StarMaster {
         static int Main() {
             string dir = AppDomain.CurrentDomain.BaseDirectory;
             if (!Console.IsInputRedirected) {   // someone double-clicked it
-                Console.WriteLine("This is the part of StarMaster that Claude talks to. Claude starts it by itself.\nTo connect it: StarMaster > Game Settings > Keybinds.\n\nPress Enter to close.");
+                Console.WriteLine("This is the part of StarMaster that Claude talks to. Claude starts it by itself.\nTo connect it: StarMaster > Keybinds.\n\nPress Enter to close.");
                 Console.ReadLine(); return 0;
             }
             string config = Path.Combine(dir, "config.txt");

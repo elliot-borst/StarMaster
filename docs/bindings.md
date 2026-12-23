@@ -17,7 +17,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 the game's own files, for every player, with or without the editor. It reads the binds the game is using
 (`actionmaps.xml`). Its `change_binds` tool goes through the same code as Save to game: preview, the player agrees, backup,
 profile first (if there is one), then the game, only while the game is closed. Its stick numbers are the game file's, which
-may differ from the profile's. Connect it from Game Settings > Keybinds.
+may differ from the profile's. Connect it from the Keybinds tab.
 
 **What changed, and when (v206):** `bind-changes.log` in the bindings folder has one row per changed bind: when, version,
 action, before -> after, who (the editor, Claude, StarMaster, a restored backup, or in the game itself), and the action's
@@ -31,7 +31,7 @@ For the same reason the editor is not in public installers (owner decision, 2026
 
 ## Changing a bind
 
-1. Close Star Citizen. In the new editor (Game Settings > Keybinds > **Try the new editor**), pick the version at the top
+1. Close Star Citizen. In the new editor (Keybinds tab > **Try the new editor**), pick the version at the top
    and change the bind.
 2. **Save to game.** It saves the profile, then merges it into that version's live `actionmaps.xml`, ready for the next
    start. No Load in the game's menu. The profile wins; binds only the game has stay; anything else that would change is
@@ -47,7 +47,7 @@ Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound
 doesn't list; Save to game doesn't.
 
 **Backups**: every file is copied before it is changed, into `Documents\StarMaster\Backups\Bindings` or the folder chosen
-under Game Settings > Keybinds. The newest 50 of each kind are kept. **Restore** there puts one back.
+on the Keybinds tab. The newest 50 of each kind are kept. **Restore** there puts one back.
 
 There are two files per channel, and mixing them up causes most false alarms:
 

@@ -11,7 +11,7 @@ using System.Windows.Media;
 using Path = System.IO.Path;
 
 namespace StarMaster {
-    // v146: Game Settings > Voice Alerts - SC Betty's window (betty/ui.py) in StarMaster: an on/off switch, the master
+    // v146: the Voice Alerts tab - SC Betty's window (betty/ui.py) in StarMaster: an on/off switch, the master
     // volume, a live status line, and per callout a mute, a 0-200 % volume and a Test button. No scrolling (user rule):
     // the 38 callouts sit in four columns, and the Graphics side panel is hidden on this tab to make room.
     public partial class MainWindow {
@@ -112,7 +112,7 @@ namespace StarMaster {
                 Grid.SetColumn(col, c); cols.Children.Add(col);
             }
             root.Children.Add(cols);
-            TextBlock note = Note("Needs Game telemetry switched on (Telemetry tab, or the switch in the top bar). Turn off the in-game ship computer voice if you don't want to hear both. Ground warnings switch themselves off on foot, in a gunner seat, in ground vehicles and while landing.");
+            TextBlock note = Note("Needs Game telemetry switched on (Telemetry tab, or Settings). Turn off the in-game ship computer voice if you don't want to hear both. Ground warnings switch themselves off on foot, in a gunner seat, in ground vehicles and while landing.");
             note.Margin = new Thickness(0, 10, 0, 0); Grid.SetRow(note, 2); root.Children.Add(note);
             card.Child = root;
             return card;

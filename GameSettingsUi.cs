@@ -12,13 +12,13 @@ using System.Windows.Threading;
 using Path = System.IO.Path;
 
 namespace StarMaster {
-    // v97: the Game Settings screen - edits Star Citizen's attributes.xml before launch (the in-game menu is bad).
-    // No scrolling anywhere: header switch (Dashboard / Game Settings) -> category tabs -> sub-tabs -> one card of
+    // v97: the Graphics screen - edits Star Citizen's attributes.xml before launch (the in-game menu is bad).
+    // No scrolling anywhere: header tabs (v214: one per screen, no menu inside a menu) -> sub-tabs -> one card of
     // settings in two columns, plus a fixed "Will be written" panel. Locked while the game runs (it rewrites the
     // file on exit); a backup is taken before every save and only the changed values are rewritten.
     public partial class MainWindow {
-        FrameworkElement dashView; Grid gsView;
-        Border scrDash, scrGs;
+        FrameworkElement dashView, setView; Grid gsView;
+        readonly Dictionary<string, Border> scrTabs = new Dictionary<string, Border>();
         Dropdown gsChannel;
         string gsPath; DateTime gsStamp;
         Dictionary<string, string> gsOrig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -34,34 +34,40 @@ namespace StarMaster {
 
 
         // ---------- header switch ----------
+        // one tab per screen (v214; was Dashboard / Game Settings with a second row of tabs inside)
         UIElement ScreenSwitch() {
             Border pill = HeaderPill(); pill.Padding = new Thickness(3); pill.Margin = new Thickness(22, 0, 0, 0);
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            scrDash = ScreenTab("Dashboard", delegate { ShowScreen(false); });
-            scrGs = ScreenTab("Game Settings", delegate { ShowScreen(true); });
-            s.Children.Add(scrDash); s.Children.Add(scrGs);
-            pill.Child = s; StyleScreenTabs(false); return pill;
+            foreach (string n in new[] { "Dashboard", "Graphics", "Keybinds", "Telemetry", "Voice Alerts" }) {
+                string name = n; Border b = ScreenTab(name, delegate { ShowScreen(name); });
+                scrTabs[name] = b; s.Children.Add(b);
+            }
+            pill.Child = s; return pill;
         }
         Border ScreenTab(string text, Action onClick) {
-            Border b = new Border { Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
-                Child = new TextBlock { Text = text, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center } };
+            Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
+                Child = new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } };
             b.MouseLeftButtonUp += delegate { onClick(); };
             return b;
         }
-        void StyleScreenTabs(bool gs) {
-            Border[] bs = { scrDash, scrGs };
-            for (int i = 0; i < 2; i++) {
-                bool on = (i == 1) == gs; TextBlock t = (TextBlock)bs[i].Child;
-                bs[i].Background = on ? (Brush)Ui.AccentGrad() : Brushes.Transparent;
+        void StyleScreenTabs(string name) {
+            foreach (KeyValuePair<string, Border> kv in scrTabs) {
+                bool on = kv.Key == name; TextBlock t = (TextBlock)kv.Value.Child;
+                kv.Value.Background = on ? (Brush)Ui.AccentGrad() : Brushes.Transparent;
                 t.Foreground = on ? Ui.Ink : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
         }
-        void ShowScreen(bool gs) {
+        void ShowScreen(string name) {
             if (dashView == null || gsView == null) return;
-            dashView.Visibility = gs ? Visibility.Collapsed : Visibility.Visible;
+            bool dash = name == "Dashboard", set = name == "Settings", gs = !dash && !set;
+            dashView.Visibility = dash ? Visibility.Visible : Visibility.Collapsed;
+            setView.Visibility = set ? Visibility.Visible : Visibility.Collapsed;
             gsView.Visibility = gs ? Visibility.Visible : Visibility.Collapsed;
-            StyleScreenTabs(gs);
-            if (gs) { if (GsChangeCount() == 0) GsLoad(); GsStatus(); gsTimer.Start(); } else gsTimer.Stop();
+            StyleScreenTabs(name);
+            if (set) TelRefresh();
+            if (!gs) { gsTimer.Stop(); return; }
+            SelectCategory(name);
+            if (GsChangeCount() == 0) GsLoad(); GsStatus(); gsTimer.Start();
         }
 
         // ---------- the screen ----------
@@ -74,8 +80,7 @@ namespace StarMaster {
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            UIElement cats = CategoryTabs(); main.Children.Add(cats);
-            StackPanel subs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 14) };
+            StackPanel subs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
             foreach (string t in GameSettings.Tabs) subs.Children.Add(SubTab(t));
             Grid.SetRow(subs, 1); main.Children.Add(subs); gsSubsRow = subs;
             Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels); gsPanelsGrid = panels;
@@ -83,19 +88,20 @@ namespace StarMaster {
             kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
             telPanel = TelemetryPanel(); Grid.SetRow(telPanel, 1); Grid.SetRowSpan(telPanel, 2); telPanel.Visibility = Visibility.Collapsed; main.Children.Add(telPanel);
             voicePanel = VoicePanel(); Grid.SetRow(voicePanel, 1); Grid.SetRowSpan(voicePanel, 2); voicePanel.Visibility = Visibility.Collapsed; main.Children.Add(voicePanel);
+            kbPanel.Margin = telPanel.Margin = voicePanel.Margin = new Thickness(0);
             gsView.Children.Add(main); gsMain = main;
 
             Grid side = new Grid(); Grid.SetColumn(side, 1);
             side.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             side.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             side.Children.Add(ProfileCard());
-            FrameworkElement w = WriteCard(); Grid.SetRow(w, 1); side.Children.Add(w);
+            gsWrite = WriteCard(); Grid.SetRow(gsWrite, 1); side.Children.Add(gsWrite);
             gsView.Children.Add(side); gsSide = side;
 
             gsTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(2) };
             gsTimer.Tick += delegate { GsStatus(); };
             StartVisorAutoBind();
-            Loaded += delegate { TelRefresh(); };   // sets the top-bar telemetry switch from the real files
+            Loaded += delegate { TelRefresh(); };   // sets the telemetry switches from the real files
             GrpcStream.PassSource = TelPassForGame;   // v181: 5.0 passphrase
             Loaded += delegate { ScreenInit(); };   // v106: the second-screen web page (starts if it was on)
             Loaded += delegate { VoiceInit(); };    // v146: voice alerts (start if they were on)
@@ -105,46 +111,19 @@ namespace StarMaster {
             return gsView;
         }
 
-        UIElement CategoryTabs() {
-            Grid g = new Grid();
-            g.Children.Add(new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1), VerticalAlignment = VerticalAlignment.Bottom });
-            StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            // live categories (clickable) first, then the ones still to come
-            string[][] cats = { new[] { "▣", "Graphics" }, new[] { "⌨", "Keybinds" }, new[] { "⇄", "Telemetry" }, new[] { "♫", "Voice Alerts" }, new[] { "◐", "Display & HDR" }, new[] { "♪", "Audio" }, new[] { "✥", "Camera" }, new[] { "⌖", "Flight & HUD" }, new[] { "◎", "Head tracking" } };
-            for (int i = 0; i < cats.Length; i++) {
-                bool live = i < 4; string name = cats[i][1];
-                StackPanel r = new StackPanel { Orientation = Orientation.Horizontal };
-                r.Children.Add(new TextBlock { Text = cats[i][0], Foreground = Ui.Faint, FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
-                r.Children.Add(new TextBlock { Text = name, Foreground = live ? Ui.Dim : Ui.Faint, FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center });
-                if (!live) r.Children.Add(new Border { BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(5), Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center,
-                    Child = new TextBlock { Text = "LATER", Foreground = Ui.Faint, FontSize = 8.5 } });
-                Border tab = new Border { Padding = new Thickness(16, 10, 16, 10), BorderBrush = Brushes.Transparent, BorderThickness = new Thickness(0, 0, 0, 2), Child = r };
-                if (live) { tab.Cursor = Cursors.Hand; tab.MouseLeftButtonUp += delegate { SelectCategory(name); }; gsCats[name] = tab; }
-                else tab.ToolTip = "Coming later";
-                s.Children.Add(tab);
-            }
-            g.Children.Add(s);
-            SelectCategory("Graphics");
-            return g;
-        }
-        readonly Dictionary<string, Border> gsCats = new Dictionary<string, Border>();
-        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, telPanel, gsMain, gsSide;
+        FrameworkElement gsSubsRow, gsPanelsGrid, kbPanel, telPanel, gsMain, gsSide, gsWrite;
         void SelectCategory(string name) {
-            foreach (KeyValuePair<string, Border> kv in gsCats) {
-                bool on = kv.Key == name; StackPanel r = (StackPanel)kv.Value.Child;
-                kv.Value.BorderBrush = on ? (Brush)Ui.Accent : Brushes.Transparent;
-                ((TextBlock)r.Children[0]).Foreground = on ? Ui.Accent : Ui.Faint;
-                TextBlock t = (TextBlock)r.Children[1]; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
-            }
-            if (gsSubsRow == null) return;   // first call happens while the screen is still being built
             bool g = name == "Graphics";
             gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
             kbPanel.Visibility = name == "Keybinds" ? Visibility.Visible : Visibility.Collapsed;
             telPanel.Visibility = name == "Telemetry" ? Visibility.Visible : Visibility.Collapsed;
             bool voice = name == "Voice Alerts";   // v146: wide - takes the side panel's column too
             voicePanel.Visibility = voice ? Visibility.Visible : Visibility.Collapsed;
-            gsSide.Visibility = voice ? Visibility.Collapsed : Visibility.Visible;
-            Grid.SetColumnSpan(gsMain, voice ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, voice ? 0 : 18, 0);
+            // the side panel belongs to Graphics; Keybinds only needs its version picker
+            bool wide = voice || name == "Telemetry";
+            gsWrite.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
+            gsSide.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
+            Grid.SetColumnSpan(gsMain, wide ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, wide ? 0 : 18, 0);
             if (voice) VoiceRefresh();
             if (name == "Keybinds") { KbRefresh(); KbEditorStatus(); }
             if (name == "Telemetry") TelRefresh();
@@ -435,7 +414,7 @@ namespace StarMaster {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
             StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
             s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  off by default", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  the game has it off unless this is on", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
                 Text = "Lets the game share live flight information (speed, fuel, gear, lights, health and more) with apps on this PC, such as live HUDs and second screens. It doesn't touch the game itself. Turning it on sets two lines in user.cfg for every channel, plus a Windows setting for your account." });
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
@@ -617,6 +596,7 @@ namespace StarMaster {
             }
             telSet(cfgAll && env);
         }
+        bool telAuto;   // a new install still has to switch telemetry on (config `tel_auto`)
         void TelWrite(bool on, bool fromHeader) {
             telStatus.Foreground = Ui.Good; telStatus.Text = "";
             if (ScRunning()) {
@@ -625,6 +605,7 @@ namespace StarMaster {
                 if (fromHeader) ShowAlert("Game telemetry", busy);
                 return;
             }
+            if (telAuto) { telAuto = false; SaveConfig(); }   // tried once, or the player chose: never again by itself
             string root = scRoot.Text.Trim(); int n = 0; string err = null;
             foreach (string ch in TelChannels()) {
                 try {
@@ -671,6 +652,7 @@ namespace StarMaster {
         }
         void VisorAutoBind() {
             if (scRoot == null || ScRunning()) return;
+            if (telAuto && TelChannels().Length > 0) TelWrite(true, false);   // v214: a new install starts with telemetry on, once the game is there
             TelPassMigrate();
             // Visor HUD -> Left Arrow (v102); skipped while StarMaster's own overlay hotkey is Left (it would swallow the key)
             string visor = visorAutoDone, doors = doorsAutoDone;

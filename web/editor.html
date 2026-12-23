@@ -406,11 +406,12 @@ function drawStick(s) {
     if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; e.classList.add('moving'); wires(); }, () => dropBox(e, d.k));
     return e;
   };
-  d.groups.filter(g => g.at).sort((a, b) => a.at[1] - b.at[1]).forEach(g => cols[g.at[0] < .5 ? 0 : 1].push(g)); d.groups.filter(g => !g.at).forEach(g => loose.push(g));
+  const down = g => g.id === 'lv' ? 9 : g.at[1];   // the lever is in the middle of the base: last, or its line crosses the dial's or the switch's
+  d.groups.filter(g => g.at).sort((a, b) => down(a) - down(b)).forEach(g => cols[g.at[0] < .5 ? 0 : 1].push(g)); d.groups.filter(g => !g.at).forEach(g => loose.push(g));
   // where the player put them, or keep the two sides about equally tall
   const tall = c => c.reduce((n, g) => n + g.keys.length * 26 + 32, 0);
   if (put) { const all = [...cols[0].map(g => [g, 0]), ...cols[1].map(g => [g, 1])], y = g => put[g.id] ? put[g.id][1] : 1e9; cols[0] = []; cols[1] = []; all.sort((a, b) => y(a[0]) - y(b[0])).forEach(([g, c]) => cols[put[g.id] ? put[g.id][0] : c].push(g)); for (const g of loose.splice(0)) cols[put[g.id] ? put[g.id][0] : 1].push(g); cols.forEach(c => c.sort((a, b) => y(a) - y(b))); }
-  else for (let i = 0; i < 20; i++) { const a = tall(cols[0]) > tall(cols[1]) ? 0 : 1, from = cols[a]; if (from.length < 2) break; const g = from.reduce((m, x) => Math.abs(x.at[0] - .5) < Math.abs(m.at[0] - .5) ? x : m); if (tall(from) - tall(cols[1 - a]) <= g.keys.length * 26 + 32) break; from.splice(from.indexOf(g), 1); cols[1 - a].push(g); cols[1 - a].sort((x, y) => x.at[1] - y.at[1]); }
+  else for (let i = 0; i < 20; i++) { const a = tall(cols[0]) > tall(cols[1]) ? 0 : 1, from = cols[a]; if (from.length < 2) break; const g = from.reduce((m, x) => Math.abs(x.at[0] - .5) < Math.abs(m.at[0] - .5) ? x : m); if (tall(from) - tall(cols[1 - a]) <= g.keys.length * 26 + 32) break; from.splice(from.indexOf(g), 1); cols[1 - a].push(g); cols[1 - a].sort((x, y) => down(x) - down(y)); }
   loose.forEach(g => cols[tall(cols[0]) <= tall(cols[1]) ? 0 : 1].push(g));
   const pic = h('div', { cls: 'pic' });
   if (d.built) {

@@ -496,6 +496,25 @@ namespace StarMaster {
                     try { Directory.Delete(dir, true); } catch { }
                   } }
 
+                // v201: the installer bundles the editor page under {app}\web-bundle -
+                // StarMaster's own folder wins when it has a web\, else the bundle, else
+                // null (the app then serves MissingPage() at /binds/ instead of a bare 404)
+                {
+                    string dir = Path.Combine(Path.GetTempPath(), "sm-binds-webtest-" + Guid.NewGuid().ToString("N"));
+                    try {
+                        Directory.CreateDirectory(Path.Combine(dir, "web"));
+                        BindsServer.HomeRoot = delegate { return dir; };
+                        Check(BindsServer.WebDir() == Path.Combine(dir, "web"), "binds: StarMaster's own web\\ wins");
+                        Directory.Delete(Path.Combine(dir, "web"), true);
+                        string expect = Directory.Exists(BindsServer.BundledWebDir()) ? BindsServer.BundledWebDir() : null;
+                        Check(BindsServer.WebDir() == expect, "binds: no web\\ in the folder = the installer's bundle, or null");
+                        string mp = System.Text.Encoding.UTF8.GetString(BindsServer.MissingPage());
+                        Check(mp.Contains("not installed") && mp.Contains("</html>"), "binds: the missing-page notice is real HTML");
+                    } finally {
+                        BindsServer.HomeRoot = null;
+                        try { Directory.Delete(dir, true); } catch { }
+                    } }
+
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";
                 Check(!Telemetry.CfgOn(cfg), "tel: absent CVars = off");

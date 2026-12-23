@@ -335,9 +335,41 @@ namespace StarMaster {
 
         // ---- serving web\ from disk --------------------------------------------------------
         // Served from disk rather than embedded so editing the page needs no rebuild-and-release.
+        // v201: two roots. StarMaster's own folder (Documents\StarMaster\Bindings\web) wins when
+        // it has a web\ - that is where a rebuilt page is copied. A fresh install has the folder
+        // but no page in it, so fall back to the bundle the installer placed under
+        // {app}\web-bundle; a friend without a StarBinding checkout still gets the page.
+        static string AppDir() {
+            return AppDomain.CurrentDomain.BaseDirectory;
+        }
+        public static string BundledWebDir() {
+            return Path.Combine(AppDir(), "web-bundle");
+        }
         public static string WebDir() {
             string r = Home();
-            return r == null ? null : Path.Combine(r, "web");
+            if (r != null) {
+                string w = Path.Combine(r, "web");
+                if (Directory.Exists(w)) return w;
+            }
+            string b = BundledWebDir();
+            return Directory.Exists(b) ? b : null;
+        }
+
+        // Shown at /binds/ when no web root exists at all: the installer was built without a
+        // bundle (no StarBinding checkout beside the repo at build time) and the folder has no
+        // page in it. Plain HTML, no JS - there is no page here to run the editor's scripts.
+        public static byte[] MissingPage() {
+            string html =
+                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\" />" +
+                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />" +
+                "<title>StarBinding - page not installed</title></head>" +
+                "<body style=\"margin:0;background:#0d0a18;color:#e8e2f2;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;\">" +
+                "<div style=\"max-width:34rem;padding:2rem;text-align:center;\">" +
+                "<h1 style=\"font-size:1.4rem;margin:0 0 .8rem;\">The binding editor page is not installed</h1>" +
+                "<p style=\"opacity:.75;line-height:1.55;margin:0 0 1rem;\">StarMaster could not find the binding editor page. It looks in <code>Documents\\StarMaster\\Bindings\\web</code>, then in <code>web-bundle\\</code> next to StarMaster.exe - neither has one.</p>" +
+                "<p style=\"opacity:.75;line-height:1.55;margin:0;\">To fix: copy a built <code>web\\</code> folder from the StarBinding repo into <code>Documents\\StarMaster\\Bindings</code>, or drop it into <code>web-bundle\\</code> next to StarMaster.exe. (An installer built without a StarBinding checkout carries no bundle.)</p>" +
+                "</div></body></html>";
+            return System.Text.Encoding.UTF8.GetBytes(html);
         }
 
         public static string ContentType(string path) {

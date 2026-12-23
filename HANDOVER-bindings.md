@@ -1,13 +1,15 @@
 Handover: the Star Citizen keybinding editor, and what state it is in.
 
 > **Changed in v198 (2026-12-23):** StarMaster now serves the editor from `Documents\StarMaster\Bindings`, not `C:\GitHub\StarBinding`. After rebuilding the page in StarBinding, copy its `web\` into that folder. Paths below describe the setup before v198.
+>
+> **Changed in v201 (2026-12-23):** the installer bundles the page (`{app}\web-bundle`, synced from a StarBinding checkout by `build-installer.ps1`). A fresh install with no `Documents\StarMaster\Bindings\web` serves the bundle, so friends get `/binds/` too; the StarMaster folder still wins when it has a `web\`. With no web root at all, `/binds/` serves an explanatory page instead of a bare 404.
 
 ## What you are picking up
 
 Two repos, both on `main`, both clean. The 2026-12-22 handover's six open threads are done — five were built, merged, deployed to AstralHorizon and verified live on 2026-12-23 (the sixth, tiny text at 0.177 zoom, is inherent, not fixable):
 
-- **StarMaster** (`/opt/data/repos/StarMaster`, main `49eccbe`) — the C# WPF app. It serves the editor at `http://astralhorizon:8420/binds/` from `C:\GitHub\StarBinding\web`, **off disk**, so editing the page needs no rebuild — just `git fetch` + `git reset --hard origin/main` in the PC's `C:\GitHub\StarBinding`. `/api/binds/*` handles the profile, deploy targets and (v126) the custom photos. The Keybinds tab has a "Keybinding editor" section.
-- **StarBinding** (`/opt/data/repos/StarBinding`, main `443b843`) — the binding data and the web UI. A fork of Veanturverse's keybinding sheet, de-branded and re-badged as StarBinding v1.0.0. `web/index.html` is generated; never hand-edit it.
+- **StarMaster** (`/opt/data/repos/StarMaster`, main, v201) — the C# WPF app. It serves the editor at `http://astralhorizon:8420/binds/` from `Documents\StarMaster\Bindings\web` — or the installer's bundled `{app}\web-bundle` when that folder has no `web\` (v201) — **off disk**, so editing the page needs no rebuild: `git fetch` + `git reset --hard origin/main` in the PC's `C:\GitHub\StarBinding`, then copy its `web\` into `Documents\StarMaster\Bindings`. `/api/binds/*` handles the profile, deploy targets and (v126) the custom photos. The Keybinds tab has a "Keybinding editor" section.
+- **StarBinding** (`/opt/data/repos/StarBinding`, main `a680df8`) — the binding data and the web UI. A fork of Veanturverse's keybinding sheet, de-branded and re-badged as StarBinding v1.0.0. `web/index.html` is generated; never hand-edit it. Its `web/BUILD.md` carries the **licence ledger** (what ships, under what — the Veantur editor is a documented courtesy carry; the ask is in Open threads).
 
 What shipped on 2026-12-23, in merge order:
 
@@ -16,6 +18,7 @@ What shipped on 2026-12-23, in merge order:
 3. **The dead `kbGameSwitchModal` is gone** (StarBinding #13) — markup, guard, wiring and Escape branch removed via builder step 29; the game select switches straight through, undo is the safety net.
 4. **Compare & Inherit is back** (StarBinding #14) — `transfer.js` ships again (builder KEEP list; its VV* globals rename via step 13), the modal is re-inserted with SC copy, and card B gained a **backup picker** fed from the vault (`addBackup` dedupes by content signature, so loading never bloats the vault). `compareProfiles` no longer rejects same-game comparisons (step 31) — that was the whole point: diff the current profile against a backup. Entry: export caret menu → Compare & Inherit. **Scope:** the comparison covers the canonical transfer actions (34 for ShadowHound); bindings without a canonical mapping are kept and the summary says "+N Star Citizen binds not covered by the comparison (not listed)". Full-coverage same-game diffing (synthetic canonicals for every action) is the natural follow-up thread — the engine rows are keyed by `canon.ACTIONS`, so it means synthesising canonical entries for unmapped SC actions and making `applyComparePlan` honour them.
 5. **The colours are StarMaster's** (v200) — `GET /api/theme`, turned into the page's tokens by `tools/sbtheme.js`. No theme picker in the editor.
+6. **The editor ships inside the installer** (v201) — `build-installer.ps1` syncs `C:\GitHub\StarBinding\web` → `web-bundle\` and the installer copies it to `{app}\web-bundle`. BindsServer serves `Documents\StarMaster\Bindings\web` when it has one, else the bundled copy; no web root at all → `/binds/` serves an explanatory page instead of a bare 404. A clean clone without a StarBinding checkout builds without the page (warning printed). Licence: the bundle is a documented **courtesy carry** — full ledger in StarBinding's `web/BUILD.md`.
 
 The modal is also now scrollable with a sticky head/foot (`.kb-modal` overflow-y auto) — at 390x844 the compare modal's Apply button used to be clipped and unreachable.
 
@@ -59,6 +62,7 @@ Owner rule, 2026-12-22: **browser verification happens at 390x844 as well as des
 
 ## Open threads
 
+- **The licence ask to Veantur is out there.** The editor page (code + hardware images) is (c) 2026 Veantur with **no licence file** — the installer ships it as a documented **courtesy carry** (ledger in StarBinding's `web/BUILD.md`). The ask, drafted 2026-12-23: licence the keybinding tool's code and assets under MIT or Apache-2.0 (either is GPL-3.0-compatible). Veantur has no public email/GitHub/Discord — the channels are the site's contact form (veanturverse.com/contact.html), YouTube (@Veantur) and Ko-fi (ko-fi.com/veantur). If a licence lands: drop a `LICENSE` file in StarBinding, update the BUILD.md ledger, done. If it never does: the carry stands — it is attributed, documented and reversible (one `#ifdef` in installer.iss).
 - **Compare & Inherit covers only the canonical actions** (34 for ShadowHound). The engine rows are keyed by `canon.ACTIONS`; bindings without a canonical mapping (doors, MFD pages, visor…) are kept and disclosed in the summary, but cannot be diffed or inherited. Full-coverage same-game diffing needs synthetic canonicals for unmapped SC actions — see the scope note above.
 - **Binding text is small at 0.177 zoom** — inherent to fitting a 1920px sheet on a 390px screen; you pinch to read it. Not a bug.
 - **The X4 / Elite Dangerous / DCS adapters are still not bundled** — `parseAnySimFile` dispatches on the file shape, so an X4 file loaded into Compare would hit the undefined `SBAdapterX4`. SC-only is the design; if that ever changes, the adapters are the mirror's `adapter-*.js`.

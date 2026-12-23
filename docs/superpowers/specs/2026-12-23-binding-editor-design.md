@@ -24,6 +24,7 @@ Approved by the owner on 2026-12-23. Replaces the private editor page, which is 
 ## Stick pictures
 - A device = a picture + a spot per input, matched by USB vendor and product id.
 - Built in: our own drawing of the VKB Gladiator EVO (left and right), button numbers from the owner's notes.
+- *(Changed in v205: Save and Deploy are one **Save to game** button, photos are gone, and undrawn sticks show a plain list until we draw them.)*
 - Any other stick: the player's photo and "press a button, click where it is"; a plain grid until then.
 - Spots can be moved on any device. Saved in `editor-devices.json` in the bindings folder.
 

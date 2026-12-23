@@ -9,7 +9,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 |---|---|
 | Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
 | Code: StarMaster's own editor (v202, **Try the new editor**) | `BindsEdit.cs`, `web/editor.html`, `/editor/` and `/api/editor/*`. Written from scratch: never copy anything from the old page into it |
-| The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\`, `.backups\` | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
+| The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\` (old editor only) | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
 
@@ -25,26 +25,32 @@ For the same reason the editor is not in public installers (owner decision, 2026
 
 ## Changing a bind
 
-1. Edit the profile: in the editor (Game Settings > Keybinds > **Open the editor**, then **Save**), or by hand in the
-   bindings folder.
-2. **Save** keeps the version it replaces in `.backups\saves\`. If you edit by hand, copy the file there first: the
-   folder is not a git repo.
-3. **Deploy** from the editor. It copies the profile to every channel and iCloud, and backs up what it overwrites in
-   `.backups\<date-time>\`. iCloud then holds the last deployed profile, which is
-   the only copy off this PC. Older versions and saves that were never deployed are only in `.backups\`.
-   If a target can't be backed up or written (a locked file, say), the others are still updated, and the editor shows
-   an error naming what failed and what was updated.
-   Deploy checks the saved profile first; see [The check before Deploy](#the-check-before-deploy).
-4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
-5. Update the chart in the bindings folder, and add a line to the history when the reason matters.
+1. Close Star Citizen. In the new editor (Game Settings > Keybinds > **Try the new editor**), pick the version at the top
+   and change the bind.
+2. **Save to game.** It saves the profile, then merges it into that version's live `actionmaps.xml`, ready for the next
+   start. No Load in the game's menu. The profile wins; binds only the game has stay; anything else that would change is
+   listed first. With the game open it saves the profile only: press it again after closing the game.
+3. Do the same for the other version (LIVE, HOTFIX) if you play it. The profile itself is copied to every channel and iCloud
+   each time, which is the only copy off this PC.
+4. Update the chart in the bindings folder, and add a line to the history when the reason matters.
 
-To undo a change, copy a file from `.backups\` over the profile, then Deploy and Load.
+Editing the profile by hand: copy it first (the folder is not a git repo), then press Save to game.
+
+The old editor's **Save** and **Deploy** still only copy the profile, which the game then has to **Load** (Options >
+Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound**). Load wipes in-game binds the profile
+doesn't list; Save to game doesn't.
+
+**Backups**: every file is copied before it is changed, into `Documents\StarMaster\Backups\Bindings` or the folder chosen
+under Game Settings > Keybinds. The newest 50 of each kind are kept. **Restore** there puts one back.
 
 There are two files per channel, and mixing them up causes most false alarms:
 
-- `user\client\0\controls\mappings\layout_ShadowHound.xml`: the saved profile. Deploy writes this one.
-- `user\client\0\Profiles\default\actionmaps.xml`: what the game actually uses. It takes the profile only on **Load**.
-  Binds made in game land here and never flow back, so **Load can wipe any in-game bind the profile doesn't list**.
+- `user\client\0\controls\mappings\layout_ShadowHound.xml`: the saved profile. A copy only; the game doesn't read it until Load.
+- `user\client\0\Profiles\default\actionmaps.xml`: what the game actually uses, and what Save to game writes. Binds made in
+  game land here and never flow back to the profile. The game rewrites it on exit, so it is only changed while closed.
+
+The two sticks can have different numbers in each version (HOTFIX has them the other way round). Save to game matches them
+by their USB ids.
 
 ## Rules
 
@@ -65,7 +71,7 @@ There are two files per channel, and mixing them up causes most false alarms:
 - **Some real actions do nothing.** In 4.8, `v_lock_all_doors`, `v_unlock_all_doors`, `v_invoke_docking` and
   `v_toggle_docking_mode` had no effect. Use `v_lock_all_ports` / `v_unlock_all_ports` to secure the ship. Look for a HUD
   message or a visible effect before trusting an action.
-- **Deploy to every channel**, not only the one being played.
+- **Save to every channel you play**, not only one.
 
 ## The check before Deploy
 
@@ -98,11 +104,11 @@ other way round until at least June 2026, so older backups use the opposite numb
 
 | Symptom | Check first |
 |---|---|
-| A change did nothing | Was the profile **Loaded** in game, and in the channel being played? |
+| A change did nothing | Was it saved to the version being played, with the game closed? |
 | Left stick turns the ship | Stick order in `Game.log`. Quick fix in the console: `pp_resortdevices joystick 1 2` |
 | Pitch, yaw or roll missing | Are `v_pitch`, `v_yaw` and `v_roll` listed on `js2` in both files? |
-| A bind died after a patch | Did the action move section? Compare with the dated `actionmaps.starmaster-*.xml` backups beside the live file |
-| An in-game bind vanished | It wasn't in the profile when the profile was loaded. Add it there |
+| A bind died after a patch | Did the action move section? Compare with the dated `actionmaps.*` files in the backup folder |
+| An in-game bind vanished | It wasn't in the profile when the profile was loaded in the game's menu. Add it there |
 | An axis is reversed | Invert it in the game's joystick settings |
 | The ship barely responds | Speed limiter, freelook, or Right Shift (toggles pitch and yaw) |
 | The menu won't capture a button | Unplug other controllers, then fully restart the game |
@@ -115,4 +121,4 @@ Deploy's check names binds whose action moved or went away. It can't see binds m
    binds usually mean actions that moved or were renamed.
 2. Find the new section in a published bind comparison such as [Subliminal.gg](https://subliminal.gg/bindings/actions/compare).
 3. Add the bind in its new section. Keep the old entry while another channel still runs the older version.
-4. Deploy, Load, then test while landed: sticks first, then the changed binds.
+4. Save to game, then test while landed: sticks first, then the changed binds.

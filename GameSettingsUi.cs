@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Interop;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Input;
@@ -209,7 +210,7 @@ namespace StarMaster {
             s.Children.Add(new TextBlock { Text = "Keybinding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "The whole control profile, not just these two keys: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save keeps the old version as a backup, Deploy pushes the profile to every channel and iCloud." });
+                Text = "The whole control profile, not just these two keys: browse every action, see conflicts, rebind, and push it to the game. Save to game puts your binds straight into the game while it is closed, ready for the next start. A backup is kept every time." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/binds/"); });
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
@@ -229,10 +230,85 @@ namespace StarMaster {
             kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(kbEditorStatus);
             KbEditorStatus();
+            s.Children.Add(BackupRow());
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
             s.Children.Add(ClaudeSection());
 
             card.Child = two; return card;
+        }
+
+        // ---------- v205: where the backups of binds and game settings go, right under the editor ----------
+        TextBlock bbPath, bbStatus;
+        StackPanel BackupRow() {
+            StackPanel s = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
+            s.Children.Add(new TextBlock { Text = "Backup folder", Foreground = Ui.Text, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
+            bbPath = new TextBlock { Foreground = Ui.Dim, FontSize = 11, FontFamily = Ui.Mono, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) }; s.Children.Add(bbPath);
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
+            Border pick = Btn("Change...", Ui.Card2, Ui.Text, false, delegate { BbPick(); }); pick.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(pick); row.Children.Add(Sp(10));
+            Border open = Btn("Open", Ui.Card2, Ui.Text, false, delegate {
+                try { Directory.CreateDirectory(BindBackups.Dir()); Elevate.OpenUrl(BindBackups.Dir()); } catch (Exception ex) { BbSay("Could not open the folder: " + ex.Message, false); }
+            }); open.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(open); row.Children.Add(Sp(10));
+            Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(back);
+            s.Children.Add(row);
+            bbStatus = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
+            BbShow(); return s;
+        }
+        void BbSay(string t, bool ok) { bbStatus.Text = t; bbStatus.Foreground = ok ? Ui.Good : Ui.Warn; }
+        void BbShow() { string d = BindBackups.Dir(); bbPath.Text = d; bbPath.ToolTip = d; BbHint(); }
+        void BbHint() { bbStatus.Text = "Your binds and game settings, copied before every change. The newest " + BindBackups.Keep + " of each are kept."; bbStatus.Foreground = Ui.Faint; }
+        void BbPick() {
+            string from = BindBackups.Dir(), p = FolderPicker.Pick(new WindowInteropHelper(this).Handle, "Choose where StarMaster keeps its backups of your binds and game settings", from); if (p == null) return;
+            if (string.Equals(p.TrimEnd('\\'), from.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
+            string why = BindBackups.Refuse(p, scRootNow); if (why != null) { ShowAlert("Can't use that folder", why); return; }
+            ShowConfirm("Change the backup folder", "New backups go to:\n\n" + p + "\n\nThe ones you have now move there too.", "Use this folder", delegate {
+                BbSay("Moving...", true);
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    int moved = 0, failed = 0; string err = null;
+                    try { lock (BindsServer.SaveLock) { bindBackupDir = p; failed = BindBackups.MoveTo(from, p, out moved); } } catch (Exception ex) { err = ex.Message; }
+                    Dispatcher.BeginInvoke(new Action(delegate {
+                        SaveConfig(); BbShow();
+                        if (err != null || failed > 0) BbSay("New backups go here now, but " + (err != null ? "the old ones could not all be moved: " + err : failed + " old ones could not be moved") + ". They are still in " + from, false);
+                        else BbSay("Done. " + (moved == 1 ? "1 backup" : moved + " backups") + " moved here.", true);
+                    }));
+                });
+            });
+        }
+        static string BbName(BindBackups.Item i) {
+            if (i.Kind == BindBackups.Settings) return "Game settings  \u00b7  " + i.Where;
+            if (i.Kind == BindBackups.Binds) return "Binds in the game  \u00b7  " + i.Where;
+            return i.Where.Length > 0 ? "Your profile  \u00b7  the copy in " + i.Where : "Your profile";
+        }
+        void BbRestoreList() {
+            List<BindBackups.Item> all; try { all = BindBackups.List(); } catch (Exception ex) { ShowAlert("Can't read the backup folder", ex.Message); return; }
+            if (all.Count == 0) { ShowAlert("No backups yet", "StarMaster makes one each time it changes your binds or game settings."); return; }
+            StackPanel s = DialogShell("Restore a backup", 560), list = new StackPanel();
+            foreach (BindBackups.Item i in all) {
+                BindBackups.Item it = i;
+                Border r = new Border { Padding = new Thickness(11, 7, 11, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
+                DockPanel d = new DockPanel();
+                TextBlock when = new TextBlock { Text = i.When.ToString("ddd d MMM yyyy  HH:mm"), Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(when, Dock.Right); d.Children.Add(when);
+                d.Children.Add(new TextBlock { Text = BbName(i), Foreground = Ui.Text, FontSize = 11.5 }); r.Child = d;
+                r.MouseEnter += delegate { r.Background = Ui.Card2; }; r.MouseLeave += delegate { r.Background = Brushes.Transparent; };
+                r.MouseLeftButtonUp += delegate {
+                    ShowConfirm("Restore this backup?", BbName(it) + "\n" + it.When.ToString("dddd d MMMM yyyy, HH:mm:ss") + "\n\nWhat you have now is backed up first." + (it.Kind == BindBackups.Profile ? " Then press Save to game in the editor to use it." : " The game must be closed."), "Restore", delegate {
+                        string why = BindsEdit.Restore(it, scRootNow);
+                        if (why != null) BbSay(why, false); else { BbSay("Restored: " + BbName(it).Replace("  ", " ") + ", " + it.When.ToString("d MMM HH:mm") + "." + (it.Kind == BindBackups.Profile ? " Press Save to game in the editor to use it." : ""), true); if (it.Kind == BindBackups.Binds) KbRefresh(); }
+                    });
+                };
+                list.Children.Add(r);
+            }
+            ScrollViewer sv = DarkScroll(list); sv.MaxHeight = Math.Max(240, Math.Min(460, ActualHeight - 330)); s.Children.Add(sv);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9); cancel.HorizontalAlignment = HorizontalAlignment.Right; cancel.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(cancel);
+            ShowWide(s, 620);
+        }
+        // Once per start: backups StarMaster used to leave in the game's folders and in .backups\ join the others
+        void BbCollect() {
+            string root = scRootNow;
+            System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                int moved = 0, failed = 0;
+                try { List<string> dirs = new List<string>(); foreach (string c in BackupOps.DetectChannels(root)) dirs.Add(Path.Combine(root, c)); lock (BindsServer.SaveLock) failed = BindBackups.Collect(dirs, out moved); } catch { return; }   // nothing is lost: tried again at the next start
+                if (moved > 0 || failed > 0) Dispatcher.BeginInvoke(new Action(delegate { if (bbStatus != null) BbSay("Moved " + moved + " older backups here." + (failed > 0 ? " " + failed + " could not be moved yet." : ""), failed == 0); }));
+            });
         }
 
         // v201: connects the player's own Claude to StarMasterMcp.exe, which answers questions about their binds (read-only)
@@ -586,7 +662,7 @@ namespace StarMaster {
                 if (autoClosedTicks == 2 || autoClosedTicks % 20 == 0) VisorAutoBind();
             };
             visorAutoTimer.Start();
-            Loaded += delegate { VisorAutoBind(); };
+            Loaded += delegate { VisorAutoBind(); BbCollect(); };
         }
         void VisorAutoBind() {
             if (scRoot == null || ScRunning()) return;
@@ -619,13 +695,15 @@ namespace StarMaster {
                     if (done.Contains(ch)) continue;
                     string p = Path.Combine(root, ch, Keybinds.Rel);
                     if (!File.Exists(p)) continue;   // the game hasn't made this channel's keybinds file yet - try again later
+                    lock (BindsServer.SaveLock) {   // the binding editor writes this file too
                     byte[] raw = File.ReadAllBytes(p);
                     bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                     string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0)), was = text;
                     foreach (string[] b in binds) if (Keybinds.GetKb(text, b[0], b[1]) == null) text = Keybinds.SetKb(text, b[0], b[1], b[2]);
                     if (text != was) {
-                        File.Copy(p, Path.Combine(Path.GetDirectoryName(p), "actionmaps.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml"), true);
+                        BindBackups.Add(p, BindBackups.Binds, ch);
                         File.WriteAllText(p, text, new UTF8Encoding(bom));
+                    }
                     }
                     done.Add(ch); changed = true;
                 }
@@ -663,12 +741,14 @@ namespace StarMaster {
             string p = KbPath();
             if (p == null || !File.Exists(p)) { kbStatus.Foreground = Ui.Warn; kbStatus.Text = "No keybinds file for " + gsChannel.Value + " yet - start the game once, then try again."; return; }
             try {
+                string bak;
+                lock (BindsServer.SaveLock) {   // the binding editor writes this file too
                 byte[] raw = File.ReadAllBytes(p);
                 bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
-                string bak = Path.Combine(Path.GetDirectoryName(p), "actionmaps.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml");
-                File.Copy(p, bak, true);
+                bak = BindBackups.Add(p, BindBackups.Binds, gsChannel.Value);
                 File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom));
+                }
                 KbRefresh();
                 kbStatus.Text = (key != null ? "✓ Visor HUD toggle bound to " + Keybinds.Label(key) : "✓ Bind removed") + " in " + gsChannel.Value + ". Backup: " + Path.GetFileName(bak);
             } catch (Exception ex) { kbStatus.Foreground = Ui.DangerFg; kbStatus.Text = "Couldn't save: " + ex.Message; }
@@ -1013,7 +1093,7 @@ namespace StarMaster {
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
                 Dictionary<string, string> ch = new Dictionary<string, string>();
                 foreach (string k in keys) { GsSetting st = GameSettings.Find(k); ch[k] = st != null && st.Default != null && st.Default == Cur(k) ? null : Cur(k); }   // a default is stored the game's way: no line
-                string bak = GameSettings.Backup(gsPath, 5);
+                string bak = BindBackups.Add(gsPath, BindBackups.Settings, gsChannel.Value);
                 File.WriteAllText(gsPath, GameSettings.Apply(text, ch), new UTF8Encoding(bom));
                 string chan = gsChannel.Value;
                 GsLoad();

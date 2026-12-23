@@ -862,10 +862,10 @@ namespace StarMaster {
                 string json;
                 if (c.Request.HttpMethod == "GET" && what == "open") json = BindsEdit.OpenJson(c.Request.QueryString["channel"], c.Request.QueryString["source"]);
                 else if (c.Request.HttpMethod == "GET" && what == "devices") json = BindsEdit.DevicesJson();
-                else if (c.Request.HttpMethod == "POST" && (what == "view" || what == "save" || what == "devices")) {
+                else if (c.Request.HttpMethod == "POST" && (what == "view" || what == "save" || what == "game" || what == "devices")) {
                     if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", JsonMsg("refused")); return; }
                     byte[] b = ReadBodyBytes(c, BindsEdit.MaxBody); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-                    string t = Encoding.UTF8.GetString(b); json = what == "view" ? BindsEdit.ViewJson(t) : what == "save" ? BindsEdit.SaveJson(t) : BindsEdit.SaveDevices(t);
+                    string t = Encoding.UTF8.GetString(b); json = what == "view" ? BindsEdit.ViewJson(t) : what == "save" ? BindsEdit.SaveJson(t) : what == "game" ? BindsEdit.GameJson(t) : BindsEdit.SaveDevices(t);
                 } else { Send(c, 404, "application/json", JsonMsg("not found")); return; }
                 Send(c, 200, "application/json", json);
             } catch (ToolError ex) { Send(c, 400, "application/json", JsonMsg(ex.Message)); }

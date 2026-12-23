@@ -40,7 +40,7 @@ namespace StarMaster {
         static string Call(Func<string> f) { try { return f == null ? null : (f() ?? null); } catch { return null; } }
 
         // v198: StarMaster's own folder, beside its Backups. Holds the profile, web\ (the editor page),
-        // photos\ and .backups\. No other project's folder is ever read.
+        // and photos\. No other project's folder is ever read.
         public static string DefaultHome() {
             string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             return string.IsNullOrEmpty(docs) ? null : Path.Combine(docs, "StarMaster", "Bindings");
@@ -160,7 +160,7 @@ namespace StarMaster {
         }
 
         // Save from the editor: keep the version being replaced, then write. The folder is not a git
-        // repo, so .backups\ is the only way back from a bad save - if the copy fails, nothing is written.
+        // repo, so its backup (BindBackups.cs) is the only way back from a bad save - if the copy fails, nothing is written.
         public static readonly object SaveLock = new object();   // both editors save through here
         public static string SaveProfile(string xml) { lock (SaveLock) return SaveProfileLocked(xml); }
         static string SaveProfileLocked(string xml) {
@@ -173,12 +173,7 @@ namespace StarMaster {
                     string old = ReadFile(path);   // null here = the file is there but locked or unreadable
                     if (old == null) return "the current profile could not be read, so nothing was saved - try again";
                     if (ToEol(old, "\n") == ToEol(xml, "\n")) return null;   // nothing changed
-                    string dir = Path.Combine(Home(), ".backups", "saves");
-                    Directory.CreateDirectory(dir);
-                    string stem = Path.Combine(dir, "layout_ShadowHound." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture));
-                    string bak = stem + ".xml";
-                    for (int i = 2; File.Exists(bak); i++) bak = stem + "-" + i.ToString(CultureInfo.InvariantCulture) + ".xml";
-                    File.Copy(path, bak, false);
+                    BindBackups.Add(path, BindBackups.Profile, null);
                 }
             } catch (Exception ex) { return "could not back up the old profile, so nothing was saved: " + ex.Message; }
             return WriteProfileAtomic(path, xml);
@@ -198,14 +193,6 @@ namespace StarMaster {
             List<string[]> targets = DeployTargets(out noChannel);
             if (targets.Count == 0) return "No Star Citizen channel was found (" + noChannel + "), so nothing was deployed.";
 
-            string bkDir = null;
-            if (makeBackups) {
-                try {
-                    bkDir = Path.Combine(Home(), ".backups",
-                        DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture));
-                } catch { bkDir = null; }
-            }
-
             List<string> updated = new List<string>();
             StringBuilder failed = new StringBuilder();
             // #138: iCloud alone is still updated, but the game got nothing, so it is not a success
@@ -218,11 +205,12 @@ namespace StarMaster {
                     continue;
                 }
                 bool backingUp = false;
+                if (ReadFile(path) == content) { updated.Add(name); continue; }   // already this version
                 try {
-                    if (makeBackups && bkDir != null && File.Exists(path)) {
+                    if (File.Exists(path)) NoteApplied(name, path);
+                    if (makeBackups && File.Exists(path)) {
                         backingUp = true;
-                        Directory.CreateDirectory(bkDir);
-                        File.Copy(path, Path.Combine(bkDir, "layout_ShadowHound." + name + ".xml"), true);
+                        BindBackups.Add(path, BindBackups.Profile, name);
                         backingUp = false;
                     }
                     File.Copy(src, path, true);
@@ -237,6 +225,14 @@ namespace StarMaster {
             if (updated.Count == 0) return failed + "Nothing was deployed.";
             if (failed.Length > 0) return failed + "Updated: " + string.Join(", ", updated.ToArray()) + ".";
             return null;
+        }
+
+        // What a channel last got from the profile (BindsEdit.IntoGame needs it to tell a bind the profile dropped from one made in the
+        // game). Before v205 that was only known from the copy Deploy left there, so keep it before the first time it is replaced.
+        public static string AppliedPath(string channel) { return Path.Combine(Home(), ".applied", channel + ".xml"); }
+        static void NoteApplied(string channel, string copy) {
+            string f = AppliedPath(channel); if (channel == "iCloud" || File.Exists(f)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(f)); File.Copy(copy, f, false);
         }
 
         // ---- status -----------------------------------------------------------------------

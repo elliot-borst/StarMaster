@@ -287,18 +287,6 @@ namespace StarMaster {
             for (int i = 0; i < s.Values.Length; i++) if (s.Values[i] == v) return i;
             return -1;
         }
-        // keeps the newest `keep` backups next to the file
-        public static string Backup(string path, int keep) {
-            string dir = Path.GetDirectoryName(path);
-            string bak = Path.Combine(dir, "attributes.starmaster-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".xml");
-            File.Copy(path, bak, true);
-            try {
-                string[] old = Directory.GetFiles(dir, "attributes.starmaster-*.xml");
-                Array.Sort(old, StringComparer.Ordinal);
-                for (int i = 0; i < old.Length - keep; i++) File.Delete(old[i]);
-            } catch { }
-            return bak;
-        }
     }
 
     // v141: real weapon / missile names for the second screen. The telemetry only sends the item's class + instance id

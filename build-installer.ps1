@@ -63,13 +63,13 @@ $csc = "$fw\csc.exe"
     /reference:"$fw\WPF\PresentationFramework.dll" /reference:"$fw\WPF\PresentationCore.dll" /reference:"$fw\WPF\WindowsBase.dll" `
     /reference:"$fw\System.Xaml.dll" /reference:System.Core.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:lib\LibreHardwareMonitorLib.dll `
-    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html
+    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindBackups.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html
 if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
 if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'StarMaster.exe') }   # before ISCC embeds it
 
 # ---- the MCP server Claude starts (v201) + its Claude extension, a zip whose manifest runs the installed copy ----
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist') | Out-Null
-$mcpSrc = 'McpServer.cs', 'BindsTools.cs', 'BindsGame.cs', 'BindsCheck.cs', 'BindsServer.cs'
+$mcpSrc = 'McpServer.cs', 'BindsTools.cs', 'BindsGame.cs', 'BindsCheck.cs', 'BindsServer.cs', 'BindBackups.cs'
 Set-Content dist\McpVersion.cs "[assembly: System.Reflection.AssemblyVersion(`"$version.0.0.0`")] [assembly: System.Reflection.AssemblyFileVersion(`"$version.0.0.0`")]"
 & $csc /nologo /target:exe /nowarn:0649 /win32icon:StarMaster.ico /out:dist\StarMasterMcp.exe /reference:System.Web.Extensions.dll /reference:System.Xml.dll McpProgram.cs dist\McpVersion.cs $mcpSrc
 if ($LASTEXITCODE -ne 0) { throw 'csc failed (StarMasterMcp)' }

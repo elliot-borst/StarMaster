@@ -32,7 +32,7 @@ The installer is built by compiling `installer.iss` with [Inno Setup](https://jr
 | File | Purpose |
 |------|---------|
 | `StarMaster.cs`, `BackupForm.cs`, `WholeVersion.cs`, `CVars.cs`, `LocOverrides.cs`, `Elevate.cs`, `Sensors.cs` | App source (code-only WPF) |
-| `McpProgram.cs`, `McpServer.cs`, `BindsTools.cs`, `BindsGame.cs`, `BindsChange.cs`, `BindLog.cs`, `mcp-manifest.json` | The program Claude talks to (`StarMasterMcp.exe`, an MCP server), the change log and its Claude desktop extension |
+| `McpProgram.cs`, `McpServer.cs`, `BindsTools.cs`, `BindsGame.cs`, `BindsChange.cs`, `BindLog.cs`, `ClaudeLink.cs`, `mcp-manifest.json` | The program Claude talks to (`StarMasterMcp.exe`, an MCP server), the change log and its Claude desktop extension |
 | `lib\` | Vendored LibreHardwareMonitorLib 0.9.6 + dependencies (see `lib\THIRD-PARTY.txt`) |
 | `app.manifest` | DPI-awareness manifest (embedded at build for crisp high-DPI rendering) |
 | `StarMaster.ps1`, `StarMaster-Startup.vbs` | Older PowerShell version + hidden launcher |

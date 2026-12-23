@@ -56,7 +56,7 @@ namespace StarMaster {
                 if (!DateTime.TryParseExact(m.Groups[3].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out i.When)) continue;
                 l.Add(i);
             }
-            l.Sort(delegate (Item a, Item b) { int c = b.When.CompareTo(a.When); return c != 0 ? c : string.CompareOrdinal(Path.GetFileName(b.Path), Path.GetFileName(a.Path)); });
+            l.Sort(delegate (Item a, Item b) { int c = b.When.CompareTo(a.When); return c != 0 ? c : string.CompareOrdinal(Path.GetFileNameWithoutExtension(b.Path), Path.GetFileNameWithoutExtension(a.Path)); });
             return l;
         }
 

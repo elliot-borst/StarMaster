@@ -21,7 +21,7 @@ namespace StarMaster {
     // reading the game, applying changes, finding clashes and writing files all happen here, on the same rules as the MCP server.
     //
     // Two places to edit: the profile in the bindings folder (when there is one), or the game's own actionmaps.xml.
-    public static class BindsEdit {
+    public static partial class BindsEdit {
         public static Func<bool> GameRunning = delegate { return System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; };
         public const int MaxBody = 1024 * 1024;
         const string DevicesName = "editor-devices.json";
@@ -116,7 +116,7 @@ namespace StarMaster {
             try { Dictionary<string, object> d = Js().DeserializeObject(json) as Dictionary<string, object>; if (d != null) return d; } catch (ArgumentException) { } catch (InvalidOperationException) { }
             throw new ToolError("The page sent something StarMaster can't read.");
         }
-        static JavaScriptSerializer Js() { JavaScriptSerializer j = new JavaScriptSerializer(); j.MaxJsonLength = MaxBody; return j; }
+        static JavaScriptSerializer Js() { JavaScriptSerializer j = new JavaScriptSerializer(); j.MaxJsonLength = 16 * MaxBody; return j; }
         static string S(IDictionary<string, object> d, string k) { object v; return d.TryGetValue(k, out v) ? v as string : null; }
         public static List<BindChange> Changes(Dictionary<string, object> body, BindGame g) {
             List<BindChange> l = new List<BindChange>(); object v; IEnumerable list = body.TryGetValue("changes", out v) ? v as IEnumerable : null;
@@ -214,14 +214,15 @@ namespace StarMaster {
                 if (!prof && GameRunning()) throw new ToolError("Close Star Citizen first: it writes its binds file when it exits and would undo this.");
                 string xml = ReadXml(path); if (xml == null) throw new ToolError("The game hasn't saved a binds file yet. Start it once, then try again.");
                 if (Hash(xml) != S(b, "hash")) throw new ToolError("The binds changed outside this page since it was opened, so nothing was saved. Reload to see them.");
-                string next = Apply(xml, Changes(b, g), g, prof); if (prof) next = ListSticks(next, ReadXml(FilePath(false, g))); string why = prof ? BindsServer.SaveProfile(next) : SaveGame(path, g.Channel, next);
+                string next = Apply(xml, Changes(b, g), g, prof); if (prof) next = ListSticks(next, ReadXml(FilePath(false, g))); string why = prof ? BindsServer.SaveProfile(next) : SaveGame(path, g.Channel, next, BindLog.ByEditor);
                 if (why != null) throw new ToolError(why);
                 Dictionary<string, object> r = new Dictionary<string, object>(); r["ok"] = true; r["hash"] = Hash(ReadXml(path)); return Js().Serialize(r);
             }
         }
-        static string SaveGame(string path, string channel, string xml) {
+        static string SaveGame(string path, string channel, string xml, string who) {
+            BindLog.Note(channel, BindLog.InGame);
             try { BindBackups.Add(path, BindBackups.Binds, channel); } catch (Exception ex) { return "The old binds could not be backed up, so nothing was saved: " + ex.Message; }
-            return BindsServer.WriteProfileAtomic(path, xml);
+            string why = BindsServer.WriteProfileAtomic(path, xml); if (why == null) BindLog.Note(channel, who); return why;
         }
 
         // ---- the profile into the game ------------------------------------------------------------
@@ -286,7 +287,7 @@ namespace StarMaster {
             }
             return r;
         }
-        static string ModeOf(BindAction a, string dev, string mode) { string m; return string.IsNullOrEmpty(mode) ? a.DevModes.TryGetValue(dev, out m) ? m : string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode : mode; }
+        internal static string ModeOf(BindAction a, string dev, string mode) { string m; return string.IsNullOrEmpty(mode) ? a.DevModes.TryGetValue(dev, out m) ? m : string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode : mode; }
         static string KeyOf(string input) { Match m = AnyInput.Match(input); return BindInput.KeyOf(m.Groups[1].Value, int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), m.Groups[3].Value); }
         // Do these two do the same? null = no entry, so the game's default counts
         static bool Equal(BindAction a, string slot, Slot x, Slot y, Dictionary<int, int> back) {
@@ -348,13 +349,13 @@ namespace StarMaster {
                 List<BindChange> mine = Changes(b, g); string next = ListSticks(Apply(xml, mine, g, true), ReadXml(FilePath(false, g))), why;
                 if (GameRunning()) {
                     if ((why = BindsServer.SaveProfile(next)) != null) throw new ToolError(why);
-                    r["hash"] = Hash(ReadXml(path)); r["running"] = true; return Big(r);
+                    BindLog.Profile(g, xml, next, BindLog.ByEditor); r["hash"] = Hash(ReadXml(path)); r["running"] = true; return Big(r);
                 }
                 Merge m;
                 try { m = ForGame(g, next); } catch (ToolError ex) {   // the game can't take them now; the changes still go to the profile
                     if (mine.Count == 0) throw;
                     if ((why = BindsServer.SaveProfile(next)) != null) throw new ToolError(why);
-                    r["hash"] = Hash(ReadXml(path)); r["cant"] = ex.Message; return Big(r);
+                    BindLog.Profile(g, xml, next, BindLog.ByEditor); r["hash"] = Hash(ReadXml(path)); r["cant"] = ex.Message; return Big(r);
                 }
                 string token = Hash(m.Xml);
                 if (S(b, "ok") != token) {
@@ -365,15 +366,17 @@ namespace StarMaster {
                     List<string> warn = new List<string>(); foreach (BindsCheck.Game x in BindsCheck.InstalledGames()) if (x.Name == g.Channel) { List<BindsCheck.Game> one = new List<BindsCheck.Game>(); one.Add(x); warn = BindsCheck.Check(next, one).Warnings; }
                     if (other.Count > 0 || warn.Count > 0) { r["ask"] = token; r["other"] = other; r["kept"] = kept; r["warnings"] = warn; return Big(r); }
                 }
-                if ((why = BindsServer.SaveProfile(next)) != null) throw new ToolError(why);
-                string game = FilePath(false, g);
-                if (m.Diffs.Count > 0 && (why = SaveGame(game, g.Channel, m.Xml)) != null) throw new ToolError("Your profile is saved, but the game's binds are not changed: " + why);
-                // from here on the game has them; the rest is for next time
-                List<string> notes = new List<string>();
-                if ((why = BindsServer.WriteProfileAtomic(BindsServer.AppliedPath(g.Channel), next)) != null) notes.Add("StarMaster couldn't note what it put in the game: " + why);
-                if ((why = BindsServer.Deploy(true, null)) != null) notes.Add("The copies of your profile were not all updated: " + why);
+                List<string> notes = new List<string>(); Put(g, next, m, notes, BindLog.ByEditor);
                 r["hash"] = Hash(ReadXml(path)); r["changed"] = m.Diffs.Count; r["notes"] = notes; return Big(r);
             }
+        }
+        // The game is closed: the profile first, then the game
+        static void Put(BindGame g, string next, Merge m, List<string> notes, string who) {
+            string why = BindsServer.SaveProfile(next); if (why != null) throw new ToolError(why);
+            if (m.Xml != ReadXml(FilePath(false, g)) && (why = SaveGame(FilePath(false, g), g.Channel, m.Xml, who)) != null) throw new ToolError("Your profile is saved, but the game's binds are not changed: " + why);
+            // from here on the game has them; the rest is for next time
+            if ((why = BindsServer.WriteProfileAtomic(BindsServer.AppliedPath(g.Channel), next)) != null) notes.Add("StarMaster couldn't note what it put in the game: " + why);
+            if ((why = BindsServer.Deploy(true, null)) != null) notes.Add("The copies of your profile were not all updated: " + why);
         }
         // How many binds the game still has differently from the profile
         static void Pending(Dictionary<string, object> r, string profile, BindGame g) {
@@ -389,8 +392,10 @@ namespace StarMaster {
                     string rel = i.Kind == BindBackups.Binds ? BindsServer.ActionMapsRel : Path.Combine(Path.GetDirectoryName(BindsServer.ActionMapsRel), "attributes.xml"), dir = Path.Combine(scRoot, i.Where), path = Path.Combine(dir, rel);
                     if (!Directory.Exists(Path.GetDirectoryName(path))) return i.Where + " is not installed here.";
                     byte[] bytes = File.ReadAllBytes(i.Path); BindsCheck.Load(System.Text.Encoding.UTF8.GetString(bytes));   // never put a damaged file in the game
+                    if (i.Kind == BindBackups.Binds) BindLog.Note(i.Where, BindLog.InGame);
                     if (File.Exists(path)) BindBackups.Add(path, i.Kind, i.Where);
                     string tmp = path + ".tmp"; File.WriteAllBytes(tmp, bytes); if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                    if (i.Kind == BindBackups.Binds) BindLog.Note(i.Where, BindLog.Restored);
                     return null;
                 } catch (Exception ex) { return "Nothing was restored: " + ex.Message; }
             }

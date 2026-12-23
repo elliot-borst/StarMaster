@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Text;
 
 namespace StarMaster {
@@ -116,7 +117,7 @@ namespace StarMaster {
                 check(m.Handle("{\"method\":\"notifications/initialized\"}") == null, "mcp: notifications get no answer");
                 check(Has(m.Handle("nonsense"), "-32700") && Has(m.Handle("[]"), "-32600") && Has(m.Handle("{\"id\":1,\"method\":\"x\"}"), "-32601") && Has(call("x", "{}"), "-32602"), "mcp: bad messages get the right errors");
                 r = m.Handle("{\"id\":1,\"method\":\"tools/list\"}");
-                check(Has(r, "star_citizen_status", "find_problems", "\"readOnlyHint\":true") && !Has(r, "\"readOnlyHint\":false") && r.IndexOf('\n') < 0, "mcp: every tool is listed, read-only, on one line");
+                check(Has(r, "star_citizen_status", "find_problems", "\"readOnlyHint\":true") && r.Split(new[] { "\"readOnlyHint\":false" }, StringSplitOptions.None).Length == 2 && Has(r, "\"destructiveHint\":true") && r.IndexOf('\n') < 0, "mcp: every tool is listed, only change_binds writes, on one line");
                 r = call("find_problems", "{}");
                 check(Has(r, "\"isError\":false", "1 clash on 1 input,", "Spacebrake", "js1_button5: v_gear is saved in vehicle_general, but this version has it in spaceship_movement"), "mcp: find_problems");
                 check(Has(call("what_does_input_do", "{\"input\":\"js1 button 3\"}"), "Spacebrake (spaceship_movement)", "One press does two"), "mcp: what_does_input_do");
@@ -132,7 +133,53 @@ namespace StarMaster {
                 StringWriter o = new StringWriter(); m.Run(new StringReader("{\"id\":1,\"method\":\"ping\"}\n\n{\"method\":\"n\"}\n"), o);
                 check(o.ToString().EndsWith("}\n") && o.ToString().Split('\n').Length == 2, "mcp: one line per answer, and it ends when the input does");
                 check(Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Length == 3, "mcp: nothing is written to the game folder");
-            } finally { BindTools.ScRoot = null; Directory.Delete(dir, true); }
+
+                // changing binds: a player without a profile
+                string home = Path.Combine(dir, "docs", "Bindings"), log = Path.Combine(home, BindLog.FileName); bool running = false; BindsServer.HomeRoot = delegate { return home; }; BindsServer.ScRoot = BindTools.ScRoot; BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "none"); }; BindsEdit.GameRunning = delegate { return running; };
+                Func<string, string, string> change = delegate (string list, string code) { return call("change_binds", "{\"changes\":[" + list + "]" + (code == null ? "" : ",\"confirm\":\"" + code + "\"") + "}"); };
+                Func<string, string> codeOf = delegate (string s) { Match x = Regex.Match(s, "confirm = \\\\\"([0-9a-f]{8})"); return x.Success ? x.Groups[1].Value : null; };
+                string gearTo = "{\"action\":\"spaceship_movement:v_gear\",\"input\":\"js1 button 9\"}"; r = change(gearTo, null); string code1 = codeOf(r);
+                check(code1 != null && Has(r, "PREVIEW", "js1_button12 [tap, game default], kb1_n [tap, game default]  -", "js1_button9 [tap]") && File.ReadAllText(maps) == Encoding.UTF8.GetString(before) && !Directory.Exists(home), "mcp: a change is previewed first and nothing is written");
+                check(Has(change(gearTo.Replace("button 9", "button 10"), code1), "NOTHING WAS SAVED") && Has(change(gearTo, "yes"), "NOTHING WAS SAVED") && File.ReadAllText(maps) == Encoding.UTF8.GetString(before), "mcp: a code only counts for the changes it was given for");
+                running = true; check(Has(change(gearTo, code1), "\"isError\":true", "Close the game first") && File.ReadAllText(maps) == Encoding.UTF8.GetString(before), "mcp: nothing is saved while the game runs"); running = false;
+                r = change(gearTo, code1); check(Has(r, "SAVED to LIVE", "To undo") && File.ReadAllText(maps).Contains("js1_button9") && File.ReadAllBytes(BindBackups.List()[0].Path).Length == before.Length, "mcp: with the code it is saved, after a backup");
+                check(File.ReadAllLines(log).Length == 1 && Regex.IsMatch(File.ReadAllText(log), @"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d \| LIVE \| .*js1_button12 \[tap, game default\].* -> .*js1_button9 \[tap\].* \| by Claude \| spaceship_movement:v_gear\r?\n$"), "log: one row for the change");
+                check(Has(change(gearTo, null), "Nothing to change"), "mcp: a change that is already there says so");
+                Func<string> undoIt = delegate { string s = call("change_binds", "{\"undo\":true}"); return call("change_binds", "{\"undo\":true,\"confirm\":\"" + codeOf(s) + "\"}"); };
+                string beforeUndo = File.ReadAllText(maps); check(Has(call("change_binds", "{\"undo\":true}"), "PREVIEW of the undo", "js1_button9 [tap], kb1_n", "js1_button12") && File.ReadAllText(maps) == beforeUndo, "mcp: an undo is previewed too"); r = undoIt();
+                check(Has(r, "UNDONE") && File.ReadAllText(maps) == Encoding.UTF8.GetString(before) && File.ReadAllLines(log).Length == 2 && Has(undoIt(), "no change by Claude to undo"), "mcp: and that puts it back");
+                check(Has(change(gearTo.Replace("button 9", "button 3"), null), "New clashes", "Spacebrake"), "mcp: a clash the change would make is said");
+                foreach (string[] bad in new[] { new[] { gearTo.Replace("v_gear", "v_nope"), "not an action" }, new[] { gearTo.Replace("js1 button 9", "button 9"), "Which stick" }, new[] { gearTo.Replace("js1", "js4"), "no stick js4" }, new[] { gearTo.Replace("js1 button 9", "alt+g"), "Left or right alt" }, new[] { gearTo.Replace("js1 button 9", "the big one"), "isn" }, new[] { gearTo.Replace("}", ",\"press\":\"poke\"}"), "press type" }, new[] { gearTo.Replace("js1 button 9", "none"), "Which one" }, new[] { gearTo.Replace("js1 button 9", "js1 up"), "isn" }, new[] { gearTo.Replace("js1 button 9", "js1 button 999"), "1 to 128" }, new[] { gearTo.Replace("js1 button 9", "gp1_t"), "isn" }, new[] { gearTo.Replace("js1 button 9", "kb3_t"), "only one" }, new[] { gearTo.Replace("js1 button 9", "js1_lalt+button3"), "isn" } })
+                    check(Has(change(bad[0], null), "\"isError\":true", bad[1]), "mcp: refused: " + bad[1]);
+                check(Has(change("", null), "\"isError\":true") && Has(call("change_binds", "{}"), "\"isError\":true"), "mcp: a call without changes is refused");
+
+                // a bind changed in the game's own menu is found by the log
+                File.WriteAllText(maps, File.ReadAllText(maps).Replace("js1_button3", "js1_button7")); r = call("change_history", "{\"query\":\"spacebrake button7\"}");
+                check(Has(r, "js1_button3 [press]", "js1_button7 [press]", "in the game") && Has(call("change_history", "{\"query\":\"nothing like this\"}"), "No logged change") && Has(call("change_history", "{\"limit\":1}"), "older ones"), "log: changes made in the game are found, and it can be searched");
+
+                // with a profile, and the sticks numbered the other way round in the game
+                string sl = "{0201231D-0000-0000-0000-504944564944}", sr = "{0200231D-0000-0000-0000-504944564944}", pp = Path.Combine(home, "layout_ShadowHound.xml");
+                Func<string, string, string, string> file = delegate (string s1, string s2, string body) { return "<ActionMaps><options type=\"joystick\" instance=\"1\" Product=\"A " + s1 + "\"/><options type=\"joystick\" instance=\"2\" Product=\"B " + s2 + "\"/>" + body + "</ActionMaps>"; };
+                File.WriteAllText(pp, file(sl, sr, Bind("spaceship_movement", "v_brake", "js1_button3", ""))); File.WriteAllText(maps, file(sr, sl, Bind("spaceship_movement", "v_brake", "js2_button3", "") + Bind("player", "jump", "kb1_j", "")));
+                string brakeTo = "{\"action\":\"spaceship_movement:v_brake\",\"input\":\"js2_button6\"}"; r = change(brakeTo, null); change(brakeTo, codeOf(r));
+                check(File.ReadAllText(maps).Contains("js2_button6") && File.ReadAllText(pp).Contains("js1_button6") && File.ReadAllText(maps).Contains("kb1_j"), "mcp: the stick asked for is the game's, in the profile and in the game");
+                string pBefore = File.ReadAllText(pp), keyTo = "{\"action\":\"spaceship_movement:v_brake\",\"input\":\"f9\"}"; r = change(keyTo, null); r = change(keyTo, codeOf(r));
+                check(Has(r, "Only in LIVE", "kb1_f9") && File.ReadAllText(pp) == pBefore && File.ReadAllText(maps).Contains("js2_button6") && File.ReadAllText(maps).Contains("kb1_f9"), "mcp: a key beside the profile's stick bind goes into the game only, and the stick bind stays");
+                running = true; string kn = "{\"action\":\"spaceship_movement:v_brake\",\"input\":\"default\",\"device\":\"keyboard\"}"; check(Has(change(kn, codeOf(change(kn, null))), "Close the game first"), "mcp: a change only the game can hold waits for the game to close"); running = false;
+                change(kn, codeOf(change(kn, null))); check(!File.ReadAllText(maps).Contains("kb1_f9") && File.ReadAllText(pp) == pBefore && Has(change(kn, null), "Nothing to change"), "mcp: default clears a bind only the game had");
+                string two = brakeTo.Replace("6", "11") + "," + keyTo; change(two, codeOf(change(two, null))); check(File.ReadAllText(maps).Contains("js2_button11") && File.ReadAllText(maps).Contains("kb1_f9") && File.ReadAllText(pp).Contains("js1_button11"), "mcp: a stick and a key for one action in one call both arrive");
+                undoIt(); check(!File.ReadAllText(maps).Contains("kb1_f9") && File.ReadAllText(maps).Contains("js2_button6") && File.ReadAllText(pp) == pBefore, "mcp: and one undo takes both back, in the game and the profile");
+                check(Has(change(brakeTo + "," + brakeTo.Replace("6", "7"), null), "twice"), "mcp: one action twice on one stick is refused");
+                File.WriteAllText(pp, File.ReadAllText(pp).Replace("js1_button6\"", "js1_button6\" activationMode=\"hold\"")); string other = "{\"action\":\"spaceship_movement:v_gear\",\"input\":\"js2_button20\"}";
+                r = change(other, null); check(Has(r, "Also different", "hold]"), "mcp: another press type is a difference and is shown"); File.WriteAllText(pp, pBefore);
+                string lg = File.ReadAllText(log); File.WriteAllText(Path.Combine(home, ".applied", "seen-LIVE.xml"), ""); BindLog.NoteAll(); File.WriteAllText(maps, File.ReadAllText(maps).Replace("js2_button6", "js2_button16")); BindLog.NoteAll();
+                check(File.ReadAllText(log).Length > lg.Length && File.ReadAllText(log).Contains("js2_button16"), "log: a damaged copy doesn't stop it"); string good = File.ReadAllText(maps); File.WriteAllText(maps, good.Substring(0, good.Length / 2)); lg = File.ReadAllText(log); BindLog.NoteAll(); File.WriteAllText(maps, good); BindLog.NoteAll();
+                check(File.ReadAllText(log) == lg, "log: a half-written game file is not taken for a change"); File.WriteAllText(maps, good.Replace("js2_button16", "js2_button6")); BindLog.NoteAll();
+
+
+                running = true; r = change(brakeTo.Replace("6", "8"), null); r = change(brakeTo.Replace("6", "8"), codeOf(r)); running = false;
+                check(Has(r, "NOT in the game yet") && File.ReadAllText(pp).Contains("js1_button8") && File.ReadAllText(maps).Contains("js2_button6") && File.ReadAllText(log).Contains("| profile |"), "mcp: while the game runs only the profile is saved, and that is said");
+            } finally { BindTools.ScRoot = null; BindsServer.ScRoot = null; BindsServer.HomeRoot = null; BindsServer.ICloudRoot = null; BindsEdit.GameRunning = delegate { return false; }; Directory.Delete(dir, true); }
         }
     }
 }

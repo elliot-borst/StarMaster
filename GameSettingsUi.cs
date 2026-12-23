@@ -299,24 +299,33 @@ namespace StarMaster {
         StackPanel ClaudeSection() {
             string dir = AppDomain.CurrentDomain.BaseDirectory, ext = Path.Combine(dir, "StarMaster.mcpb"), exe = Path.Combine(dir, "StarMasterMcp.exe");
             StackPanel s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "Ask Claude about your binds", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "In plain English  \u00b7  it asks before it changes anything", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { Text = "StarMaster MCP", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "An MCP server  \u00b7  lets Claude read and change your Star Citizen binds", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "\u201cWhat does button 3 do?\u201d \u201cPut landing gear on the pinky button.\u201d In the Claude desktop app: open Settings \u203a Extensions and drag the file in. For Claude Code, copy the command and run it once." });
+                Text = "MCP is how Claude connects to other apps. Add this server once, then just ask: \u201cWhat does button 3 do?\u201d, \u201cDo any of my binds clash?\u201d, \u201cPut landing gear on the pinky button.\u201d Claude shows you every change before it saves, and backs up your old binds first." });
+            string cmd = "claude mcp add --scope user starmaster -- \"" + exe + "\"";
             TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Action<string, bool> say = delegate (string t, bool ok) { st.Text = t; st.Foreground = ok ? Ui.Good : Ui.Warn; };
-            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            Func<string, string, UIElement> way = delegate (string app, string how) {
+                TextBlock t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Ui.Dim, Margin = new Thickness(0, 16, 0, 8) };
+                t.Inlines.Add(new Run(app) { Foreground = Ui.Text, FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new Run("  \u00b7  " + how)); return t;
+            };
             Border file = Btn("Show the file", Ui.AccentGrad(), Ui.Ink, true, delegate {
                 if (!File.Exists(ext)) { say("StarMaster.mcpb is missing from " + dir + ". Install StarMaster again.", false); return; }
                 try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Drag StarMaster.mcpb into Claude's Extensions page.", true); } catch (Exception ex) { say("Could not open the folder: " + ex.Message, false); }
             });
-            file.Padding = new Thickness(18, 8, 18, 8); row.Children.Add(file); row.Children.Add(Sp(10));
+            file.Padding = new Thickness(18, 8, 18, 8); file.HorizontalAlignment = HorizontalAlignment.Left;
             Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {
                 if (!File.Exists(exe)) { say("StarMasterMcp.exe is missing from " + dir + ". Install StarMaster again.", false); return; }
-                try { Clipboard.SetText("claude mcp add --scope user starmaster -- \"" + exe + "\""); say("Copied. Run it in a terminal, then restart Claude Code.", true); } catch (Exception ex) { say("Could not copy: " + ex.Message, false); }
+                try { Clipboard.SetText(cmd); say("Copied. Run it in a terminal, then restart Claude Code.", true); } catch (Exception ex) { say("Could not copy: " + ex.Message, false); }
             });
-            copy.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(copy);
-            s.Children.Add(row); s.Children.Add(st); return s;
+            copy.Padding = new Thickness(14, 8, 14, 8); copy.HorizontalAlignment = HorizontalAlignment.Left; copy.Margin = new Thickness(0, 8, 0, 0);
+            // the command itself, selectable; wraps instead of scrolling
+            Border box = new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8, 10, 8),
+                Child = new TextBox { Text = cmd, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = 11 } };
+            s.Children.Add(way("Claude desktop app", "open Settings \u203a Extensions and drag this file in.")); s.Children.Add(file);
+            s.Children.Add(way("Claude Code", "run this command once in a terminal, then restart Claude Code.")); s.Children.Add(box); s.Children.Add(copy);
+            s.Children.Add(st); return s;
         }
         TextBlock kbEditorStatus;
         // Says what the editor would actually find, so a dead link is visible before it is clicked.

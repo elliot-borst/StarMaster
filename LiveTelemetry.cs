@@ -797,6 +797,8 @@ namespace StarMaster {
                 // below, the same reason /api/press and /api/layouts are up here.
                 if (path == "/api/binds/save") { DoBindsSave(c); return; }
                 if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
+                if (path == "/api/binds/photo") { DoBindsPhoto(c); return; }
+                if (path == "/api/binds/photo-delete") { DoBindsPhotoDelete(c); return; }
                 if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
@@ -807,6 +809,7 @@ namespace StarMaster {
                 if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
                 if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
                 if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
+                if (path == "/api/binds/photos") { Send(c, 200, "application/json", BindsServer.PhotosJson()); return; }
                 // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
                 if (path == "/api/update") {
                     if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
@@ -861,9 +864,17 @@ namespace StarMaster {
                 c.Response.Close();
                 return;
             }
-            byte[] body = BindsServer.ServeWeb(rel.TrimStart('/'));
+            string trimmed = rel.TrimStart('/');
+            byte[] body;
+            // custom photos live next to the repo's profile, not under web\ - the page asks
+            // for them at /binds/photos/<file>, so they are served from their own folder here
+            if (trimmed == "photos" || trimmed.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)) {
+                body = BindsServer.ServePhoto(trimmed.Substring("photos".Length));
+            } else {
+                body = BindsServer.ServeWeb(trimmed);
+            }
             if (body == null) { Send(c, 404, "text/plain", "not found under web\\"); return; }
-            SendBytes(c, 200, BindsServer.ContentType(rel), body);
+            SendBytes(c, 200, BindsServer.ContentType(trimmed), body);
         }
         // The profile as JSON, for the page to load. The XML travels as a string; the page hands it
         // straight to its own XML layer, which is what makes the round trip byte-identical.
@@ -909,6 +920,43 @@ namespace StarMaster {
             for (int i = 0; i < log.Count; i++) { if (i > 0) sb.Append(','); sb.Append(BindsServer.JStr(log[i])); }
             sb.Append("]}");
             Send(c, 200, "application/json", sb.ToString());
+        }
+        // A custom photo: the raw image bytes in the request body, the device key in ?name=.
+        // Same guards as the other binds writes (POST + our header + a Host we know), and the
+        // body is read as bytes, not text - it is a picture, not a profile.
+        static void DoBindsPhoto(HttpListenerContext c) {
+            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            byte[] bytes = ReadBodyBytes(c, BindsServer.MaxPhotoBytes);
+            if (bytes == null) { Send(c, 413, "application/json", JsonMsg("photo too large")); return; }
+            string saved;
+            string why = BindsServer.SavePhoto(c.Request.QueryString["name"] ?? "", bytes, c.Request.ContentType, out saved);
+            if (why != null) { Send(c, 400, "application/json", JsonMsg(why)); return; }
+            Send(c, 200, "application/json",
+                 "{\"ok\":true,\"file\":" + BindsServer.JStr(saved) +
+                 ",\"url\":\"/binds/" + BindsServer.PhotosDirName + "/" + saved + "\"}");
+        }
+        static void DoBindsPhotoDelete(HttpListenerContext c) {
+            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            string why = BindsServer.DeletePhoto(c.Request.QueryString["name"] ?? "");
+            Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
+        }
+        // Read the request body into memory, refusing anything over max. ContentLength64 is
+        // the honest size when the browser sends one; the running total catches a lie.
+        static byte[] ReadBodyBytes(HttpListenerContext c, long max) {
+            if (c.Request.ContentLength64 > max) return null;
+            try {
+                using (MemoryStream ms = new MemoryStream(c.Request.ContentLength64 > 0 ? (int)c.Request.ContentLength64 : 65536)) {
+                    byte[] chunk = new byte[81920];
+                    int n;
+                    while ((n = c.Request.InputStream.Read(chunk, 0, chunk.Length)) > 0) {
+                        if (ms.Length + n > max) return null;
+                        ms.Write(chunk, 0, n);
+                    }
+                    return ms.ToArray();
+                }
+            } catch { return null; }
         }
         static void SendBytes(HttpListenerContext c, int code, string type, byte[] body) {
             HttpListenerResponse r = c.Response;

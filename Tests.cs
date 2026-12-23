@@ -267,6 +267,25 @@ namespace StarMaster {
                     string st = BindsServer.StatusJson();
                     Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
                     Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");
+                    // custom photos: stored next to the profile, keyed by the device, replaced per key
+                    Check(BindsServer.SafePhotoName("../../etc/passwd") == ".._.._etc_passwd" && BindsServer.SafePhotoName("...") == null && BindsServer.SafePhotoName("") == null, "photos: names are sanitised and cannot walk out");
+                    byte[] png = { 0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+                    byte[] webp = { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P', 5, 6 };
+                    byte[] jpeg = { 0xFF, 0xD8, 0xFF, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+                    Check(BindsServer.PhotoExt("image/png") == "png" && BindsServer.PhotoExt("image/jpeg") == "jpg" && BindsServer.PhotoExt(null) == "webp", "photos: extension from the content type");
+                    string pf;
+                    Check(BindsServer.SavePhoto("231d-0201", png, "image/png", out pf) == null && pf == "231d-0201.png", "photos: save writes <key>.<ext>");
+                    Check(File.Exists(Path.Combine(dir, "photos", "231d-0201.png")), "photos: the file lands in photos\\ next to the profile");
+                    Check(BindsServer.SavePhoto("231d-0201", webp, "image/webp", out pf) == null && pf == "231d-0201.webp"
+                          && !File.Exists(Path.Combine(dir, "photos", "231d-0201.png")), "photos: a re-upload replaces the old file whatever its extension");
+                    Check(BindsServer.SavePhoto("slot-2", jpeg, "image/jpeg", out pf) == null && pf == "slot-2.jpg", "photos: the slot fallback key stores too");
+                    Check(BindsServer.SavePhoto("k", png, "image/png", out pf) == null && BindsServer.SavePhoto("k", new byte[0], "image/png", out pf) != null && File.Exists(Path.Combine(dir, "photos", "k.png")), "photos: an empty image is refused and keeps the old file");
+                    Check(BindsServer.SavePhoto("k", new byte[BindsServer.MaxPhotoBytes + 1], "image/webp", out pf) != null, "photos: an oversized image is refused");
+                    string pj = BindsServer.PhotosJson();
+                    Check(pj.Contains("\"name\":\"231d-0201\"") && pj.Contains("/binds/photos/231d-0201.webp") && pj.Contains("\"name\":\"slot-2\""), "photos: the list reports both keys with their urls");
+                    Check(BindsServer.ServePhoto("231d-0201.webp") != null && BindsServer.ServePhoto("../layout_ShadowHound.xml") == null && BindsServer.ServePhoto("nope.webp") == null, "photos: serving is rooted at photos\\ and cannot walk out");
+                    Check(BindsServer.DeletePhoto("231d-0201") == null && !File.Exists(Path.Combine(dir, "photos", "231d-0201.webp")) && File.Exists(Path.Combine(dir, "photos", "slot-2.jpg")), "photos: delete removes only that key");
+                    Check(BindsServer.DeletePhoto("never-stored") == null, "photos: deleting a key that is not there is not an error");
                   } finally {
                     BindsServer.RepoRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }

@@ -153,13 +153,13 @@ namespace StarMaster {
         Dropdown kbKey; TextBlock kbCurrent, kbStatus, kbClash; string kbFound;
         FrameworkElement KeybindsPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
-            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Visor HUD toggle", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "In the game: Keybindings › “[Experimental] VR - Visor Toggle On / Off”  ·  " + Keybinds.VisorAction, Foreground = Ui.Faint, FontSize = 10, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
                 Text = "Hides and shows your visor HUD while you play. The game has this action but gives it no key, so most players never find it. Pick a key, bind it here with the game closed, then press it in-game. It's listed with the game's experimental VR controls, so it may only work with a VR headset - try it and see." });
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(70) }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock { Text = "Key", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
             StackPanel ctl = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(ctl, 1);
             kbKey = new Dropdown(Keybinds.Labels, Keybinds.Label(Keybinds.VisorDefault), 160);
@@ -170,9 +170,9 @@ namespace StarMaster {
             Border clear = Btn("Remove bind", Ui.Card2, Ui.Text, false, delegate { KbWrite(null); });
             clear.Padding = new Thickness(14, 8, 14, 8); ctl.Children.Add(clear);
             row.Children.Add(ctl); s.Children.Add(row);
-            kbCurrent = new TextBlock { Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(150, 12, 0, 0) }; s.Children.Add(kbCurrent);
-            kbClash = new TextBlock { Foreground = Ui.Warn, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(kbClash);
-            kbStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(kbStatus);
+            kbCurrent = new TextBlock { Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(70, 12, 0, 0) }; s.Children.Add(kbCurrent);
+            kbClash = new TextBlock { Foreground = Ui.Warn, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(70, 8, 0, 0), Visibility = Visibility.Collapsed }; s.Children.Add(kbClash);
+            kbStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(70, 8, 0, 0) }; s.Children.Add(kbStatus);
             s.Children.Add(Note("StarMaster sets this to Left Arrow for you once per channel (while the game is closed) if it has no key yet - after that it never changes it again. It writes your keybinds file (actionmaps.xml) for the channel picked on the right and keeps a backup first. Your other binds aren't touched. If the game says the key is already used, pick another here or rebind it in the game."));
 
             // v102: StarMaster's own overlay show/hide hotkey, the same setting as on the Dashboard's System Monitor card
@@ -202,11 +202,14 @@ namespace StarMaster {
 
             // The full editor is served from StarMaster's bindings folder. Nothing here
             // pointed at it, so the only way to find the page was to already know the address.
-            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
+            // v201: the editor and the Claude connection go in a second column, so the tab gets shorter, not taller
+            StackPanel edCol = new StackPanel(); Grid two = new Grid { MaxWidth = 1500, HorizontalAlignment = HorizontalAlignment.Left };
+            two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) }); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); two.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid.SetColumn(edCol, 2); two.Children.Add(s); two.Children.Add(edCol); s = edCol;
             s.Children.Add(new TextBlock { Text = "Keybinding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
-                Text = "The whole control profile, not just the two keys above: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save keeps the old version as a backup, Deploy pushes the profile to every channel and iCloud." });
+                Text = "The whole control profile, not just these two keys: browse every action, see conflicts, rebind, and push it to the game. It reads and writes your files directly - Save keeps the old version as a backup, Deploy pushes the profile to every channel and iCloud." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/binds/"); });
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
@@ -221,8 +224,33 @@ namespace StarMaster {
             kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(kbEditorStatus);
             KbEditorStatus();
+            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
+            s.Children.Add(ClaudeSection());
 
-            card.Child = s; return card;
+            card.Child = two; return card;
+        }
+
+        // v201: connects the player's own Claude to StarMasterMcp.exe, which answers questions about their binds (read-only)
+        StackPanel ClaudeSection() {
+            string dir = AppDomain.CurrentDomain.BaseDirectory, ext = Path.Combine(dir, "StarMaster.mcpb"), exe = Path.Combine(dir, "StarMasterMcp.exe");
+            StackPanel s = new StackPanel();
+            s.Children.Add(new TextBlock { Text = "Ask Claude about your binds", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "In plain English  \u00b7  it reads your binds, it can't change them", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+                Text = "\u201cWhat does button 3 do?\u201d \u201cDo any of my binds clash?\u201d In the Claude desktop app: open Settings \u203a Extensions and drag the file in. For Claude Code, copy the command and run it once." });
+            TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+            Action<string, bool> say = delegate (string t, bool ok) { st.Text = t; st.Foreground = ok ? Ui.Good : Ui.Warn; };
+            StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+            Border file = Btn("Show the file", Ui.AccentGrad(), Ui.Ink, true, delegate {
+                if (!File.Exists(ext)) { say("StarMaster.mcpb is missing from " + dir + ". Install StarMaster again.", false); return; }
+                try { System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Drag StarMaster.mcpb into Claude's Extensions page.", true); } catch (Exception ex) { say("Could not open the folder: " + ex.Message, false); }
+            });
+            file.Padding = new Thickness(18, 8, 18, 8); row.Children.Add(file); row.Children.Add(Sp(10));
+            Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {
+                try { Clipboard.SetText("claude mcp add --scope user starmaster -- \"" + exe + "\""); say("Copied. Run it in a terminal, then restart Claude Code.", true); } catch (Exception ex) { say("Could not copy: " + ex.Message, false); }
+            });
+            copy.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(copy);
+            s.Children.Add(row); s.Children.Add(st); return s;
         }
         TextBlock kbEditorStatus;
         // Says what the editor would actually find, so a dead link is visible before it is clicked.

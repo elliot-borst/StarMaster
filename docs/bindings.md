@@ -12,6 +12,10 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
 
+**Asking Claude about binds (v201):** `StarMasterMcp.exe` is a read-only MCP server that works from the game's own files,
+so it works for every player, with or without the editor. It reads the binds the game is using (`actionmaps.xml`), which
+is not the deployed profile until you load that in the game. Connect it from Game Settings > Keybinds.
+
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
 the parts are rewritten.

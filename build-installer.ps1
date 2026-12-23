@@ -67,9 +67,24 @@ $csc = "$fw\csc.exe"
 if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
 if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'StarMaster.exe') }   # before ISCC embeds it
 
-# ---- tests (dependency-free runner; a failure stops the release build) ----
+# ---- the MCP server Claude starts (v201) + its Claude extension, a zip whose manifest runs the installed copy ----
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist') | Out-Null
-& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs BindsServer.cs BindsCheck.cs VoiceAlerts.cs VoiceAudio.cs TestsVoice.cs Tests.cs
+$mcpSrc = 'McpServer.cs', 'BindsTools.cs', 'BindsGame.cs', 'BindsCheck.cs', 'BindsServer.cs'
+& $csc /nologo /target:exe /nowarn:0649 /win32icon:StarMaster.ico /out:dist\StarMasterMcp.exe /reference:System.Web.Extensions.dll /reference:System.Xml.dll McpProgram.cs $mcpSrc
+if ($LASTEXITCODE -ne 0) { throw 'csc failed (StarMasterMcp)' }
+if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe') }
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+$mcpb = Join-Path $PSScriptRoot 'dist\StarMaster.mcpb'
+Remove-Item $mcpb -Force -ErrorAction SilentlyContinue
+$zip = [IO.Compression.ZipFile]::Open($mcpb, 'Create')
+try {
+    $w = New-Object IO.StreamWriter($zip.CreateEntry('manifest.json').Open())
+    $w.Write((Get-Content (Join-Path $PSScriptRoot 'mcp-manifest.json') -Raw).Replace('"0.0.0"', "`"$version.0.0`"")); $w.Dispose()
+    [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe'), 'server/StarMasterMcp.exe') | Out-Null
+} finally { $zip.Dispose() }
+
+# ---- tests (dependency-free runner; a failure stops the release build) ----
+& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs TestsVoice.cs Tests.cs
 if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }

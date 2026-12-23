@@ -1,0 +1,225 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml;
+
+namespace StarMaster {
+    // A problem the caller can act on; its message goes to Claude as the tool's error.
+    public class ToolError : Exception { public ToolError(string m) : base(m) { } }
+
+    // What the MCP server (McpServer.cs) can tell Claude about a player's binds: arguments in, plain text out.
+    // Nothing here writes a file.
+    public static class BindTools {
+        public static Func<string> ScRoot;   // where Star Citizen is; the server reads it from StarMaster's config
+
+        static readonly object cacheLock = new object();
+        static readonly Dictionary<string, BindGame> cache = new Dictionary<string, BindGame>();
+
+        // ---- files --------------------------------------------------------------------------
+        static string Root() {
+            string r = ScRoot == null ? null : ScRoot();
+            if (string.IsNullOrEmpty(r)) r = BindsServer.DefaultScRoot;
+            if (!Directory.Exists(r)) throw new ToolError("The Star Citizen folder " + r + " doesn't exist. Set the right one in StarMaster (Star Citizen Directory, in the top bar).");
+            return r;
+        }
+        // LIVE first, then by name
+        public static List<string> Channels() {
+            List<string> l = new List<string>();
+            foreach (string d in Directory.GetDirectories(Root())) if (File.Exists(Path.Combine(d, "Data.p4k"))) l.Add(Path.GetFileName(d));
+            l.Sort(StringComparer.OrdinalIgnoreCase);
+            if (l.Remove("LIVE")) l.Insert(0, "LIVE");
+            return l;
+        }
+        static string Channel(string want) {
+            List<string> l = Channels();
+            if (l.Count == 0) throw new ToolError("No installed Star Citizen version was found in " + Root() + ".");
+            if (string.IsNullOrEmpty(want)) return l[0];
+            foreach (string c in l) if (string.Equals(c, want.Trim(), StringComparison.OrdinalIgnoreCase)) return c;
+            throw new ToolError("\"" + want + "\" is not installed. Installed: " + string.Join(", ", l.ToArray()) + ".");
+        }
+        static BindGame Game(string channel) {
+            string dir = Path.Combine(Root(), channel); FileInfo f = new FileInfo(Path.Combine(dir, "Data.p4k"));
+            string loose = Path.Combine(dir, Names); bool own = File.Exists(loose);   // the one StarStrings installs, which the game then uses
+            string key = f.FullName + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (own ? File.GetLastWriteTimeUtc(loose).Ticks : 0);
+            lock (cacheLock) {
+                BindGame g; if (cache.TryGetValue(key, out g)) return g;
+                g = new BindGame(); g.Channel = channel; g.Dir = dir; g.Version = BindsCheck.VersionOf(dir);
+                try {
+                    Dictionary<string, byte[]> got = BindsCheck.UnpackAll(f.FullName, own ? new[] { BindsCheck.Wanted } : new[] { BindsCheck.Wanted, Names });
+                    g.ReadProfile(got[BindsCheck.Wanted]);
+                    g.ReadNames(own ? File.ReadAllText(loose) : Encoding.UTF8.GetString(got[Names]));
+                } catch (Exception ex) { throw new ToolError(channel + ": the game's action list could not be read (" + ex.Message.TrimEnd('.') + ")."); }
+                cache[key] = g; return g;
+            }
+        }
+        const string Names = @"Data\Localization\english\global.ini";
+        static PlayerBinds Player(BindGame g) {
+            string f = Path.Combine(g.Dir, BindsServer.ActionMapsRel); if (!File.Exists(f)) return PlayerBinds.Read(null, g);
+            string xml = BindsServer.ReadFile(f); if (xml == null) throw new ToolError(f + " could not be read.");
+            try { return PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError(f + " is damaged: " + ex.Message); }
+        }
+
+        // ---- wording --------------------------------------------------------------------------
+        static string Title(BindAction a) { return string.IsNullOrEmpty(a.Label) ? a.Name : a.Label; }
+        static string Id(BindAction a) { return a.Section + ":" + a.Name; }
+        static string Way(BindGame g, LiveBind b) { return b.In.Show + " [" + BindRules.How(g, b) + (b.IsDefault ? ", game default" : "") + "]"; }
+        static string Line(BindGame g, LiveBind b) { return Way(g, b) + " " + Title(b.Action) + " (" + g.SectionLabel(b.Action.Section) + ") - " + Id(b.Action); }
+        static string Head(BindGame g, PlayerBinds p) {
+            return "Star Citizen " + g.Channel + (g.Version == null ? "" : " " + g.Version.Major + "." + g.Version.Minor) + (p.HasFile ? "" : ". The player has no saved binds here yet, so these are the game's defaults") + ".\n";
+        }
+        static string Cap(List<string> l, int max, string hint) {
+            StringBuilder sb = new StringBuilder(); for (int i = 0; i < l.Count && i < max; i++) sb.Append(l[i]).Append('\n');
+            if (l.Count > max) sb.Append("... and " + (l.Count - max) + " more. " + hint + "\n");
+            return sb.ToString();
+        }
+
+        // ---- the tools --------------------------------------------------------------------------
+        public static string Status() {
+            StringBuilder sb = new StringBuilder("Star Citizen folder: " + Root() + "\n");
+            foreach (string c in Channels()) {
+                string dir = Path.Combine(Root(), c), f = Path.Combine(dir, BindsServer.ActionMapsRel); Version v = BindsCheck.VersionOf(dir);
+                sb.Append("\n" + c + (v == null ? "" : " " + v) + "\n");
+                if (!File.Exists(f)) { sb.Append("  No saved binds yet (game defaults).\n"); continue; }
+                sb.Append("  Binds last saved: " + File.GetLastWriteTime(f).ToString("yyyy-MM-dd HH:mm") + "\n");
+                try {
+                    PlayerBinds p = Player(Game(c));
+                    foreach (string[] s in p.Sticks) sb.Append("  js" + s[0] + " = " + s[1] + "\n");
+                    if (p.Sticks.Count == 0) sb.Append("  No joysticks recorded.\n");
+                } catch (ToolError ex) { sb.Append("  " + ex.Message + "\n"); }
+            }
+            bool on = System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0;
+            return sb.Append("\nThe game is " + (on ? "running. Binds changed in its menu show here once it has saved them." : "not running.") + "\n").ToString();
+        }
+
+        public static string FindActions(string channel, string query) {
+            string[] words = (query ?? "").ToLowerInvariant().Split(new[] { ' ', '_', '-', ',' }, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0) throw new ToolError("Give some words to search for, e.g. \"landing gear\".");
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g);
+            List<string> hits = new List<string>(), wider = new List<string>(), some = new List<string>();   // every word in its name; in its description or section too; only some words in its name
+            foreach (BindAction a in g.Actions) {
+                string name = (a.Label + " " + a.Name).ToLowerInvariant(), all = name + " " + (a.Desc + " " + a.Section + " " + g.SectionLabel(a.Section)).ToLowerInvariant();
+                bool inName = true, inAll = true, any = false;
+                foreach (string w in words) { if (name.IndexOf(w, StringComparison.Ordinal) < 0) inName = false; else if (w.Length > 2) any = true; if (all.IndexOf(w, StringComparison.Ordinal) < 0) inAll = false; }
+                if (!inAll && !any) continue;
+                List<string> on = new List<string>(); foreach (LiveBind b in p.Of(a)) on.Add(Way(g, b));
+                (inName ? hits : inAll ? wider : some).Add(Title(a) + " (" + g.SectionLabel(a.Section) + ") - " + Id(a) + "\n    bound to: " + (on.Count == 0 ? "nothing" : string.Join(", ", on.ToArray()))
+                    + (string.IsNullOrEmpty(a.Desc) ? "" : "\n    " + a.Desc));
+            }
+            hits.AddRange(wider);
+            if (hits.Count == 0 && some.Count > 0) return Head(g, p) + "Nothing matches every word of \"" + query + "\". These match some of them:\n" + Cap(some, 25, "Try other words.");
+            return Head(g, p) + (hits.Count == 0 ? "No action matches \"" + query + "\". Try fewer or different words." : hits.Count + " found:\n" + Cap(hits, 40, "Use more specific words."));
+        }
+
+        static readonly Dictionary<string, string> KeyNames = new Dictionary<string, string> {
+            { "leftalt", "lalt" }, { "rightalt", "ralt" }, { "leftctrl", "lctrl" }, { "rightctrl", "rctrl" }, { "leftcontrol", "lctrl" }, { "rightcontrol", "rctrl" }, { "leftshift", "lshift" }, { "rightshift", "rshift" },
+            { "leftarrow", "left" }, { "rightarrow", "right" }, { "uparrow", "up" }, { "downarrow", "down" }, { "pageup", "pgup" }, { "pagedown", "pgdn" }, { "del", "delete" }, { "ins", "insert" }, { "esc", "escape" }, { "spacebar", "space" },
+            { ",", "comma" }, { ".", "period" }, { "/", "slash" }, { "[", "lbracket" }, { "]", "rbracket" }, { "-", "minus" }, { "=", "equals" }, { ";", "semicolon" }, { "'", "apostrophe" }, { "\\", "backslash" }, { "`", "tilde" } };
+
+        // "js2 button 3", "JS2_BTN_3", "joystick 2 hat 1 up", "left alt + t"; without a device "button3" means any stick
+        public static Func<BindInput, bool> ParseInput(string text) {
+            string s = Regex.Replace((text ?? "").Trim().ToLowerInvariant(), @"\s+", " ");
+            Match m = Regex.Match(s, @"^(?:(joystick|js|keyboard|kb|mo|gamepad|gp)\s*(\d+)?(?:[\s_:]+|$))?(.*)$");
+            string dev = m.Groups[1].Value; dev = dev == "joystick" ? "js" : dev == "keyboard" || dev == "mo" ? "kb" : dev == "gamepad" ? "gp" : dev;
+            int inst; int.TryParse(m.Groups[2].Value, out inst);
+            string[] parts = m.Groups[3].Value.Split('+');
+            for (int i = 0; i < parts.Length; i++) {
+                string p = Regex.Replace(parts[i].Trim(), @"^(button|btn)[\s_]*(\d+)$", "button$2");
+                p = Regex.Replace(p, @"^hat[\s_]*(\d+)[\s_]*(up|down|left|right)$", "hat$1_$2");
+                p = Regex.Replace(p, @"^(numpad|np)[\s_]*(\w+)$", "np_$2").Replace(" ", "");
+                string named; parts[i] = KeyNames.TryGetValue(p, out named) ? named : p;
+            }
+            string input = string.Join("+", parts); if (input.Length == 0) throw new ToolError("Which input? Examples: \"js2 button 3\", \"js1 hat1_up\", \"lalt+t\", \"mouse2\".");
+            if (dev.Length == 0) dev = Regex.IsMatch(input, @"(^|\+)(button\d+|hat\d+_|slider\d|rot[xyz]$)") ? "js" : "kb";
+            string key = BindInput.KeyOf("", 0, input);
+            return delegate (BindInput b) { return dev == (b.Dev == "mo" ? "kb" : b.Dev) && (inst == 0 || b.Inst == inst) && BindInput.KeyOf("", 0, b.Input) == key; };
+        }
+        public static string WhatDoes(string channel, string input) {
+            Func<BindInput, bool> match = ParseInput(input);
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g); List<LiveBind> on = new List<LiveBind>();
+            foreach (LiveBind b in p.Binds) if (match(b.In)) on.Add(b);
+            if (on.Count == 0) return Head(g, p) + "Nothing is bound to \"" + input + "\".";
+            StringBuilder sb = new StringBuilder(Head(g, p)); foreach (LiveBind b in on) sb.Append(Line(g, b)).Append('\n');
+            List<string> c = Clashes(g, on);
+            if (c.Count > 0) sb.Append("\nOne press does two different things:\n" + string.Join("\n", c.ToArray()) + "\n");
+            else if (on.Count > 1) sb.Append("\nNo clash found among these.\n");
+            return sb.Append(Unjudged(g, on)).ToString();
+        }
+
+        static List<string> Clashes(BindGame g, List<LiveBind> binds) {
+            List<string> l = new List<string>(); HashSet<string> seen = new HashSet<string>();
+            for (int i = 0; i < binds.Count; i++) for (int j = i + 1; j < binds.Count; j++) {
+                LiveBind x = binds[i], y = binds[j]; string mode = BindRules.Clash(g, x, y); if (mode == null) continue;
+                string a = x.Action.Name, b = y.Action.Name;
+                if (!seen.Add(x.In.Key + "|" + (string.CompareOrdinal(a, b) < 0 ? a + "|" + b : b + "|" + a))) continue;   // the same pair again in another section
+                l.Add("- " + x.In.Show + ": \"" + Title(x.Action) + "\" [" + BindRules.How(g, x) + "] and \"" + Title(y.Action) + "\" [" + BindRules.How(g, y) + "]"
+                    + (mode.Length > 0 ? ", only in " + mode + " mode" : "") + " (" + Id(x.Action) + ", " + Id(y.Action) + ")");
+            }
+            return l;
+        }
+        static string Unjudged(BindGame g, List<LiveBind> binds) {
+            List<string> s = new List<string>();
+            foreach (LiveBind b in binds) if (!BindRules.Judged(b.Action.Section) && !s.Contains(g.SectionLabel(b.Action.Section))) s.Add(g.SectionLabel(b.Action.Section));
+            return s.Count == 0 ? "" : "Not checked for clashes, because StarMaster doesn't know when they are active: " + string.Join(", ", s.ToArray()) + ".\n";
+        }
+
+        public static string Problems(string channel) {
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g);
+            Dictionary<string, List<LiveBind>> by = new Dictionary<string, List<LiveBind>>(); List<string> order = new List<string>(); List<LiveBind> own = new List<LiveBind>();
+            foreach (LiveBind b in p.Binds) {
+                List<LiveBind> l; if (!by.TryGetValue(b.In.Key, out l)) { by[b.In.Key] = l = new List<LiveBind>(); order.Add(b.In.Key); }
+                l.Add(b); if (!b.IsDefault) own.Add(b);
+            }
+            List<string> clash = new List<string>(), dead = new List<string>();
+            int inputs = 0; foreach (string k in order) { List<string> c = Clashes(g, by[k]); if (c.Count > 0) inputs++; clash.AddRange(c); }
+            foreach (string[] d in p.Dead) {
+                List<string> now = new List<string>(); bool bound = false;   // an old entry is fine when the current one is bound too
+                foreach (BindAction a in g.Actions) if (a.Name == d[1]) { now.Add(a.Section); foreach (LiveBind b in own) if (b.Action == a) bound = true; }
+                if (!bound) dead.Add("- " + d[2] + ": " + d[1] + " is saved in " + d[0] + ", but this version " + (now.Count == 0 ? "has no such action." : "has it in " + string.Join(" and ", now.ToArray()) + "."));
+            }
+            return Head(g, p) + (clash.Count == 0 ? "No clashes found: no press does two different things at once.\n" : clash.Count + (clash.Count == 1 ? " clash" : " clashes") + " on " + inputs + (inputs == 1 ? " input" : " inputs") + ", where one press does two different things:\n" + Cap(clash, 80, "Ask about one input with what_does_input_do."))
+                + "Left out as harmless: a tap and a hold on one button, the same action in two sections, and pairs the game itself puts on one input.\n"
+                + (dead.Count == 0 ? "" : "\nBinds that do nothing in this version:\n" + Cap(dead, 40, "")) + Unjudged(g, own);
+        }
+
+        public static string List(string channel, string device, string section, bool changedOnly) {
+            string dev = null, want = (section ?? "").Trim(); int inst = 0;
+            if (!string.IsNullOrEmpty(device)) {
+                Match m = Regex.Match(device.Trim().ToLowerInvariant(), @"^(js|kb|mo|gp)(\d*)$"); if (!m.Success) throw new ToolError("device must be js1, js2, kb, mo or gp.");
+                dev = m.Groups[1].Value; int.TryParse(m.Groups[2].Value, out inst);
+            }
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g);
+            List<LiveBind> sorted = new List<LiveBind>(p.Binds);
+            sorted.Sort(delegate (LiveBind a, LiveBind b) { int c = string.CompareOrdinal(SortKey(a.In), SortKey(b.In)); return c != 0 ? c : string.CompareOrdinal(Id(a.Action), Id(b.Action)); });
+            List<string> l = new List<string>();
+            foreach (LiveBind b in sorted) {
+                if (dev != null && b.In.Dev != dev || inst > 0 && b.In.Inst != inst || changedOnly && b.IsDefault) continue;
+                if ((b.Action.Section + " " + g.SectionLabel(b.Action.Section)).IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0) l.Add(Line(g, b));
+            }
+            return Head(g, p) + (l.Count == 0 ? "Nothing matches." : l.Count + (l.Count == 1 ? " bind:\n" : " binds:\n") + Cap(l, 250, "Narrow it with device or section."));
+        }
+        static string SortKey(BindInput b) { return b.Dev + b.Inst.ToString("D2") + Regex.Replace(b.Input, @"\d+", delegate (Match m) { return m.Value.PadLeft(4, '0'); }); }
+
+        public static string FreeButtons(string channel, int stick) {
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g);
+            SortedDictionary<int, HashSet<int>> used = new SortedDictionary<int, HashSet<int>>(); Dictionary<int, string> product = new Dictionary<int, string>();
+            foreach (string[] s in p.Sticks) { int n; if (int.TryParse(s[0], out n)) { used[n] = new HashSet<int>(); product[n] = " (" + s[1] + ")"; } }
+            foreach (LiveBind b in p.Binds) {
+                if (b.In.Dev != "js") continue;
+                HashSet<int> u; if (!used.TryGetValue(b.In.Inst, out u)) { if (b.IsDefault) continue; used[b.In.Inst] = u = new HashSet<int>(); }   // js1 defaults alone don't mean there is a stick
+                foreach (Match m in Regex.Matches(b.In.Input, @"button(\d+)")) u.Add(int.Parse(m.Groups[1].Value));
+            }
+            StringBuilder sb = new StringBuilder();
+            foreach (KeyValuePair<int, HashSet<int>> kv in used) {
+                if (stick > 0 && kv.Key != stick) continue;
+                int max = 0; foreach (int n in kv.Value) max = Math.Max(max, n);
+                List<string> free = new List<string>(); for (int n = 1; n <= max; n++) if (!kv.Value.Contains(n)) free.Add("button" + n);
+                string prod; product.TryGetValue(kv.Key, out prod);
+                sb.Append("js" + kv.Key + prod + ": " + (max == 0 ? "no buttons in use" : (free.Count == 0 ? "none unused" : "unused: " + string.Join(", ", free.ToArray())) + ". Highest in use: button" + max) + ".\n");
+            }
+            if (sb.Length == 0) return Head(g, p) + "No joystick" + (stick > 0 ? " " + stick : "") + " is recorded in the player's binds.";
+            return Head(g, p) + sb + "The game's files don't say how many buttons a stick has: an unused number may not exist on it, and there may be free buttons above the highest one.\n";
+        }
+    }
+}

@@ -279,6 +279,25 @@ namespace StarMaster {
                     Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");
                     Check(!Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(false) creates no backup dir");
                     Check(BindsServer.Deploy(true, null) == null && Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(true) makes a backup dir");
+                    // #133: one channel failing is reported, with the ones that worked
+                    string liveP = Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel), hotP = Path.Combine(dir, "sc", "HOTFIX", BindsServer.ProfileRel);
+                    int depCode; string depWhy, depJson;
+                    File.WriteAllText(pp, "<v2/>");
+                    using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.Read))   // readable, so the backup works and the copy fails
+                        depWhy = BindsServer.Deploy(true, null);
+                    Check(depWhy != null && depWhy.StartsWith("HOTFIX was not updated: ") && depWhy.EndsWith(". Updated: LIVE.") && !depWhy.Contains("backed up"), "binds: deploy names the locked channel and the updated one (" + depWhy + ")");
+                    Check(File.ReadAllText(liveP) == "<v2/>" && File.ReadAllText(hotP) == "<profile/>", "binds: a locked channel doesn't stop the others");
+                    File.WriteAllText(pp, "<v3/>");
+                    using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))   // unreadable, so the backup fails first
+                        depJson = SecondScreen.BindsDeployJson(out depCode);
+                    Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"HOTFIX was not updated: its old profile could not be backed up: ") && depJson.Contains("Updated: LIVE.\",\"log\":["), "binds: a partial deploy is an error response (" + depJson + ")");
+                    Check(File.ReadAllText(liveP) == "<v3/>" && File.ReadAllText(hotP) == "<profile/>", "binds: a channel that can't be backed up is not overwritten");
+                    using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))
+                    using (FileStream held2 = new FileStream(liveP, FileMode.Open, FileAccess.Read, FileShare.None))
+                        depWhy = BindsServer.Deploy(true, null);
+                    Check(depWhy != null && depWhy.Contains("LIVE was not updated: ") && depWhy.Contains("HOTFIX was not updated: ") && depWhy.EndsWith("Nothing was deployed."), "binds: deploy names every channel when all fail");
+                    depJson = SecondScreen.BindsDeployJson(out depCode);
+                    Check(depCode == 200 && depJson.StartsWith("{\"ok\":true,\"log\":[") && File.ReadAllText(hotP) == "<v3/>", "binds: a full deploy is ok");
                     string st = BindsServer.StatusJson();
                     Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
                     Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");

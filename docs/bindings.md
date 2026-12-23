@@ -26,6 +26,8 @@ For the same reason the editor is not in the installer: on a PC without those fi
 3. **Deploy** from the editor. It copies the profile to every channel and iCloud, and backs up what it overwrites in
    `.backups\<date-time>\`. iCloud then holds the last deployed profile, which is
    the only copy off this PC. Older versions and saves that were never deployed are only in `.backups\`.
+   If a target can't be backed up or written (a locked file, say), the others are still updated, and the editor shows
+   an error naming what failed and what was updated.
 4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
 5. Update the chart in the bindings folder, and add a line to the history when the reason matters.
 

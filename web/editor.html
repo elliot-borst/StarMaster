@@ -202,7 +202,7 @@ function view(j) {
 }
 // the same physical input, however it is written: mouse and keyboard are one group, order in a combination doesn't matter
 const norm = s => { const m = /^(\w\w)(\d+)_(.*)$/.exec(s) || ['', '', '', s]; return (m[1] === 'mo' ? 'kb' : m[1]) + m[2] + '_' + m[3].toLowerCase().split('+').map(x => x.trim()).sort().join('+'); };
-const inPlace = a => !place || !a.sec[2] || a.sec[2].includes(place);
+const inPlace = a => !place || !a.sec[2] || a.sec[2].includes(place) || place === 'E' && a.sec[2].includes('Z');   // Z = holding on to a surface in zero g: part of EVA to a player
 
 // ---- changing binds ------------------------------------------------------------------------------
 const slot = d => d === 'mo' ? 'kb' : d;

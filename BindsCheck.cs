@@ -78,7 +78,7 @@ namespace StarMaster {
             return false;
         }
 
-        static XmlDocument Load(string xml) {
+        public static XmlDocument Load(string xml) {
             XmlReaderSettings st = new XmlReaderSettings(); st.DtdProcessing = DtdProcessing.Prohibit; st.XmlResolver = null;
             XmlDocument d = new XmlDocument(); d.XmlResolver = null;
             using (XmlReader rd = XmlReader.Create(new StringReader((xml ?? "").TrimStart('\uFEFF')), st)) d.Load(rd);
@@ -140,13 +140,19 @@ namespace StarMaster {
         static readonly object cacheLock = new object();
         static readonly Dictionary<string, Dictionary<string, HashSet<string>>> cache = new Dictionary<string, Dictionary<string, HashSet<string>>>();
 
-        public static Game ReadGame(string name, string dir) {
-            Game g = new Game(); g.Name = name;
+        // null when unknown: the version is only a label and a tie-break
+        public static Version VersionOf(string dir) {
             try {
                 string id = Path.Combine(dir, "build_manifest.id");
                 Match m = File.Exists(id) ? Regex.Match(File.ReadAllText(id), "\"Version\"\\s*:\\s*\"([0-9.]+)\"") : Match.Empty;
-                Version v; if (m.Success && Version.TryParse(m.Groups[1].Value, out v)) g.Version = v;
-            } catch { }   // the version is only a label and a tie-break
+                Version v; if (m.Success && Version.TryParse(m.Groups[1].Value, out v)) return v;
+            } catch { }
+            return null;
+        }
+
+        public static Game ReadGame(string name, string dir) {
+            Game g = new Game(); g.Name = name;
+            g.Version = VersionOf(dir);
             try {
                 FileInfo f = new FileInfo(Path.Combine(dir, "Data.p4k"));
                 if (!f.Exists) { g.Error = "it has no Data.p4k"; return g; }
@@ -160,10 +166,13 @@ namespace StarMaster {
             return g;
         }
 
-        const string Wanted = @"Data\Libs\Config\defaultProfile.xml";
+        public const string Wanted = @"Data\Libs\Config\defaultProfile.xml";
 
-        // One file out of the p4k, a zip64 archive (about 1.4 million entries, so its directory is streamed, not loaded).
-        static byte[] Unpack(string p4k) {
+        static byte[] Unpack(string p4k) { return UnpackAll(p4k, new[] { Wanted })[Wanted]; }
+
+        // Files out of the p4k, a zip64 archive (about 1.4 million entries, so its directory is streamed, not loaded).
+        public static Dictionary<string, byte[]> UnpackAll(string p4k, string[] wanted) {
+            Dictionary<string, byte[]> got = new Dictionary<string, byte[]>();
             using (FileStream fs = new FileStream(p4k, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20))
             using (BinaryReader br = new BinaryReader(fs)) {
                 int tail = (int)Math.Min(fs.Length, 65536 + 42); fs.Seek(-tail, SeekOrigin.End); byte[] t = br.ReadBytes(tail);
@@ -176,7 +185,10 @@ namespace StarMaster {
                     if (h.Length < 46 || BitConverter.ToUInt32(h, 0) != 0x02014b50) throw new InvalidDataException("the Data.p4k directory is damaged");
                     int nl = BitConverter.ToUInt16(h, 28), xl = BitConverter.ToUInt16(h, 30), cl = BitConverter.ToUInt16(h, 32);
                     byte[] v = br.ReadBytes(nl + xl + cl);
-                    if (nl != Wanted.Length || !string.Equals(Encoding.ASCII.GetString(v, 0, nl).Replace('/', '\\'), Wanted, StringComparison.OrdinalIgnoreCase)) continue;
+                    string want = null;
+                    foreach (string w in wanted) if (nl == w.Length && string.Equals(Encoding.ASCII.GetString(v, 0, nl).Replace('/', '\\'), w, StringComparison.OrdinalIgnoreCase)) want = w;
+                    if (want == null) continue;
+                    string file = Path.GetFileName(want); long next = fs.Position;
                     long csize = BitConverter.ToUInt32(h, 20), usize = BitConverter.ToUInt32(h, 24), off = BitConverter.ToUInt32(h, 42);
                     for (int x = nl; x + 4 <= nl + xl; x += 4 + BitConverter.ToUInt16(v, x + 2)) {
                         if (BitConverter.ToUInt16(v, x) != 1) continue;   // 1 = the zip64 sizes
@@ -185,22 +197,24 @@ namespace StarMaster {
                         if (csize == uint.MaxValue) { csize = BitConverter.ToInt64(v, q); q += 8; }
                         if (off == uint.MaxValue) off = BitConverter.ToInt64(v, q);
                     }
-                    if (csize <= 0 || csize > (16 << 20) || usize <= 0 || usize > (64 << 20)) throw new InvalidDataException("defaultProfile.xml has an unexpected size");
+                    if (csize <= 0 || csize > (16 << 20) || usize <= 0 || usize > (64 << 20)) throw new InvalidDataException(file + " has an unexpected size");
                     fs.Seek(off + 26, SeekOrigin.Begin); int skip = br.ReadUInt16() + br.ReadUInt16(); fs.Seek(skip, SeekOrigin.Current);
                     byte[] raw = br.ReadBytes((int)csize);
                     if (raw.Length != csize) throw new InvalidDataException("Data.p4k ends too early");
-                    if (BitConverter.ToUInt16(h, 10) != 0) raw = Zstd(raw, (int)usize);
-                    if (raw.Length != usize || Crc32C(raw) != BitConverter.ToUInt32(h, 16)) throw new InvalidDataException("defaultProfile.xml did not unpack correctly");
-                    return raw;
+                    if (BitConverter.ToUInt16(h, 10) != 0) raw = Zstd(raw, (int)usize, file);
+                    if (raw.Length != usize || Crc32C(raw) != BitConverter.ToUInt32(h, 16)) throw new InvalidDataException(file + " did not unpack correctly");
+                    got[want] = raw; if (got.Count == wanted.Length) return got;
+                    fs.Seek(next, SeekOrigin.Begin);
                 }
             }
-            throw new InvalidDataException("Data.p4k has no defaultProfile.xml");
+            foreach (string w in wanted) if (!got.ContainsKey(w)) throw new InvalidDataException("Data.p4k has no " + Path.GetFileName(w));
+            return got;
         }
 
         // .NET Framework has no zstd, but the tar.exe that ships with Windows 11 does. zstd frames can be joined, so
         // the packed file goes between two small uncompressed ones, a tar header and the tar's end, and tar prints
         // the file inside. A Windows whose tar can't do it = "not checked".
-        static byte[] Zstd(byte[] data, int usize) {
+        static byte[] Zstd(byte[] data, int usize, string file) {
             byte[] head = new byte[512];
             Encoding.ASCII.GetBytes("a").CopyTo(head, 0);
             Encoding.ASCII.GetBytes("0000644").CopyTo(head, 100);
@@ -222,7 +236,7 @@ namespace StarMaster {
                 using (new Timer(delegate { try { p.Kill(); } catch { } }, null, 20000, Timeout.Infinite))
                 using (MemoryStream o = new MemoryStream()) {
                     p.StandardOutput.BaseStream.CopyTo(o); p.WaitForExit();
-                    if (p.ExitCode != 0) throw new InvalidDataException("Windows could not unpack defaultProfile.xml");
+                    if (p.ExitCode != 0) throw new InvalidDataException("Windows could not unpack " + file);
                     return o.ToArray();
                 }
             } finally { try { File.Delete(tmp); } catch { } }

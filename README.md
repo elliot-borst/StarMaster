@@ -8,6 +8,7 @@ A personal **Star Citizen helper app** for Windows — dependency-free (needs on
 - **StarStrings** — keeps [MrKraken's StarStrings](https://github.com/MrKraken/StarStrings) community localization mod current: shows your installed build vs. the latest available, and installs/updates it in one click (downloads the release and copies it into your Star Citizen folder, safely merging `user.cfg`). **Name overrides** let you layer your own renames on top (e.g. shorter ship names that don't wrap in the ASOP fleet manager): *+ Add override* → pick a group (Ships) → search the full list → rename. Each override shows its original name, and they're re-applied automatically after every StarStrings update.
 - **System Monitor** — an over-the-game overlay (a topmost window, no game injection) with FPS, CPU / GPU load, temperatures, RAM / VRAM and watts. Everything is built in: CPU temperature comes from [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) and FPS from [Intel PresentMon](https://github.com/GameTechDev/PresentMon) — no HWiNFO or other tools to install. Both need admin rights, so the card offers a **one-time setup** (one Windows prompt) that installs the signed [PawnIO](https://pawnio.eu) sensor driver and lets StarMaster start with admin rights from then on without asking again.
 - **Voice Alerts** — spoken cockpit callouts (bingo fuel, missile lock, pull up, overspeed, gear, shields, systems on / off, weapon INOP and more - 38 in all) driven by Star Citizen's own local telemetry (Game Settings → Voice Alerts; needs Game telemetry on). A C# port of [SC Betty](https://github.com/TurboSock/sc-betty) by TurboSock, with its voice. Per-callout volume, mute and a test button.
+- **Ask Claude about your binds** — connect your own Claude to StarMaster (Game Settings → Keybinds) and ask in plain English: "what does button 3 do?", "do any of my binds clash?", "which buttons are free?". It reads the game's own files and can't change anything.
 - **Shader Cache + VFX tweaks** — one-click shader-cache clear (fixes graphical glitches; the game rebuilds it on next launch), plus the VFX texture-streaming `user.cfg` settings (`r_texturesStreamingVFXDesiredMips`, `e_ParticleTexturePreLoading`) set per channel from the app — existing `user.cfg` lines are updated in place and everything else is kept.
 
 ## Download & install
@@ -31,6 +32,7 @@ The installer is built by compiling `installer.iss` with [Inno Setup](https://jr
 | File | Purpose |
 |------|---------|
 | `StarMaster.cs`, `BackupForm.cs`, `WholeVersion.cs`, `CVars.cs`, `LocOverrides.cs`, `Elevate.cs`, `Sensors.cs` | App source (code-only WPF) |
+| `McpProgram.cs`, `McpServer.cs`, `BindsTools.cs`, `BindsGame.cs`, `mcp-manifest.json` | The program Claude talks to (`StarMasterMcp.exe`, a read-only MCP server) and its Claude desktop extension |
 | `lib\` | Vendored LibreHardwareMonitorLib 0.9.6 + dependencies (see `lib\THIRD-PARTY.txt`) |
 | `app.manifest` | DPI-awareness manifest (embedded at build for crisp high-DPI rendering) |
 | `StarMaster.ps1`, `StarMaster-Startup.vbs` | Older PowerShell version + hidden launcher |

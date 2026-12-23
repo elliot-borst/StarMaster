@@ -1,0 +1,26 @@
+{
+  "manifest_version": "0.3",
+  "name": "starmaster",
+  "display_name": "StarMaster",
+  "version": "0.0.0",
+  "description": "Ask Claude about your Star Citizen key and stick binds.",
+  "long_description": "Ask in plain English what a button does, what an action is bound to, which binds clash and which buttons are free. It reads Star Citizen's own files on this PC and changes nothing. Needs StarMaster installed; it stays up to date with StarMaster.",
+  "author": { "name": "Elliot Borst", "url": "https://github.com/elliot-borst/StarMaster" },
+  "homepage": "https://github.com/elliot-borst/StarMaster",
+  "license": "GPL-3.0",
+  "keywords": ["star citizen", "keybindings", "joystick"],
+  "server": {
+    "type": "binary",
+    "entry_point": "server/StarMasterMcp.exe",
+    "mcp_config": { "command": "${HOME}/AppData/Local/StarMaster/StarMasterMcp.exe", "args": [], "env": {} }
+  },
+  "tools": [
+    { "name": "star_citizen_status", "description": "Installed versions and which stick is which" },
+    { "name": "find_actions", "description": "Find an action by name and see what it is bound to" },
+    { "name": "what_does_input_do", "description": "Everything one button or key does" },
+    { "name": "list_binds", "description": "The binds in effect" },
+    { "name": "find_problems", "description": "Binds that clash or do nothing" },
+    { "name": "find_free_buttons", "description": "Stick buttons with nothing on them" }
+  ],
+  "compatibility": { "platforms": ["win32"] }
+}

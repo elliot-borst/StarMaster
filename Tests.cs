@@ -224,7 +224,7 @@ namespace StarMaster {
                   Directory.CreateDirectory(Path.Combine(dir, "sc", "HOTFIX", "user", "client", "0", "controls", "mappings"));
                   File.WriteAllText(Path.Combine(dir, "web", "js", "a.js"), "// js");
                   File.WriteAllText(Path.Combine(dir, "web", "index.html"), "<html></html>");
-                  BindsServer.RepoRoot = delegate { return dir; };
+                  BindsServer.HomeRoot = delegate { return dir; };
                   BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
                   // point iCloud somewhere that does not exist, or the fallback to the real
                   // C:\Users\...\Controls folder fires and the target count stops being 2
@@ -241,6 +241,18 @@ namespace StarMaster {
                     BindsServer.WriteProfileAtomic(pp, "<a/>\r\n<b/>\r\n");
                     Check(File.ReadAllText(pp) == "<a/>\n<b/>\n", "binds: writing CRLF text to an LF file restores LF");
                     Check(BindsServer.ToEol("a\r\nb\rc\n", "\n") == "a\nb\nc\n", "binds: ToEol normalises mixed endings");
+                    // v198: a save keeps the version it replaces
+                    string saves = Path.Combine(dir, ".backups", "saves");
+                    Check(BindsServer.SaveProfile("<a/>\r\n<b/>\r\n") == null && !Directory.Exists(saves), "binds: saving an unchanged profile makes no backup");
+                    Check(BindsServer.SaveProfile("<c/>\n") == null && File.ReadAllText(pp) == "<c/>\n"
+                          && Directory.GetFiles(saves).Length == 1 && File.ReadAllText(Directory.GetFiles(saves)[0]) == "<a/>\n<b/>\n", "binds: a save backs up the old profile first");
+                    BindsServer.SaveProfile("<d/>\n"); BindsServer.SaveProfile("<e/>\n");
+                    Check(Directory.GetFiles(saves).Length == 3, "binds: quick saves in a row each keep their own backup");
+                    Directory.Delete(saves, true); File.WriteAllText(saves, "a file where the folder should be");
+                    Check(BindsServer.SaveProfile("<f/>\n") != null && File.ReadAllText(pp) == "<e/>\n", "binds: if the backup fails, the profile is not touched");
+                    File.Delete(saves);
+                    Directory.Delete(Path.Combine(dir, ".backups"), true);
+                    Check(BindsServer.DefaultHome().EndsWith(@"StarMaster\Bindings"), "binds: the default folder is StarMaster's own");
                     // a failed write must leave the old file alone, not half a profile
                     string before = File.ReadAllText(pp);
                     Check(BindsServer.WriteProfileAtomic(pp, new string('x', BindsServer.MaxSaveBytes + 1)) != null
@@ -260,7 +272,7 @@ namespace StarMaster {
                     foreach (string[] t in tg) { if (t[0] != "LIVE" && t[0] != "HOTFIX") namesOk = false; }
                     Check(namesOk, "binds: deploy targets are the channels that exist (" + tg.Count + ")");
                     File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), "<profile/>");
-                    Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the repo copy out");
+                    Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the profile out");
                     Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");
                     Check(!Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(false) creates no backup dir");
                     Check(BindsServer.Deploy(true, null) == null && Directory.Exists(Path.Combine(dir, ".backups")), "binds: deploy(true) makes a backup dir");
@@ -287,7 +299,7 @@ namespace StarMaster {
                     Check(BindsServer.DeletePhoto("231d-0201") == null && !File.Exists(Path.Combine(dir, "photos", "231d-0201.webp")) && File.Exists(Path.Combine(dir, "photos", "slot-2.jpg")), "photos: delete removes only that key");
                     Check(BindsServer.DeletePhoto("never-stored") == null, "photos: deleting a key that is not there is not an error");
                   } finally {
-                    BindsServer.RepoRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
+                    BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }
                   } }
 

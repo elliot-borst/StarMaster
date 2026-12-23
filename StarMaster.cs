@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("197.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("197.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("198.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("198.0.0.0")]
 
 namespace StarMaster {
 
@@ -709,8 +709,8 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "197";
-        public const string VersionDate = "2026-12-22";   // bump alongside Version at release time
+        public const string Version = "198";
+        public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
 
@@ -841,8 +841,8 @@ namespace StarMaster {
             SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames;   // v119: the second screen's Controls buttons
             // The binding editor at /binds. It reads the shared SC-folder field live rather than
             // caching it, so changing the field in the UI changes where the editor deploys to.
-            // RepoRoot/ICloudRoot are left unset: BindsServer falls back to the same paths
-            // Deploy-Bindings.ps1 hardcodes, so the GUI and the script cannot disagree.
+            // HomeRoot/ICloudRoot are left unset: the profile and page live in StarMaster's own
+            // Documents\StarMaster\Bindings (v198), and iCloud uses BindsServer's default path.
             BindsServer.ScRoot = delegate { try { return scRoot == null ? null : scRoot.Text; } catch { return null; } };
             // listen for a second launch wanting to bring us forward (e.g. user re-runs while we're in the tray)
             try {

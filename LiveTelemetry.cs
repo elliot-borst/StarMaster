@@ -803,7 +803,7 @@ namespace StarMaster {
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
                 if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
-                // the binding editor, served from disk out of the StarBinding repo. Matched before
+                // the binding editor, served from disk out of the bindings folder. Matched before
                 // the /api/ guard because these are not API paths.
                 if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
                 if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
@@ -850,7 +850,7 @@ namespace StarMaster {
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
         // ---- the binding editor -------------------------------------------------------------
-        // Serves web\ out of the StarBinding repo, from disk rather than as an embedded resource,
+        // Serves web\ out of StarMaster's bindings folder, from disk rather than as an embedded resource,
         // so editing the page needs no rebuild. Reachable from the home network and the tailnet,
         // exactly like the second screen.
         static void DoBinds(HttpListenerContext c, string path) {
@@ -866,7 +866,7 @@ namespace StarMaster {
             }
             string trimmed = rel.TrimStart('/');
             byte[] body;
-            // custom photos live next to the repo's profile, not under web\ - the page asks
+            // custom photos live next to the profile, not under web\ - the page asks
             // for them at /binds/photos/<file>, so they are served from their own folder here
             if (trimmed == "photos" || trimmed.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)) {
                 body = BindsServer.ServePhoto(trimmed.Substring("photos".Length));
@@ -883,7 +883,7 @@ namespace StarMaster {
             StringBuilder sb = new StringBuilder("{\"ok\":");
             sb.Append(xml == null ? "false" : "true");
             sb.Append(",\"path\":").Append(BindsServer.JStr(BindsServer.ProfilePath()));
-            if (xml == null) sb.Append(",\"msg\":").Append(BindsServer.JStr("no profile in the repo yet"));
+            if (xml == null) sb.Append(",\"msg\":").Append(BindsServer.JStr("no profile in the bindings folder yet"));
             else {
                 sb.Append(",\"xml\":").Append(BindsServer.JStr(xml));
                 sb.Append(",\"eol\":\"").Append(BindsServer.DetectEol(xml) == "\r\n" ? "crlf" : "lf").Append('"');
@@ -891,7 +891,7 @@ namespace StarMaster {
             }
             return sb.Append('}').ToString();
         }
-        // Save edits back to the repo copy - the source of truth. Deploying is a separate step.
+        // Save edits back to the bindings folder - the source of truth. Deploying is a separate step.
         static void DoBindsSave(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
             if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
@@ -903,11 +903,11 @@ namespace StarMaster {
                 if (n > buf.Length) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
                 body = new string(buf, 0, n);
             }
-            string why = BindsServer.WriteProfileAtomic(BindsServer.ProfilePath(), body);
+            string why = BindsServer.SaveProfile(body);
             Send(c, why == null ? 200 : 400, "application/json",
                  why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
-        // repo -> every channel + iCloud, backing up what it overwrites.
+        // bindings folder -> every channel + iCloud, backing up what it overwrites.
         static void DoBindsDeploy(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
             if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }

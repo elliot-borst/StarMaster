@@ -7,24 +7,28 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 
 | Thing | Where |
 |---|---|
-| Editor hosting, Save, Deploy, device photos | StarMaster: `BindsServer.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
-| The profile `layout_ShadowHound.xml` (**source of truth**), the printable chart, reference files, the editor's `web/` files | The private **StarBinding** repo, cloned at `C:\GitHub\StarBinding` |
+| Code: editor hosting, Save, Deploy, device photos | StarMaster: `BindsServer.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
+| The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\`, `.backups\` | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
+| Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it |
 | Rules, troubleshooting, history | Here |
 
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
 the parts are rewritten.
-The profile stays there too, so there is only ever one copy to edit.
+For the same reason the editor is not in the installer: on a PC without those files the Keybinds tab says so.
 
 ## Changing a bind
 
 1. Edit the profile: in the editor (Game Settings > Keybinds > **Open the editor**, then **Save**), or by hand in the
-   StarBinding repo.
-2. Commit it in StarBinding through a pull request. Save writes the file but does not commit it.
-3. **Deploy** from the editor, or run `Deploy-Bindings.ps1` in StarBinding. Both copy the profile to every channel and
-   iCloud, and back up what they overwrite in StarBinding's `.backups\`.
+   bindings folder.
+2. **Save** keeps the version it replaces in `.backups\saves\`. If you edit by hand, copy the file there first: the
+   folder is not a git repo.
+3. **Deploy** from the editor. It copies the profile to every channel and iCloud, and backs up what it overwrites in
+   `.backups\<date-time>\`. The iCloud copy is also the off-PC backup.
 4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
-5. Update the chart in StarBinding, and add a line to the history when the reason matters.
+5. Update the chart in the bindings folder, and add a line to the history when the reason matters.
+
+To undo a change, copy a file from `.backups\` over the profile, then Deploy and Load.
 
 There are two files per channel, and mixing them up causes most false alarms:
 
@@ -35,7 +39,7 @@ There are two files per channel, and mixing them up causes most false alarms:
 ## Rules
 
 - **Never guess an action name.** The game ignores unknown actions without an error. Look the name up in the editor's
-  action list, StarBinding's `reference\` profile, or the game's `global.ini`.
+  action list or the game's `global.ini`.
 - **Check the section as well as the name.** An action in the wrong `<actionmap>` does nothing. 5.0 moved every door and
   port action from `spaceship_general` / `vehicle_general` to `seat_general`, and the old binds died.
 - **Unlisted actions use the game's default, which lands on `js1`.** Before renumbering the sticks, write out every

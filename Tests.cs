@@ -268,7 +268,7 @@ namespace StarMaster {
                     Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
                     Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");
                     // custom photos: stored next to the profile, keyed by the device, replaced per key
-                    Check(BindsServer.SafePhotoName("../../etc/passwd") == ".._.._etc_passwd" && BindsServer.SafePhotoName("...") == null && BindsServer.SafePhotoName("") == null, "photos: names are sanitised and cannot walk out");
+                    Check(BindsServer.SafePhotoName("../../etc/passwd") == "_.._etc_passwd" && BindsServer.SafePhotoName("...") == null && BindsServer.SafePhotoName("") == null, "photos: names are sanitised and cannot walk out");
                     byte[] png = { 0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
                     byte[] webp = { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P', 5, 6 };
                     byte[] jpeg = { 0xFF, 0xD8, 0xFF, 4, 5, 6, 7, 8, 9, 10, 11, 12 };

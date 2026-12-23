@@ -37,7 +37,8 @@ namespace StarMaster {
                 "0 actionmap name=player", "19 action name=jump keyboard=space", "19 action name=climb keyboard=space",
                 "0 actionmap name=seat_general", "22 action name=v_doors activationMode=press",
                 "0 actionmap name=vehicle_general", "24 action name=v_doors activationMode=press",
-                "0 actionmap name=default", "26 action name=ui_up", "27 keyboard input=up activationMode=press", "27 gamepad", "29 inputdata input=dpad_up", "26 action name=ui_back keyboard=x");
+                "0 actionmap name=default", "26 action name=ui_up", "27 keyboard input=up activationMode=press", "27 gamepad", "29 inputdata input=dpad_up", "26 action name=ui_back keyboard=x",
+                "19 action name=roll activationMode=press", "32 keyboard input=q activationMode=double_tap", "32 joystick activationMode=tap");   // 32
         }
         static string Bind(string section, string action, string input, string more) { return "<actionmap name=\"" + section + "\"><action name=\"" + action + "\"><rebind input=\"" + input + "\"" + more + "/></action></actionmap>"; }
         static string Maps(params string[] maps) { return "<ActionMaps><ActionProfiles><options type=\"joystick\" instance=\"1\" Product=\" VKB  Left   {0201-00}\"/><options type=\"joystick\" instance=\"2\"/>" + string.Join("", maps) + "</ActionProfiles></ActionMaps>"; }
@@ -68,6 +69,12 @@ namespace StarMaster {
             check(gear.Count == 2 && gear[0].In.Show == "js2_button4" && BindRules.How(g, gear[0]) == "double tap" && gear[1].In.Show == "kb1_n" && gear[1].IsDefault, "mcp: a stick bind replaces the stick default and keeps the keyboard one");
             check(pb.Sticks.Count == 1 && pb.Sticks[0][1] == "VKB Left" && pb.Dead.Count == 1, "mcp: sticks and dead binds are listed");
 
+            BindAction roll = g.Find("player", "roll");
+            pb = PlayerBinds.Read(Maps(Bind("spaceship_movement", "v_brake", "mo1_mouse3", ""), Bind("player", "roll", "js1_button3", ""), Bind("spaceship_movement", "v_gear", "js1_button4", ""), Bind("spaceship_movement", "v_gear", "js2_ ", "")), g);
+            check(pb.Of(brake).Count == 1 && pb.Of(brake)[0].In.Show == "mo1_mouse3", "mcp: a mouse bind replaces the keyboard default");
+            check(BindRules.How(g, pb.Of(roll)[0]) == "tap" && BindRules.How(g, pb.Of(roll)[1]) == "double tap", "mcp: a device's own activation mode counts for the player's bind");
+            check(pb.Of(g.Find("spaceship_movement", "v_gear")).Count == 1, "mcp: a later blank stick bind clears an earlier one");
+
             // what clashes
             check(Clash(g, "spaceship_movement", "v_brake", "", "spaceship_targeting", "v_unlock", "") == "", "rules: press + tap in the same seat clash");
             check(Clash(g, "spaceship_targeting", "v_unlock", "", "spaceship_targeting", "v_auto", "") == null, "rules: tap + hold don't");
@@ -75,6 +82,7 @@ namespace StarMaster {
             check(Clash(g, "spaceship_movement", "v_brake", "", "spaceship_targeting", "v_unlock", " activationMode=\"delayed_press\"") == "" && Clash(g, "spaceship_movement", "v_brake", " activationMode=\"delayed_press\"", "spaceship_targeting", "v_unlock", "") == null, "rules: the player's own activation mode counts");
             check(Clash(g, "spaceship_movement", "v_brake", "", "spaceship_movement", "v_gear", " multiTap=\"2\"") == null, "rules: press + double tap don't");
             check(Clash(g, "spaceship_targeting", "v_auto", "", "spaceship_targeting", "v_cycle", "") == null && Clash(g, "player", "jump", "", "player", "climb", "") == null, "rules: a pair the game puts on one key doesn't");
+            check(Clash(g, "spaceship_targeting", "v_auto", " activationMode=\"press\"", "spaceship_targeting", "v_cycle", " activationMode=\"press\"") == "", "rules: that pair does clash once the player makes both a press");
             check(Clash(g, "seat_general", "v_doors", "", "vehicle_general", "v_doors", "") == null, "rules: the same action in two sections doesn't");
             check(Clash(g, "spaceship_movement", "v_step", "", "spaceship_movement", "v_slide", "") == null, "rules: a pair the game names (tap) and (hold) doesn't");
             check(Clash(g, "spaceship_targeting", "v_unlock", "", "spaceship_salvage", "v_beam", "") == "salvage", "rules: a mode-only clash names the mode");
@@ -86,6 +94,11 @@ namespace StarMaster {
             foreach (string s in new[] { "js2 button 3", "JS2_BTN_3", "joystick 2 button3", "js2_button3", "button3" }) check(BindTools.ParseInput(s)(js2), "input: " + s);
             check(!BindTools.ParseInput("js1 button 3")(js2) && !BindTools.ParseInput("js2 button 33")(js2), "input: another stick or button doesn't match");
             check(BindTools.ParseInput("js1 hat 1 up")(hat) && BindTools.ParseInput("left alt + T")(key) && BindTools.ParseInput("mouse2")(mouse) && BindTools.ParseInput("kb1_lalt+t")(key), "input: hats, keys and mouse");
+
+            foreach (string s in new[] { "js2button3", "button 3 on js2", "button 3 on the joystick 2", "stick 2 button 3" }) check(BindTools.ParseInput(s)(js2), "input: " + s);
+            check(BindTools.ParseInput("alt+t")(key) && !BindTools.ParseInput("ctrl+t")(key) && BindTools.ParseInput("mouse button 2")(mouse) && BindTools.ParseInput("right click")(mouse), "input: either alt, and mouse button names");
+            BindInput wheel = new BindInput(); wheel.Dev = "mo"; wheel.Input = "mwheel_up"; check(BindTools.ParseInput("mouse wheel up")(wheel) && BindTools.ParseInput("scroll up")(wheel) && BindTools.ParseInput("mwheel_up")(wheel), "input: the mouse wheel");
+            check(!BindTools.ParseInput("t")(key) && BindTools.ParseInput("t", true)(key) && !BindTools.ParseInput("alt+t", true)(key), "input: a key used only in a combination");
 
             // the whole thing over the protocol, on a small game folder
             string dir = Path.Combine(Path.GetTempPath(), "sm-mcp-" + Guid.NewGuid().ToString("N")), live = Path.Combine(dir, "LIVE"), maps = Path.Combine(live, BindsServer.ActionMapsRel);
@@ -107,6 +120,8 @@ namespace StarMaster {
                 r = call("find_problems", "{}");
                 check(Has(r, "\"isError\":false", "1 clash on 1 input,", "Spacebrake", "js1_button5: v_gear is saved in vehicle_general, but this version has it in spaceship_movement"), "mcp: find_problems");
                 check(Has(call("what_does_input_do", "{\"input\":\"js1 button 3\"}"), "Spacebrake (spaceship_movement)", "One press does two"), "mcp: what_does_input_do");
+                check(Has(call("what_does_input_do", "{\"input\":\"js1 button 40\"}"), "\"isError\":false", "Nothing is bound") && Has(call("what_does_input_do", "{\"input\":\"the big red one\"}"), "\"isError\":true", "an input StarMaster knows"), "mcp: free and unknown inputs are told apart");
+                check(Has(call("what_does_input_do", "{\"input\":\"lalt\"}"), "on its own", "Used together with other", "v_beam"), "mcp: a modifier shows its combinations");
                 check(Has(call("find_actions", "{\"query\":\"spacebrake\"}"), "1 found", "js1_button3 [press], kb1_x [press, game default]"), "mcp: find_actions");
                 check(Has(call("find_actions", "{\"query\":\"spacebrake thing\"}"), "match some of them", "Spacebrake"), "mcp: find_actions falls back to some of the words");
                 check(Has(call("list_binds", "{\"device\":\"js1\",\"changed_only\":true}"), "2 binds") && Has(call("list_binds", "{\"device\":\"stick\"}"), "\"isError\":true"), "mcp: list_binds");

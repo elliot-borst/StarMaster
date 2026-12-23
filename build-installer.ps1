@@ -70,7 +70,8 @@ if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'StarMaster.exe') }   #
 # ---- the MCP server Claude starts (v201) + its Claude extension, a zip whose manifest runs the installed copy ----
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist') | Out-Null
 $mcpSrc = 'McpServer.cs', 'BindsTools.cs', 'BindsGame.cs', 'BindsCheck.cs', 'BindsServer.cs'
-& $csc /nologo /target:exe /nowarn:0649 /win32icon:StarMaster.ico /out:dist\StarMasterMcp.exe /reference:System.Web.Extensions.dll /reference:System.Xml.dll McpProgram.cs $mcpSrc
+Set-Content dist\McpVersion.cs "[assembly: System.Reflection.AssemblyVersion(`"$version.0.0.0`")] [assembly: System.Reflection.AssemblyFileVersion(`"$version.0.0.0`")]"
+& $csc /nologo /target:exe /nowarn:0649 /win32icon:StarMaster.ico /out:dist\StarMasterMcp.exe /reference:System.Web.Extensions.dll /reference:System.Xml.dll McpProgram.cs dist\McpVersion.cs $mcpSrc
 if ($LASTEXITCODE -ne 0) { throw 'csc failed (StarMasterMcp)' }
 if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe') }
 Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem

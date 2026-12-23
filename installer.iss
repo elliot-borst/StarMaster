@@ -54,14 +54,14 @@ SetupIconFile=StarMaster.ico
 ; The in-app updater runs this installer silently while StarMaster is open; force-close
 ; the running copy so files can be replaced (no forced reboot).
 CloseApplications=force
-; not StarMasterMcp.exe: closing it would cut Claude off mid-chat (PrepareToInstall moves it aside instead)
+; not StarMasterMcp.exe: closing it would cut Claude off mid-chat (MoveMcpAside moves it aside instead)
 CloseApplicationsFilter=StarMaster.exe,*.dll
 RestartApplications=no
 
 [Files]
 Source: "StarMaster.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; v201: the MCP server Claude starts, and the extension file that connects the Claude desktop app to it
-Source: "dist\StarMasterMcp.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\StarMasterMcp.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: MoveMcpAside
 Source: "dist\StarMaster.mcpb"; DestDir: "{app}"; Flags: ignoreversion
 ; LibreHardwareMonitorLib (CPU temperature, v93) + its System.* dependencies; the app loads them from {app}\lib
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
@@ -95,15 +95,20 @@ Filename: "{app}\{#MyAppExe}"; Parameters: "--minimized"; Flags: nowait
 function OpenProcess(Access: Cardinal; Inherit: Boolean; Pid: Cardinal): THandle; external 'OpenProcess@kernel32.dll stdcall';
 function WaitForSingleObject(Handle: THandle; Ms: Cardinal): Cardinal; external 'WaitForSingleObject@kernel32.dll stdcall';
 function CloseHandle(Handle: THandle): Boolean; external 'CloseHandle@kernel32.dll stdcall';
-function PrepareToInstall(var NeedsRestart: Boolean): String;
-var Pid: Integer; H: THandle; Mcp: String;
+// v201: Claude keeps StarMasterMcp.exe running. Windows won't overwrite a running program but does let it be renamed, so
+// move it aside right before the new one is copied: Claude carries on with the old copy until it restarts, and a later
+// update deletes that one.
+procedure MoveMcpAside;
+var Mcp: String;
 begin
-  Result := '';
-  // v201: Claude keeps StarMasterMcp.exe running. Windows won't overwrite a running program but does let it be renamed, so
-  // move it aside: Claude carries on with the old copy until it restarts, and a later update deletes that one.
   Mcp := ExpandConstant('{app}\StarMasterMcp');
   if FileExists(Mcp + '.exe') then
     RenameFile(Mcp + '.exe', Mcp + '.old' + GetDateTimeString('yyyymmddhhnnss', #0, #0) + '.exe');
+end;
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var Pid: Integer; H: THandle;
+begin
+  Result := '';
   Pid := StrToIntDef(ExpandConstant('{param:SMPID|0}'), 0);
   if Pid > 0 then begin
     H := OpenProcess($00100000, False, Pid);   // SYNCHRONIZE

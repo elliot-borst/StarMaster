@@ -247,6 +247,7 @@ namespace StarMaster {
             });
             file.Padding = new Thickness(18, 8, 18, 8); row.Children.Add(file); row.Children.Add(Sp(10));
             Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {
+                if (!File.Exists(exe)) { say("StarMasterMcp.exe is missing from " + dir + ". Install StarMaster again.", false); return; }
                 try { Clipboard.SetText("claude mcp add --scope user starmaster -- \"" + exe + "\""); say("Copied. Run it in a terminal, then restart Claude Code.", true); } catch (Exception ex) { say("Could not copy: " + ex.Message, false); }
             });
             copy.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(copy);

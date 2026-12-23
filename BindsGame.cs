@@ -32,6 +32,7 @@ namespace StarMaster {
     public class BindAction {
         public string Section, Name, Label, Desc, Mode;
         public List<BindInput> Defaults = new List<BindInput>();
+        public Dictionary<string, string> DevModes = new Dictionary<string, string>();   // device -> its own activation mode, where it differs from Mode
     }
 
     // One activation mode's timing, from the game's own table. Short = fires when let go within that many seconds;
@@ -79,7 +80,7 @@ namespace StarMaster {
                     for (int d = 0; d < Tags.Length; d++) AddDefault(a, Devs[d], Get(at, Tags[d]), null);
                     acts[i] = a; Add(a);
                 } else if (Array.IndexOf(Tags, tag) >= 0 && acts.TryGetValue(parent, out a)) {   // <keyboard input= activationMode=> inside an action
-                    acts[i] = a; devs[i] = Devs[Array.IndexOf(Tags, tag)]; devMode[i] = Get(at, "activationMode");
+                    acts[i] = a; devs[i] = Devs[Array.IndexOf(Tags, tag)]; devMode[i] = Get(at, "activationMode"); if (devMode[i].Length > 0) a.DevModes[devs[i]] = devMode[i];
                     AddDefault(a, devs[i], Get(at, "input"), devMode[i]);
                 } else if (tag == "inputdata" && devs.ContainsKey(parent)) AddDefault(acts[parent], devs[parent], Get(at, "input"), devMode[parent]);
             }
@@ -145,11 +146,13 @@ namespace StarMaster {
                     BindAction a = g.Find(section, name);
                     if (a == null) { if (input.Length > 0) p.Dead.Add(new[] { section, name, raw }); continue; }
                     HashSet<string> devs; if (!own.TryGetValue(a, out devs)) own[a] = devs = new HashSet<string>();
-                    devs.Add(dev);   // a blank one too: that is how the game stores "cleared"
+                    // the last entry per device type counts, and a blank one means "cleared"
+                    if (!devs.Add(dev)) p.Binds.RemoveAll(delegate (LiveBind o) { return o.Action == a && o.In.Dev == dev; });
                     if (input.Length == 0) continue;
+                    if (dev == "kb" || dev == "mo") { devs.Add("kb"); devs.Add("mo"); }   // the game's menu has one keyboard / mouse slot per action
                     LiveBind lb = new LiveBind(); lb.Action = a; lb.In = new BindInput(); lb.In.Dev = dev; lb.In.Input = input;
                     int inst; if (int.TryParse(m.Groups[2].Value, out inst)) lb.In.Inst = inst;
-                    string mode = rb.GetAttribute("activationMode"); lb.In.Mode = mode.Length > 0 ? mode : rb.GetAttribute("multiTap") == "2" ? "double_tap" : null;
+                    string mode = rb.GetAttribute("activationMode"); lb.In.Mode = mode.Length > 0 ? mode : rb.GetAttribute("multiTap") == "2" ? "double_tap" : a.DevModes.TryGetValue(dev, out mode) ? mode : null;
                     p.Binds.Add(lb);
                 }
             }
@@ -187,10 +190,12 @@ namespace StarMaster {
             return p[1].Length > 0 ? p[1] : q[1];
         }
 
-        static BindMode Timing(BindGame g, LiveBind b) {
-            string mode = b.In.Mode ?? (string.IsNullOrEmpty(b.Action.Mode) ? "press" : b.Action.Mode);
+        static BindMode Timing(BindGame g, LiveBind b) { return Timing(g, b.Action, b.In); }
+        static BindMode Timing(BindGame g, BindAction a, BindInput i) {
+            string mode = i.Mode ?? (string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode);
             BindMode m; return g.Modes.TryGetValue(mode, out m) ? m : new BindMode();
         }
+        static bool Same(BindMode a, BindMode b) { return a.Short == b.Short && a.Long == b.Long && a.Taps == b.Taps && a.OnPress == b.OnPress; }
         static bool IsTap(BindMode m) { return m.Short > 0 && !m.OnPress; }
         public static string How(BindGame g, LiveBind b) {
             BindMode m = Timing(g, b);
@@ -207,7 +212,9 @@ namespace StarMaster {
             BindMode x = Timing(g, a), y = Timing(g, b);
             if (x.Taps != y.Taps || IsTap(x) && y.Long >= x.Short || IsTap(y) && x.Long >= y.Short) return null;   // never from the same press
             if (Named(a, "tap") && Named(b, "hold") || Named(a, "hold") && Named(b, "tap")) return null;
-            foreach (BindInput p in a.Action.Defaults) foreach (BindInput q in b.Action.Defaults) if (p.Key == q.Key) return null;   // the game pairs them itself
+            // the game puts this pair on one input itself, and both still fire the way they do there
+            foreach (BindInput p in a.Action.Defaults) foreach (BindInput q in b.Action.Defaults)
+                if (p.Key == q.Key && Same(x, Timing(g, a.Action, p)) && Same(y, Timing(g, b.Action, q))) return null;
             return mode;
         }
     }

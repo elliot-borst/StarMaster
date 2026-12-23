@@ -117,34 +117,59 @@ namespace StarMaster {
             { "leftarrow", "left" }, { "rightarrow", "right" }, { "uparrow", "up" }, { "downarrow", "down" }, { "pageup", "pgup" }, { "pagedown", "pgdn" }, { "del", "delete" }, { "ins", "insert" }, { "esc", "escape" }, { "spacebar", "space" },
             { ",", "comma" }, { ".", "period" }, { "/", "slash" }, { "[", "lbracket" }, { "]", "rbracket" }, { "-", "minus" }, { "=", "equals" }, { ";", "semicolon" }, { "'", "apostrophe" }, { "\\", "backslash" }, { "`", "tilde" } };
 
-        // "js2 button 3", "JS2_BTN_3", "joystick 2 hat 1 up", "left alt + t"; without a device "button3" means any stick
-        public static Func<BindInput, bool> ParseInput(string text) {
+        // "js2 button 3", "JS2_BTN_3", "button 3 on joystick 2", "left alt + t", "alt+t" (either side), "mouse wheel up"; without a device "button3" means any stick
+        static void Split(string text, out string dev, out int inst, out string[] parts) {
             string s = Regex.Replace((text ?? "").Trim().ToLowerInvariant(), @"\s+", " ");
-            Match m = Regex.Match(s, @"^(?:(joystick|js|keyboard|kb|mo|gamepad|gp)\s*(\d+)?(?:[\s_:]+|$))?(.*)$");
-            string dev = m.Groups[1].Value; dev = dev == "joystick" ? "js" : dev == "keyboard" || dev == "mo" ? "kb" : dev == "gamepad" ? "gp" : dev;
-            int inst; int.TryParse(m.Groups[2].Value, out inst);
-            string[] parts = m.Groups[3].Value.Split('+');
+            s = Regex.Replace(s, @"^(.+?) on (?:the )?(?:js|joystick|stick) ?(\d+)$", "js$2 $1");
+            Match m = Regex.Match(s, @"^(?:(joystick|stick|js|keyboard|kb|mo|gamepad|gp)\s*(\d+)?(?:[\s_:]+|$|(?=button|btn|hat)))?(.*)$");
+            dev = m.Groups[1].Value; dev = dev == "joystick" || dev == "stick" ? "js" : dev == "keyboard" || dev == "mo" ? "kb" : dev == "gamepad" ? "gp" : dev;
+            int.TryParse(m.Groups[2].Value, out inst);
+            parts = m.Groups[3].Value.Split('+');
             for (int i = 0; i < parts.Length; i++) {
                 string p = Regex.Replace(parts[i].Trim(), @"^(button|btn)[\s_]*(\d+)$", "button$2");
                 p = Regex.Replace(p, @"^hat[\s_]*(\d+)[\s_]*(up|down|left|right)$", "hat$1_$2");
+                p = Regex.Replace(p, @"^mouse[\s_]*(?:button|btn)?[\s_]*(\d)$", "mouse$1");
+                p = Regex.Replace(p, @"^(?:mouse |m)?(?:scroll|wheel|scroll wheel)[\s_]*(up|down)$", "mwheel_$1");
+                p = Regex.Replace(p, @"^(left|right|middle) (?:mouse|click|mouse button|mouse click)$", delegate (Match c) { return c.Groups[1].Value == "left" ? "mouse1" : c.Groups[1].Value == "right" ? "mouse2" : "mouse3"; });
                 p = Regex.Replace(p, @"^(numpad|np)[\s_]*(\w+)$", "np_$2").Replace(" ", "");
                 string named; parts[i] = KeyNames.TryGetValue(p, out named) ? named : p;
             }
-            string input = string.Join("+", parts); if (input.Length == 0) throw new ToolError("Which input? Examples: \"js2 button 3\", \"js1 hat1_up\", \"lalt+t\", \"mouse2\".");
+            string input = string.Join("+", parts); if (input.Length == 0) throw new ToolError("Which input? " + Examples);
             if (dev.Length == 0) dev = Regex.IsMatch(input, @"(^|\+)(button\d+|hat\d+_|slider\d|rot[xyz]$)") ? "js" : "kb";
-            string key = BindInput.KeyOf("", 0, input);
-            return delegate (BindInput b) { return dev == (b.Dev == "mo" ? "kb" : b.Dev) && (inst == 0 || b.Inst == inst) && BindInput.KeyOf("", 0, b.Input) == key; };
+        }
+        const string Examples = "Examples: \"js2 button 3\", \"js1 hat1_up\", \"lalt+t\", \"mouse2\", \"mwheel_up\".";
+        static bool SamePart(string asked, string bound) { return asked == bound || (asked == "alt" || asked == "ctrl" || asked == "shift") && (bound == "l" + asked || bound == "r" + asked); }
+
+        // combined: match the binds that use this input together with others, instead of the ones on exactly this input
+        public static Func<BindInput, bool> ParseInput(string text, bool combined = false) {
+            string dev; int inst; string[] parts; Split(text, out dev, out inst, out parts);
+            return delegate (BindInput b) {
+                if (dev != (b.Dev == "mo" ? "kb" : b.Dev) || inst != 0 && b.Inst != inst) return false;
+                List<string> left = new List<string>(b.Input.ToLowerInvariant().Split('+'));
+                foreach (string p in parts) { int at = left.FindIndex(delegate (string x) { return SamePart(p, x.Trim()); }); if (at < 0) return false; left.RemoveAt(at); }
+                return combined == left.Count > 0;
+            };
+        }
+        // "nothing is bound" would be a wrong answer to an input we only failed to understand
+        static void KnownInput(BindGame g, PlayerBinds p, string text) {
+            string dev; int inst; string[] parts; Split(text, out dev, out inst, out parts);
+            HashSet<string> known = new HashSet<string>(KeyNames.Values) { "alt", "ctrl", "shift", "tab", "enter", "backspace", "capslock", "home", "end", "pause", "print", "scrolllock", "numlock", "np_add", "np_subtract", "np_multiply", "np_divide", "np_period", "np_enter" };
+            foreach (BindAction a in g.Actions) foreach (BindInput d in a.Defaults) foreach (string x in d.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
+            foreach (LiveBind b in p.Binds) foreach (string x in b.In.Input.ToLowerInvariant().Split('+')) known.Add(x.Trim());
+            foreach (string x in parts) if (!known.Contains(x) && !Regex.IsMatch(x, dev == "js" ? @"^(button\d+|hat\d+_(up|down|left|right)|slider\d|(rot)?[xyz])$" : @"^([a-z0-9]|f\d+|np_\d|mouse\d)$"))
+                throw new ToolError("\"" + text + "\" isn't an input StarMaster knows (\"" + x + "\"). " + Examples);
         }
         public static string WhatDoes(string channel, string input) {
-            Func<BindInput, bool> match = ParseInput(input);
-            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g); List<LiveBind> on = new List<LiveBind>();
-            foreach (LiveBind b in p.Binds) if (match(b.In)) on.Add(b);
-            if (on.Count == 0) return Head(g, p) + "Nothing is bound to \"" + input + "\".";
+            Func<BindInput, bool> match = ParseInput(input), within = ParseInput(input, true);
+            BindGame g = Game(Channel(channel)); PlayerBinds p = Player(g); List<LiveBind> on = new List<LiveBind>(); List<string> combos = new List<string>();
+            foreach (LiveBind b in p.Binds) if (match(b.In)) on.Add(b); else if (within(b.In)) combos.Add(Line(g, b));
+            string also = combos.Count == 0 ? "" : "\nUsed together with other buttons or keys:\n" + Cap(combos, 40, "") + "\n";
+            if (on.Count == 0) { KnownInput(g, p, input); return Head(g, p) + "Nothing is bound to \"" + input + "\"" + (also.Length > 0 ? " on its own.\n" : ".") + also; }
             StringBuilder sb = new StringBuilder(Head(g, p)); foreach (LiveBind b in on) sb.Append(Line(g, b)).Append('\n');
             List<string> c = Clashes(g, on);
             if (c.Count > 0) sb.Append("\nOne press does two different things:\n" + string.Join("\n", c.ToArray()) + "\n");
             else if (on.Count > 1) sb.Append("\nNo clash found among these.\n");
-            return sb.Append(Unjudged(g, on)).ToString();
+            return sb.Append(Unjudged(g, on)).Append(also).ToString();
         }
 
         static List<string> Clashes(BindGame g, List<LiveBind> binds) {
@@ -179,7 +204,7 @@ namespace StarMaster {
                 if (!bound) dead.Add("- " + d[2] + ": " + d[1] + " is saved in " + d[0] + ", but this version " + (now.Count == 0 ? "has no such action." : "has it in " + string.Join(" and ", now.ToArray()) + "."));
             }
             return Head(g, p) + (clash.Count == 0 ? "No clashes found: no press does two different things at once.\n" : clash.Count + (clash.Count == 1 ? " clash" : " clashes") + " on " + inputs + (inputs == 1 ? " input" : " inputs") + ", where one press does two different things:\n" + Cap(clash, 80, "Ask about one input with what_does_input_do."))
-                + "Left out as harmless: a tap and a hold on one button, the same action in two sections, and pairs the game itself puts on one input.\n"
+                + "Left out as harmless: a tap and a hold on one button, a press and a double tap on one button (the double tap may also set off the press), the same action in two sections, and pairs the game itself puts on one input.\n"
                 + (dead.Count == 0 ? "" : "\nBinds that do nothing in this version:\n" + Cap(dead, 40, "")) + Unjudged(g, own);
         }
 

@@ -881,7 +881,7 @@ namespace StarMaster {
                 // built without a bundle (no StarBinding checkout beside it) and the bindings
                 // folder has no page. Say so instead of a bare 404.
                 if ((trimmed == "" || trimmed == "index.html") && BindsServer.WebDir() == null) {
-                    Send(c, 200, "text/html; charset=utf-8", BindsServer.MissingPage());
+                    SendBytes(c, 200, "text/html; charset=utf-8", BindsServer.MissingPage());
                     return;
                 }
                 Send(c, 404, "text/plain", "not found under web\\");

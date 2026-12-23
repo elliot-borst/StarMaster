@@ -20,7 +20,7 @@ namespace StarMaster {
         FrameworkElement dashView, setView, ovView; Grid gsView;
         readonly Dictionary<string, Border> scrTabs = new Dictionary<string, Border>();
         Dropdown gsChannel;
-        string gsPath; DateTime gsStamp;
+        string gsPath, gsRendPath; DateTime gsStamp, gsRendStamp;   // attributes.xml, and the renderer's own file
         Dictionary<string, string> gsOrig = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         Dictionary<string, string> gsCur = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         readonly List<Action> gsRefresh = new List<Action>();
@@ -785,18 +785,17 @@ namespace StarMaster {
             if (tab == "Quality") outer.Children.Add(PresetRow());
             Grid cols = new Grid();
             cols.ColumnDefinitions.Add(new ColumnDefinition()); cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); cols.ColumnDefinitions.Add(new ColumnDefinition());
-            // groups in catalog order: first group -> left column, the rest -> right column
+            // groups in catalog order: first group -> left column, the rest -> right column (Display: all on the left)
             List<string> groups = new List<string>();
             foreach (GsSetting s in GameSettings.Catalog()) if (s.Tab == tab && !groups.Contains(s.Group)) groups.Add(s.Group);
-            StackPanel left = new StackPanel(), right = new StackPanel(); Grid.SetColumn(right, 2);
+            StackPanel left = new StackPanel(), right = new StackPanel(); Grid.SetColumn(right, 2); if (tab == "Display") Grid.SetColumnSpan(left, 3);
             for (int gi = 0; gi < groups.Count; gi++) {
-                StackPanel col = gi == 0 ? left : right;
+                StackPanel col = gi == 0 || tab == "Display" ? left : right;
                 col.Children.Add(new TextBlock { Text = groups[gi].ToUpper(), Foreground = Ui.Faint, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, col.Children.Count > 0 ? 16 : 0, 0, 8) });
                 foreach (GsSetting s in GameSettings.Catalog()) if (s.Tab == tab && s.Group == groups[gi]) col.Children.Add(SettingRow(s));
             }
             cols.Children.Add(left); cols.Children.Add(right);
             outer.Children.Add(cols);
-            if (tab == "Display") outer.Children.Add(Note("Names, options and ranges match the game's own Graphics menu (checked in-game). Field of View is shown the way the game shows it; the file stores it differently. Graphics Renderer isn't in this file, so it can't be set here yet."));
             card.Child = outer; card.VerticalAlignment = VerticalAlignment.Stretch;
             return card;
         }
@@ -831,7 +830,7 @@ namespace StarMaster {
                 for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], match > 0 ? i == match - 1 : i == 5);
             });
             r.Children.Add(seg);
-            r.Children.Add(new TextBlock { Text = "Sets every quality row (both tabs). Changing one row makes it Custom.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
+            r.Children.Add(new TextBlock { Text = "Sets every row below. Changing one row makes it Custom.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
             g.Children.Add(r);
             return g;
         }
@@ -845,7 +844,10 @@ namespace StarMaster {
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = 11.5 };
             lbl.Children.Add(name);
-            lbl.Children.Add(new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key, Foreground = Ui.Faint, FontSize = 9, FontFamily = Ui.Mono });
+            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key, Foreground = Ui.Faint, FontSize = 9, FontFamily = Ui.Mono }; lbl.Children.Add(under);
+            if (s.Key == Renderer.Key) gsRefresh.Add(delegate {   // no file yet for this version of the game: nothing to change
+                bool has = gsRendPath != null; g.IsEnabled = has; g.Opacity = has ? 1 : 0.4; under.Text = has ? s.Key : "Start " + gsChannel.Value + " once to set this";
+            });
             gsLabels[s.Key] = name;
             g.Children.Add(lbl);
             FrameworkElement ctl = Control(s); ctl.VerticalAlignment = VerticalAlignment.Center; ctl.HorizontalAlignment = HorizontalAlignment.Left;
@@ -1009,6 +1011,12 @@ namespace StarMaster {
                 gsFileLine.Text = "No attributes.xml for " + chan + " yet - start the game once"; gsFileDot.Background = Ui.Warn;
                 gsFileLine.ToolTip = gsPath; gsStampLine.Text = "";
             }
+            gsRendPath = null;
+            try {
+                string rp = Renderer.FileOf(Path.Combine(root, chan)), rv = null;
+                if (rp != null) { gsRendStamp = File.GetLastWriteTime(rp); rv = Renderer.Get(File.ReadAllText(rp)); }
+                if (rv != null) { gsRendPath = rp; gsOrig[Renderer.Key] = rv; }
+            } catch { }
             // the game leaves a setting out of the file when it's at its default - show that default
             foreach (GsSetting s in GameSettings.Catalog()) if (s.Default != null && !gsOrig.ContainsKey(s.Key)) gsOrig[s.Key] = s.Default;
             gsCur = new Dictionary<string, string>(gsOrig, StringComparer.OrdinalIgnoreCase);
@@ -1025,6 +1033,8 @@ namespace StarMaster {
                 bool moved = !string.Equals(want, gsPath, StringComparison.OrdinalIgnoreCase);
                 // live: the game saves this file when you back out of its options menu, so follow it while it runs too
                 bool rewritten = File.Exists(want) && File.GetLastWriteTime(want) != gsStamp;
+                string rp = Renderer.FileOf(Path.Combine(scRoot.Text.Trim(), gsChannel.Value));
+                if (rp != null && (gsRendPath == null ? File.GetLastWriteTime(rp) != gsRendStamp : rp != gsRendPath || File.GetLastWriteTime(rp) != gsRendStamp)) rewritten = true;
                 if (moved || rewritten) {
                     if (GsChangeCount() == 0) GsLoad();
                     else if (rewritten && !gsWarned) { gsWarned = true; gsToast.Foreground = Ui.Warn; gsToast.Text = "The game changed these settings. Revert to see its values (your edits are kept until then)."; }
@@ -1096,13 +1106,15 @@ namespace StarMaster {
                 bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
                 Dictionary<string, string> ch = new Dictionary<string, string>();
+                bool rend = keys.Remove(Renderer.Key); int count = keys.Count + (rend ? 1 : 0);
+                if (rend) File.WriteAllText(gsRendPath, Renderer.Set(File.ReadAllText(gsRendPath), Cur(Renderer.Key)), new UTF8Encoding(false));
                 foreach (string k in keys) { GsSetting st = GameSettings.Find(k); ch[k] = st != null && st.Default != null && st.Default == Cur(k) ? null : Cur(k); }   // a default is stored the game's way: no line
-                string bak = BindBackups.Add(gsPath, BindBackups.Settings, gsChannel.Value);
-                File.WriteAllText(gsPath, GameSettings.Apply(text, ch), new UTF8Encoding(bom));
+                string bak = keys.Count > 0 ? BindBackups.Add(gsPath, BindBackups.Settings, gsChannel.Value) : null;
+                if (bak != null) File.WriteAllText(gsPath, GameSettings.Apply(text, ch), new UTF8Encoding(bom));
                 string chan = gsChannel.Value;
                 GsLoad();
                 gsToast.Foreground = Ui.Good;
-                gsToast.Text = "✓ Saved " + keys.Count + (keys.Count == 1 ? " setting" : " settings") + " to " + chan + ". Backup: " + Path.GetFileName(bak);
+                gsToast.Text = "✓ Saved " + count + (count == 1 ? " setting" : " settings") + " to " + chan + "." + (bak != null ? " Backup: " + Path.GetFileName(bak) : "");
             } catch (Exception ex) {
                 gsToast.Foreground = Ui.DangerFg; gsToast.Text = "Couldn't save: " + ex.Message;
             }

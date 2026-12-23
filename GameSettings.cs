@@ -176,6 +176,44 @@ namespace StarMaster {
         public static void SetEnv(bool on) { Environment.SetEnvironmentVariable(EnvVar, on ? "true" : null, EnvironmentVariableTarget.User); }
     }
 
+    // v219: the game's Graphics Renderer. Not in attributes.xml but in %LOCALAPPDATA%\Star Citizen\starcitizen_(<branch>)_<id>\
+    // GraphicsSettings\GraphicsSettings.json, one per game version, read when the game starts. The exe's own help for
+    // r.GraphicsRenderer: "0 = Direct3D 11, 1 = Vulkan (Default)".
+    public static class Renderer {
+        public const string Key = "GraphicsRenderer", Folder = "GraphicsSettings";
+        public static string Root;   // for the tests
+        static readonly Regex Rx = new Regex("(\"GraphicsRenderer\"\\s*:\\s*)(-?\\d+)");
+        public static string CacheDir() { return Root ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Star Citizen"); }
+        // this channel's file, matched on the branch in its build_manifest.id; null until that version has been started once
+        public static string FileOf(string channelDir) {
+            try {
+                Match b = Regex.Match(File.ReadAllText(Path.Combine(channelDir, "build_manifest.id")), "\"Branch\"\\s*:\\s*\"([^\"]+)\""); if (!b.Success) return null;
+                string best = null;
+                foreach (string d in Directory.GetDirectories(CacheDir())) {
+                    if (Path.GetFileName(d).IndexOf("(" + b.Groups[1].Value + ")", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                    string f = Path.Combine(d, Folder, "GraphicsSettings.json");
+                    if (File.Exists(f) && (best == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(best))) best = f;
+                }
+                return best;
+            } catch { return null; }
+        }
+        public static string Get(string json) { Match m = Rx.Match(json ?? ""); return m.Success ? m.Groups[2].Value : null; }
+        public static string Set(string json, string v) { return Rx.Replace(json, delegate (Match m) { return m.Groups[1].Value + v; }, 1); }
+        // Clear shader cache: everything goes except the renderer choice, which the game keeps in the same place
+        public static void ClearCache(string dir) {
+            Exception first = null;
+            foreach (string f in Directory.GetFiles(dir)) try { File.Delete(f); } catch (Exception ex) { first = first ?? ex; }
+            foreach (string v in Directory.GetDirectories(dir)) {
+                try {
+                    if (!Directory.Exists(Path.Combine(v, Folder))) { Directory.Delete(v, true); continue; }
+                    foreach (string f in Directory.GetFiles(v)) File.Delete(f);
+                } catch (Exception ex) { first = first ?? ex; continue; }
+                foreach (string d in Directory.GetDirectories(v)) if (!string.Equals(Path.GetFileName(d), Folder, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(d, true); } catch (Exception ex) { first = first ?? ex; }
+            }
+            if (first != null) throw first;
+        }
+    }
+
     public static class GameSettings {
         public const string Rel = @"user\client\0\Profiles\default\attributes.xml";
         public static readonly string[] Tabs = { "Display", "Upscaling", "Quality", "Effects" };
@@ -193,6 +231,7 @@ namespace StarMaster {
             c.Add(new GsSetting { Key = "Resolution", Label = "Resolution", Tab = "Display", Group = "Window", Kind = GsKind.Resolution });
             c.Add(new GsSetting { Key = "WindowMode", Label = "Window Mode", Tab = "Display", Group = "Window", Kind = GsKind.Seg, Values = new[] { "0", "1", "2" }, Labels = new[] { "Windowed", "Borderless", "Fullscreen" }, Default = "0" });
             c.Add(new GsSetting { Key = "VSync", Label = "VSync", Tab = "Display", Group = "Window", Kind = GsKind.Toggle, Default = "1" });
+            c.Add(new GsSetting { Key = Renderer.Key, Label = "Graphics Renderer", Tab = "Display", Group = "Window", Kind = GsKind.Seg, Values = new[] { "1", "0" }, Labels = new[] { "Vulkan", "Direct3D 11" } });   // v219: in a file of its own
             c.Add(new GsSetting { Key = "FOV", Label = "Field Of View", Tab = "Display", Group = "View", Kind = GsKind.Fov, Min = 85, Max = 116, Step = 1 });
             c.Add(new GsSetting { Key = "AspectModifier", Label = "Visor and Lens Aspect Modifier", Tab = "Display", Group = "View", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
             c.Add(new GsSetting { Key = "Upscaling", Label = "Upscaling", Tab = "Upscaling", Group = "Upscaler", Kind = GsKind.Seg, Values = new[] { "0", "2", "3", "4" }, Labels = new[] { "Native AA", "Quality (66%)", "Balanced (57%)", "Performance (50%)" }, Default = "0" });
@@ -216,10 +255,10 @@ namespace StarMaster {
             c.Add(new GsSetting { Key = "Sharpening", Label = "Sharpening", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });   // v99: with the image effects, as in the game menu
             c.Add(new GsSetting { Key = "ChromaticAberration", Label = "Chromatic Aberration", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Slider, Min = 0, Max = 100, Step = 1, Scale = 100 });
             c.Add(new GsSetting { Key = "FilmGrain", Label = "Film Grain", Tab = "Effects", Group = "Camera effects", Kind = GsKind.Toggle });
-            c.Add(Lvl("SysSpec_WaterCaustics", "Water Caustics", "Effects", "Effect quality", 4));
-            c.Add(Lvl("SysSpec_WaterSim", "Water Simulation", "Effects", "Effect quality", 4));
-            c.Add(Lvl("SysSpec_PostProcessing", "Post Effects", "Effects", "Effect quality", 4));
-            c.Add(Lvl("SysSpec_VideoComms", "Video Comms", "Effects", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_WaterCaustics", "Water Caustics", "Quality", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_WaterSim", "Water Simulation", "Quality", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_PostProcessing", "Post Effects", "Quality", "Effect quality", 4));
+            c.Add(Lvl("SysSpec_VideoComms", "Video Comms", "Quality", "Effect quality", 4));
             catalog = c; return c;
         }
         // the value a quality preset gives a setting: the preset's level, or the nearest lower level the game offers

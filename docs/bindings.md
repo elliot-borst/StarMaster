@@ -8,6 +8,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 | Thing | Where |
 |---|---|
 | Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
+| Code: StarMaster's own editor (v202, **Try the new editor**) | `BindsEdit.cs`, `web/editor.html`, `/editor/` and `/api/editor/*`. Written from scratch: never copy anything from the old page into it |
 | The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\`, `.backups\` | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |

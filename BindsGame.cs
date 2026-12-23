@@ -148,8 +148,8 @@ namespace StarMaster {
                     HashSet<string> devs; if (!own.TryGetValue(a, out devs)) own[a] = devs = new HashSet<string>();
                     // the last entry per device type counts, and a blank one means "cleared"
                     if (!devs.Add(dev)) p.Binds.RemoveAll(delegate (LiveBind o) { return o.Action == a && o.In.Dev == dev; });
-                    if (input.Length == 0) continue;
                     if (dev == "kb" || dev == "mo") { devs.Add("kb"); devs.Add("mo"); }   // the game's menu has one keyboard / mouse slot per action
+                    if (input.Length == 0) continue;
                     LiveBind lb = new LiveBind(); lb.Action = a; lb.In = new BindInput(); lb.In.Dev = dev; lb.In.Input = input;
                     int inst; if (int.TryParse(m.Groups[2].Value, out inst)) lb.In.Inst = inst;
                     string mode = rb.GetAttribute("activationMode"); lb.In.Mode = mode.Length > 0 ? mode : rb.GetAttribute("multiTap") == "2" ? "double_tap" : a.DevModes.TryGetValue(dev, out mode) ? mode : null;
@@ -180,6 +180,7 @@ namespace StarMaster {
             { "spaceship_salvage", "ST:salvage" }, { "turret_movement", "T" }, { "turret_advanced", "T" }, { "vehicle_general", "G" }, { "vehicle_driver", "G" },
             { "player", "F" }, { "prone", "F" }, { "tractor_beam", "F:tractor beam" }, { "zero_gravity_eva", "E" }, { "zero_gravity_traversal", "Z" } };
 
+        public static string Places(string section) { string x; return Where.TryGetValue(section, out x) ? x.Split(':')[0] : ""; }
         public static bool Judged(string section) { return Where.ContainsKey(section); }
 
         // null = never active together; "" = whenever they are; else the operator mode it takes

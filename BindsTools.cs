@@ -32,14 +32,14 @@ namespace StarMaster {
             if (l.Remove("LIVE")) l.Insert(0, "LIVE");
             return l;
         }
-        static string Channel(string want) {
+        internal static string Channel(string want) {
             List<string> l = Channels();
             if (l.Count == 0) throw new ToolError("No installed Star Citizen version was found in " + Root() + ".");
             if (string.IsNullOrEmpty(want)) return l[0];
             foreach (string c in l) if (string.Equals(c, want.Trim(), StringComparison.OrdinalIgnoreCase)) return c;
             throw new ToolError("\"" + want + "\" is not installed. Installed: " + string.Join(", ", l.ToArray()) + ".");
         }
-        static BindGame Game(string channel) {
+        internal static BindGame Game(string channel) {
             string dir = Path.Combine(Root(), channel); FileInfo f = new FileInfo(Path.Combine(dir, "Data.p4k"));
             string loose = Path.Combine(dir, Names); bool own = File.Exists(loose);   // the one StarStrings installs, which the game then uses
             string key = f.FullName + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (own ? File.GetLastWriteTimeUtc(loose).Ticks : 0);

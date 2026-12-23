@@ -800,11 +800,14 @@ namespace StarMaster {
                 if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
                 if (path == "/api/binds/photo") { DoBindsPhoto(c); return; }
                 if (path == "/api/binds/photo-delete") { DoBindsPhotoDelete(c); return; }
+                if (path.StartsWith("/api/editor/")) { DoEditor(c, path.Substring(12)); return; }
                 if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
                 lastHit = Environment.TickCount;
                 if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
                 if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
-                // the binding editor, served from disk out of the bindings folder. Matched before
+                if (path == "/editor") { c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
+                if (path == "/editor/") { Send(c, 200, "text/html; charset=utf-8", EditorPage); return; }
+                // the old binding editor, served from disk out of the bindings folder. Matched before
                 // the /api/ guard because these are not API paths.
                 if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
                 if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
@@ -852,7 +855,23 @@ namespace StarMaster {
             string why = SaveLayouts(body);
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
-        // ---- the binding editor -------------------------------------------------------------
+        // v202: StarMaster's own binding editor (BindsEdit.cs). Reads are GETs; everything with a body needs the same guards as a key press.
+        public static string EditorPage = "";
+        static void DoEditor(HttpListenerContext c, string what) {
+            try {
+                string json;
+                if (c.Request.HttpMethod == "GET" && what == "open") json = BindsEdit.OpenJson(c.Request.QueryString["channel"], c.Request.QueryString["source"]);
+                else if (c.Request.HttpMethod == "GET" && what == "devices") json = BindsEdit.DevicesJson();
+                else if (c.Request.HttpMethod == "POST" && (what == "view" || what == "save" || what == "devices")) {
+                    if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", JsonMsg("refused")); return; }
+                    byte[] b = ReadBodyBytes(c, BindsEdit.MaxBody); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+                    string t = Encoding.UTF8.GetString(b); json = what == "view" ? BindsEdit.ViewJson(t) : what == "save" ? BindsEdit.SaveJson(t) : BindsEdit.SaveDevices(t);
+                } else { Send(c, 404, "application/json", JsonMsg("not found")); return; }
+                Send(c, 200, "application/json", json);
+            } catch (ToolError ex) { Send(c, 400, "application/json", JsonMsg(ex.Message)); }
+            catch (Exception ex) { Send(c, 500, "application/json", JsonMsg("StarMaster hit a problem: " + ex.Message)); }
+        }
+        // ---- the old binding editor -------------------------------------------------------------
         // Serves web\ out of StarMaster's bindings folder, from disk rather than as an embedded resource,
         // so editing the page needs no rebuild. Reachable from the home network and the tailnet,
         // exactly like the second screen.

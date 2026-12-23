@@ -161,7 +161,9 @@ namespace StarMaster {
 
         // Save from the editor: keep the version being replaced, then write. The folder is not a git
         // repo, so .backups\ is the only way back from a bad save - if the copy fails, nothing is written.
-        public static string SaveProfile(string xml) {
+        public static readonly object SaveLock = new object();   // both editors save through here
+        public static string SaveProfile(string xml) { lock (SaveLock) return SaveProfileLocked(xml); }
+        static string SaveProfileLocked(string xml) {
             string path = ProfilePath();
             if (path == null) return "no bindings folder";
             if (xml == null) return "nothing to write";

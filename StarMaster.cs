@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("201.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("201.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("202.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("202.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "201";
+        public const string Version = "202";
         public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -732,7 +732,7 @@ namespace StarMaster {
         const int StartupGraceMs = 5000;
         DispatcherTimer timer;
         // backup
-        TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives in the top bar
+        volatile string scRootNow; TextBox scRoot; Dropdown bkChannel, cpFrom, cpTo; bool wUser = true, wLoc = true, wCfg = true; StackPanel bkChips; TextBlock bkStatus;   // scRoot: shared SC-folder field, lives in the top bar
         // shader cache
         TextBlock shaderStatus, shaderSizeTxt, shaderRunNote, pageFileTxt; Dropdown pfDrop; Border pfSetBtn; Border shaderClrBtn; bool shaderBtnEnabled = true, shaderSizing = false, shaderSized = false; int shaderTick = 100;
         // VFX texture-streaming CVars (section in the Shader Cache card; merged into the selected channel's user.cfg)
@@ -851,7 +851,7 @@ namespace StarMaster {
             // caching it, so changing the field in the UI changes where the editor deploys to.
             // HomeRoot/ICloudRoot are left unset: the profile and page live in StarMaster's own
             // Documents\StarMaster\Bindings (v198), and iCloud uses BindsServer's default path.
-            BindsServer.ScRoot = delegate { try { return scRoot == null ? null : scRoot.Text; } catch { return null; } };
+            BindsServer.ScRoot = delegate { return scRootNow; }; BindTools.ScRoot = BindsServer.ScRoot;   // asked for on the web server's threads, which can't read a TextBox
             // listen for a second launch wanting to bring us forward (e.g. user re-runs while we're in the tray)
             try {
                 singleInstanceEvent = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, App.ActivateEvent);
@@ -1045,6 +1045,7 @@ namespace StarMaster {
             StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             scRow.Children.Add(new TextBlock { Text = "Star Citizen Directory", Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
+            scRootNow = scRoot.Text.Trim(); scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); };
             // v83: pick-only - the path comes from the Explorer folder picker, so it's always a real directory
             // v84: plain display text (no box, not clickable) - Browse... is the way to change it
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);

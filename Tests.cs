@@ -385,6 +385,12 @@ namespace StarMaster {
                     Check(BindsServer.ServePhoto("231d-0201.webp") != null && BindsServer.ServePhoto("../layout_ShadowHound.xml") == null && BindsServer.ServePhoto("nope.webp") == null, "photos: serving is rooted at photos\\ and cannot walk out");
                     Check(BindsServer.DeletePhoto("231d-0201") == null && !File.Exists(Path.Combine(dir, "photos", "231d-0201.webp")) && File.Exists(Path.Combine(dir, "photos", "slot-2.jpg")), "photos: delete removes only that key");
                     Check(BindsServer.DeletePhoto("never-stored") == null, "photos: deleting a key that is not there is not an error");
+                    // #139: a photo another program holds open is not deleted, and that is said
+                    string heldPhoto = Path.Combine(dir, "photos", "slot-2.jpg"), delWhy;
+                    using (FileStream held = new FileStream(heldPhoto, FileMode.Open, FileAccess.Read, FileShare.None))
+                        delWhy = BindsServer.DeletePhoto("slot-2");
+                    Check(delWhy != null && delWhy.StartsWith("slot-2.jpg could not be deleted: ") && File.Exists(heldPhoto), "photos: a locked photo is reported, not passed (" + delWhy + ")");
+                    Check(BindsServer.DeletePhoto("slot-2") == null && !File.Exists(heldPhoto), "photos: once released it deletes");
                     // #134: a failed upload keeps the old photo. Two forced failures: the temp file
                     // cannot be written (a folder has its name), and the finished file cannot be swapped in
                     string pdir = Path.Combine(dir, "photos"), oldPng = Path.Combine(pdir, "f.png");

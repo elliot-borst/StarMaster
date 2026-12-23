@@ -476,30 +476,33 @@ namespace StarMaster {
         // Delete every file under dir whose stem is stem (any extension), except the one named
         // keep (null = none). A "<stem>.<ext>.tmp" left by a crash counts as that stem's file.
         // One file that cannot be deleted does not stop the others.
-        static void DeletePhotoFiles(string dir, string stem, string keep) {
+        // Deletes every file of that stem except keep. null when all went, else which did not and why (#139).
+        static string DeletePhotoFiles(string dir, string stem, string keep) {
+            StringBuilder failed = new StringBuilder();
             try {
                 foreach (string f in Directory.GetFiles(dir)) {
                     string fn = Path.GetFileName(f);
                     if (string.Equals(fn, keep, StringComparison.OrdinalIgnoreCase)) continue;
                     if (fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) fn = fn.Substring(0, fn.Length - 4);
                     if (string.Equals(Path.GetFileNameWithoutExtension(fn), stem, StringComparison.OrdinalIgnoreCase)) {
-                        try { File.Delete(f); } catch { }
+                        try { File.Delete(f); }
+                        catch (Exception ex) { failed.Append(Path.GetFileName(f)).Append(" could not be deleted: ").Append(ex.Message.TrimEnd('.', ' ')).Append(". "); }
                     }
                 }
-            } catch { }
+            } catch (Exception ex) {
+                failed.Append("the photos folder could not be listed: ").Append(ex.Message.TrimEnd('.', ' ')).Append(". ");
+            }
+            return failed.Length == 0 ? null : failed.ToString().TrimEnd();
         }
 
         // Delete a photo by device key. Deleting a key that is not stored is not an error.
-        // Returns null on success, else why it failed.
+        // Returns null on success, else why it failed (#139: a file another program holds open is a failure).
         public static string DeletePhoto(string name) {
             string safe = SafePhotoName(name);
             if (safe == null) return "bad photo name";
             string dir = PhotosDir();
             if (dir == null || !Directory.Exists(dir)) return null;
-            try {
-                lock (photoLock) DeletePhotoFiles(dir, safe, null);
-                return null;
-            } catch (Exception ex) { return ex.Message; }
+            lock (photoLock) return DeletePhotoFiles(dir, safe, null);
         }
 
         // The stored photos as JSON: {ok:true, photos:[{name,url,bytes},...]}. name is the file

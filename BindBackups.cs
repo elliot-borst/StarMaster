@@ -5,7 +5,7 @@ using System.IO;
 using System.Text.RegularExpressions;
 
 namespace StarMaster {
-    // Every backup StarMaster makes of a binds or game settings file, in one folder the player can choose (the Keybinds tab >
+    // Every backup StarMaster makes of a binds or game settings file, in one folder the player can choose (the Bindings tab >
     // Keybinds). Nothing is left beside the game's own files any more.
     //   layout_ShadowHound.<time>.xml            the profile, before a save
     //   layout_ShadowHound.<where>.<time>.xml    a channel's or iCloud's copy of it, before it was replaced

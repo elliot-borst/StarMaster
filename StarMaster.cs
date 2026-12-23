@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("214.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("214.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("215.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("215.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "214";
+        public const string Version = "215";
         public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -815,6 +815,7 @@ namespace StarMaster {
             Grid screens = new Grid { Margin = new Thickness(0, 12, 0, 0) }; Grid.SetRow(screens, 1); root.Children.Add(screens);
             setView = SettingsScreen(); screens.Children.Add(setView);   // first: the other screens read the SC folder from it
             dashView = (FrameworkElement)Cards(); screens.Children.Add(dashView);
+            ovView = OverlayScreen(); screens.Children.Add(ovView);
             screens.Children.Add(GameSettingsScreen());
             Grid shell = new Grid(); shell.Children.Add(root); shell.Children.Add(BuildOverlay());
             // v82: our own dark title bar (WindowChrome) instead of the native one - the native caption put the
@@ -1180,21 +1181,19 @@ namespace StarMaster {
         UIElement ModBtn(string t, bool[] state) { Border b = Btn(t, state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2, state[0] ? Ui.Ink : Ui.Text, false, null); b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 7, 14, 7); b.MouseLeftButtonUp += delegate { state[0] = !state[0]; b.Background = state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2; ((TextBlock)b.Child).Foreground = state[0] ? Ui.Ink : Ui.Text; }; return b; }
 
         UIElement Cards() {
-            // 3 columns x 2 rows: the 2x2 of tools on the left, System Monitor as a tall full-height column on the right
-            // (keeps the window WIDE not TALL so it always fits on screen). Equal star rows + stretched cards => no empty space.
+            // 2 x 2 tiles that fill the window (v215: System Monitor moved to the Overlay tab)
             Grid g = new Grid();
-            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             FrameworkElement ka = KeepAliveCard(); Grid.SetRow(ka, 0); Grid.SetColumn(ka, 0); ka.Margin = new Thickness(0, 0, 9, 18); ka.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ka);
-            FrameworkElement bk = BackupCard(); Grid.SetRow(bk, 0); Grid.SetColumn(bk, 1); bk.Margin = new Thickness(9, 0, 9, 18); bk.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(bk);
+            FrameworkElement bk = BackupCard(); Grid.SetRow(bk, 0); Grid.SetColumn(bk, 1); bk.Margin = new Thickness(9, 0, 0, 18); bk.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(bk);
             FrameworkElement ss = StarStringsCard(); Grid.SetRow(ss, 1); Grid.SetColumn(ss, 0); ss.Margin = new Thickness(0, 0, 9, 0); ss.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ss);
             // v196: Shader Cache shares its cell with a short Windows card (page file) underneath
-            Grid scCell = new Grid(); Grid.SetRow(scCell, 1); Grid.SetColumn(scCell, 1); scCell.Margin = new Thickness(9, 0, 9, 0);
+            Grid scCell = new Grid(); Grid.SetRow(scCell, 1); Grid.SetColumn(scCell, 1); scCell.Margin = new Thickness(9, 0, 0, 0);
             scCell.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); scCell.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             FrameworkElement sc = ShaderCacheCard(); sc.VerticalAlignment = VerticalAlignment.Stretch; scCell.Children.Add(sc);
             FrameworkElement win = WindowsCard(); Grid.SetRow(win, 1); win.Margin = new Thickness(0, 18, 0, 0); scCell.Children.Add(win);
             g.Children.Add(scCell);
-            FrameworkElement mon = SystemMonitorCard(); Grid.SetRow(mon, 0); Grid.SetRowSpan(mon, 2); Grid.SetColumn(mon, 2); mon.Margin = new Thickness(9, 0, 0, 0); mon.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(mon);
             return g;
         }
         // ---------- Windows card (v196): the page file, split out of the Shader Cache card ----------
@@ -1343,7 +1342,7 @@ namespace StarMaster {
         }
         void PageFileSet() {
             if (pfDrop == null) return;
-            if (!Elevate.IsAdmin()) { ShowAlert("Page file", "Setting the page file needs admin rights. Run the one-time Set up (the CPU temperature tile on the System Monitor card asks for it), then try again."); return; }
+            if (!Elevate.IsAdmin()) { ShowAlert("Page file", "Setting the page file needs admin rights. Run the one-time Set up (the CPU temperature tile on the Overlay tab asks for it), then try again."); return; }
             int gb = PageFileCfg.ParseLabel(pfDrop.Value);
             string drive = PageFileDrive();
             string[] lines = PageFileCfg.Build(drive, gb);
@@ -1389,8 +1388,18 @@ namespace StarMaster {
         }
 
         // ---------- system monitor card (full-width; it's the control panel - the live numbers live in the over-the-game OSD overlay) ----------
-        FrameworkElement SystemMonitorCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "▦", "System Monitor", "live overlay over the game - CPU / RAM / GPU (no injection)");
+        // the Overlay tab (v215; was the Dashboard's System Monitor card): the settings on the left, the live numbers on the right
+        FrameworkElement OverlayScreen() {
+            Grid g = new Grid { Visibility = Visibility.Collapsed };
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
+            FrameworkElement set = OverlayCard(); set.Margin = new Thickness(0, 0, 9, 0); set.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(set);
+            StackPanel body; DockPanel head; Border stats = CardShell(out body, out head, "◉", "Live stats", "what the overlay shows, and where each number comes from");
+            body.Children.Add(StatGrid());   // v94: the CPU sensors / PresentMon boxes are gone - their status is in these tiles
+            stats.Margin = new Thickness(9, 0, 0, 0); stats.VerticalAlignment = VerticalAlignment.Stretch; Grid.SetColumn(stats, 1); g.Children.Add(stats);
+            return g;
+        }
+        FrameworkElement OverlayCard() {
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "▦", "Overlay", "live CPU / RAM / GPU / FPS over the game (no injection)");
             // overlay controls (in the body - the narrow column header has no room for them)
             StackPanel ov = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             ov.Children.Add(Toggle(monOverlayOn, delegate (bool v) { monOverlayOn = v; ApplyOverlay(); }, out setOverlayToggleVisual));
@@ -1398,7 +1407,7 @@ namespace StarMaster {
             body.Children.Add(ov);
             // global hotkey to show/hide the overlay - toggles it without alt-tabbing out of the game
             StackPanel hk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            hk.Children.Add(Toggle(monHotkeyOn, delegate (bool v) { monHotkeyOn = v; HotkeyChanged(); }, out hkDashSet));   // v102: shared with the Keybinds tab
+            hk.Children.Add(Toggle(monHotkeyOn, delegate (bool v) { monHotkeyOn = v; HotkeyChanged(); }, out hkDashSet));   // v102: shared with the Bindings tab
             hk.Children.Add(new TextBlock { Text = "  Toggle overlay with a hotkey", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
             body.Children.Add(hk);
             StackPanel hkr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
@@ -1460,8 +1469,6 @@ namespace StarMaster {
                 coR.Children.Add(cell);
             }
             body.Children.Add(coR);
-
-            body.Children.Add(StatGrid());   // v94: the CPU sensors / PresentMon boxes are gone - their status is in these tiles
             return card;
         }
         // ---- v87: overlay stats grid - every stat the overlay shows, in overlay order, with its live value,
@@ -1471,7 +1478,6 @@ namespace StarMaster {
         static readonly string[] StatNames = { "FPS", "CPU %", "GPU %", "CPU temp", "GPU temp", "RAM", "VRAM", "CPU watts", "GPU watts" };
         FrameworkElement StatGrid() {
             StackPanel s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "OVERLAY STATS", Foreground = Ui.Dim, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 6) });
             Grid g = new Grid { Margin = new Thickness(-3, 0, -3, 0) };
             for (int c = 0; c < 3; c++) g.ColumnDefinitions.Add(new ColumnDefinition());
             for (int r = 0; r < 3; r++) g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });

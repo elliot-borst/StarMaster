@@ -7,7 +7,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 
 | Thing | Where |
 |---|---|
-| Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
+| Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Bindings tab in `GameSettingsUi.cs` |
 | Code: StarMaster's own editor (v202, **Try the new editor**) | `BindsEdit.cs`, `web/editor.html`, `/editor/` and `/api/editor/*`. Written from scratch: never copy anything from the old page into it |
 | The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\` (old editor only) | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
 | Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
@@ -17,7 +17,7 @@ is: [bindings-history.md](bindings-history.md). Working on the editor page itsel
 the game's own files, for every player, with or without the editor. It reads the binds the game is using
 (`actionmaps.xml`). Its `change_binds` tool goes through the same code as Save to game: preview, the player agrees, backup,
 profile first (if there is one), then the game, only while the game is closed. Its stick numbers are the game file's, which
-may differ from the profile's. Connect it from the Keybinds tab.
+may differ from the profile's. Connect it from the Bindings tab.
 
 **What changed, and when (v206):** `bind-changes.log` in the bindings folder has one row per changed bind: when, version,
 action, before -> after, who (the editor, Claude, StarMaster, a restored backup, or in the game itself), and the action's
@@ -27,11 +27,11 @@ id. Read it first when the owner asks what a button used to do. Never edit it by
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
 the parts are rewritten.
 For the same reason the editor is not in public installers (owner decision, 2026-12-23): never release a build made with
-`build-installer.ps1 -WithEditor` until the authors have licensed it. On a PC without those files the Keybinds tab says so.
+`build-installer.ps1 -WithEditor` until the authors have licensed it. On a PC without those files the Bindings tab says so.
 
 ## Changing a bind
 
-1. Close Star Citizen. In the new editor (Keybinds tab > **Try the new editor**), pick the version at the top
+1. Close Star Citizen. In the new editor (Bindings tab > **Try the new editor**), pick the version at the top
    and change the bind.
 2. **Save to game.** It saves the profile, then merges it into that version's live `actionmaps.xml`, ready for the next
    start. No Load in the game's menu. The profile wins; binds only the game has stay; anything else that would change is
@@ -47,7 +47,7 @@ Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound
 doesn't list; Save to game doesn't.
 
 **Backups**: every file is copied before it is changed, into `Documents\StarMaster\Backups\Bindings` or the folder chosen
-on the Keybinds tab. The newest 50 of each kind are kept. **Restore** there puts one back.
+on the Bindings tab. The newest 50 of each kind are kept. **Restore** there puts one back.
 
 There are two files per channel, and mixing them up causes most false alarms:
 

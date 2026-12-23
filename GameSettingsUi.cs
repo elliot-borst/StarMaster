@@ -17,7 +17,7 @@ namespace StarMaster {
     // settings in two columns, plus a fixed "Will be written" panel. Locked while the game runs (it rewrites the
     // file on exit); a backup is taken before every save and only the changed values are rewritten.
     public partial class MainWindow {
-        FrameworkElement dashView, setView; Grid gsView;
+        FrameworkElement dashView, setView, ovView; Grid gsView;
         readonly Dictionary<string, Border> scrTabs = new Dictionary<string, Border>();
         Dropdown gsChannel;
         string gsPath; DateTime gsStamp;
@@ -38,7 +38,7 @@ namespace StarMaster {
         UIElement ScreenSwitch() {
             Border pill = HeaderPill(); pill.Padding = new Thickness(3); pill.Margin = new Thickness(22, 0, 0, 0);
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (string n in new[] { "Dashboard", "Graphics", "Keybinds", "Telemetry", "Voice Alerts" }) {
+            foreach (string n in new[] { "Dashboard", "Graphics", "Bindings", "Overlay", "Telemetry", "Voice Alerts" }) {
                 string name = n; Border b = ScreenTab(name, delegate { ShowScreen(name); });
                 scrTabs[name] = b; s.Children.Add(b);
             }
@@ -59,8 +59,9 @@ namespace StarMaster {
         }
         void ShowScreen(string name) {
             if (dashView == null || gsView == null) return;
-            bool dash = name == "Dashboard", set = name == "Settings", gs = !dash && !set;
+            bool dash = name == "Dashboard", set = name == "Settings", ov = name == "Overlay", gs = !dash && !set && !ov;
             dashView.Visibility = dash ? Visibility.Visible : Visibility.Collapsed;
+            ovView.Visibility = ov ? Visibility.Visible : Visibility.Collapsed;
             setView.Visibility = set ? Visibility.Visible : Visibility.Collapsed;
             gsView.Visibility = gs ? Visibility.Visible : Visibility.Collapsed;
             StyleScreenTabs(name);
@@ -115,17 +116,17 @@ namespace StarMaster {
         void SelectCategory(string name) {
             bool g = name == "Graphics";
             gsSubsRow.Visibility = gsPanelsGrid.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
-            kbPanel.Visibility = name == "Keybinds" ? Visibility.Visible : Visibility.Collapsed;
+            kbPanel.Visibility = name == "Bindings" ? Visibility.Visible : Visibility.Collapsed;
             telPanel.Visibility = name == "Telemetry" ? Visibility.Visible : Visibility.Collapsed;
             bool voice = name == "Voice Alerts";   // v146: wide - takes the side panel's column too
             voicePanel.Visibility = voice ? Visibility.Visible : Visibility.Collapsed;
-            // the side panel belongs to Graphics; Keybinds only needs its version picker
+            // the side panel belongs to Graphics; Bindings only needs its version picker
             bool wide = voice || name == "Telemetry";
             gsWrite.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
             gsSide.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
             Grid.SetColumnSpan(gsMain, wide ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, wide ? 0 : 18, 0);
             if (voice) VoiceRefresh();
-            if (name == "Keybinds") { KbRefresh(); KbEditorStatus(); }
+            if (name == "Bindings") { KbRefresh(); KbEditorStatus(); }
             if (name == "Telemetry") TelRefresh();
         }
 
@@ -155,10 +156,10 @@ namespace StarMaster {
             kbStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(70, 8, 0, 0) }; s.Children.Add(kbStatus);
             s.Children.Add(Note("StarMaster sets this to Left Arrow for you once per channel (while the game is closed) if it has no key yet - after that it never changes it again. It writes your keybinds file (actionmaps.xml) for the channel picked on the right and keeps a backup first. Your other binds aren't touched. If the game says the key is already used, pick another here or rebind it in the game."));
 
-            // v102: StarMaster's own overlay show/hide hotkey, the same setting as on the Dashboard's System Monitor card
+            // v102: StarMaster's own overlay show/hide hotkey, the same setting as on the Overlay tab
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 24, 0, 20) });
             s.Children.Add(new TextBlock { Text = "Overlay show / hide", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "StarMaster's System Monitor overlay  ·  same setting as on the Dashboard", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { Text = "The same setting as on the Overlay tab", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
                 Text = "Press this key in the game to show or hide StarMaster's stats overlay. StarMaster takes the key for itself everywhere while it runs, so the game and other apps won't receive it." });
             Grid hr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
@@ -538,7 +539,7 @@ namespace StarMaster {
         void ScreenApply() {
             if (screenOn) {
                 // listening on the network needs a firewall rule, which needs admin - the installed copy normally runs elevated
-                if (!Elevate.IsAdmin()) { SecondScreen.Error = "needs StarMaster's one-time admin setup (System Monitor > CPU temp tile)"; ScreenRefresh(); return; }
+                if (!Elevate.IsAdmin()) { SecondScreen.Error = "needs StarMaster's one-time admin setup (Overlay tab > CPU temp tile)"; ScreenRefresh(); return; }
                 // the rule must exist BEFORE we listen, or Windows shows its "allow this app?" prompt
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     SecondScreen.AllowFirewall();

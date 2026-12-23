@@ -78,6 +78,13 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .dot.live{background:var(--good);border-color:var(--good);color:var(--ink)}
 .dot.bad{border-color:var(--warn)}
 .arrange .dot{cursor:move;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 30%,transparent)}
+.dot.ghost{visibility:hidden}
+.art{user-select:none}.art text{font:600 8px Consolas,monospace;fill:var(--dim);text-anchor:middle;pointer-events:none}
+.ctl{fill:var(--card2);stroke:var(--accent);stroke-width:1.6;cursor:pointer}
+g .ctl[data-i^="button1 "]{fill:#a8323c}
+.ctl.free{stroke:var(--faint)}.ctl.bad{stroke:var(--warn)}.ctl:hover{filter:brightness(1.5)}
+.art .ctl.on{fill:var(--accent)!important;stroke:var(--text)}.art .ctl.live{fill:var(--good)!important;stroke:var(--good)}
+.arrange .ctl{pointer-events:none;opacity:.5}
 svg.wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 svg.wires path{fill:none;stroke:var(--line2);stroke-width:1.3}
 svg.wires path.on{stroke:var(--accent);stroke-width:2.4}
@@ -110,7 +117,11 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}
 #toast.bad{border-color:var(--bad)}
 #nav{display:none}
 [hidden]{display:none!important}
-@media(max-width:1250px){#main{grid-template-columns:230px minmax(0,1fr) 270px}}
+@media(min-width:900px) and (max-width:1600px){
+ #main{grid-template-columns:230px minmax(0,1fr);position:relative}
+ #info{position:absolute;right:0;top:0;bottom:0;width:290px;z-index:5;box-shadow:-12px 0 30px rgba(0,0,0,.45)}
+ body:not(.picked) #info{display:none}
+}
 @media(max-width:899px){
  body{grid-template-rows:auto 1fr auto;padding-bottom:env(safe-area-inset-bottom)}
  #top{padding:6px 8px;gap:6px}#top h1,#top .wideonly{display:none}
@@ -155,7 +166,7 @@ const PLACES = [['', 'Everything'], ['S', 'Ship'], ['T', 'Turret'], ['G', 'Groun
 const HOW = { press: 'Press', tap: 'Tap', delayed_press: 'Hold', double_tap: 'Double tap' };
 const G = { ready: false }, V = { binds: [], clashes: [], dead: [] };
 let changes = [], undo = [], redo = [], sel = null, cap = null, arrange = null, devs = {}, photos = {}, busy = 0;
-let place = store.get('place', 'S'), tab = store.get('tab', 'sticks'), query = '', onlyFree = false; const open = new Set();
+let place = store.get('place', 'S'), tab = store.get('view', 'sticks'), query = '', onlyFree = false; const open = new Set();
 
 async function api(path, body) {
   let r, j;
@@ -248,32 +259,57 @@ const side = n => { const s = G.sticks.find(x => x[0] === n), t = s ? ' ' + s[1]
 const stickName = n => side(n) ? side(n).replace(/^./, c => c.toUpperCase()) + ' stick' : 'Stick ' + n;
 
 // ---- devices: a picture and where each input sits on it ---------------------------------------------
-// Our own drawing of the VKB Gladiator EVO with the Space Combat Grip, right hand; the left one is its mirror image.
-const ART = `<g fill="var(--card2)" stroke="var(--line2)" stroke-width="2.5" stroke-linejoin="round">
-<path d="M52 452q0-20 20-22h156q20 2 20 22l10 78q2 18-16 18H58q-18 0-16-18z"/><path d="M62 446h176" stroke-width="1.2"/><ellipse cx="150" cy="430" rx="62" ry="16"/>
-<path d="M112 428c4-10 6-18 6-26h66c0 8 2 16 6 26z" fill="var(--inset)"/>
-<path d="M84 196c-14-2-24 6-24 18 0 16 8 32 26 40l18-6z" fill="var(--inset)"/>
-<path d="M115 404c-4-34-8-62-6-92-14-6-22-18-18-28 6-8 14-6 18-4-10-26-22-50-24-84-3-48 10-90 38-112 28-20 74-18 94 8 20 28 16 72 4 104-10 26-18 46-20 72-3 42-2 92-8 136-1 8-6 12-14 12h-48c-9 0-14-4-16-12z"/>
-<path d="M126 330q32 12 66 0M124 352q32 12 68 0M122 374q34 12 68 0" fill="none" stroke-width="1.2"/>
-<path d="M104 112q46-34 116-6" fill="none" stroke-width="1.2"/></g>
-<g fill="var(--inset)" stroke="var(--line2)" stroke-width="2"><circle cx="136" cy="106" r="19"/><circle cx="130" cy="168" r="17"/><circle cx="186" cy="170" r="17"/><circle cx="212" cy="222" r="15"/><circle cx="190" cy="112" r="14" fill="#a8323c"/><circle cx="160" cy="214" r="11"/><rect x="96" y="318" width="16" height="26" rx="6"/><rect x="66" y="156" width="20" height="28" rx="6"/>
-<rect x="112" y="492" width="22" height="22" rx="5"/><rect x="142" y="492" width="22" height="22" rx="5"/><rect x="172" y="492" width="22" height="22" rx="5"/><circle cx="222" cy="478" r="13"/><rect x="212" y="504" width="20" height="30" rx="6"/><rect x="66" y="468" width="14" height="62" rx="7"/><rect x="60" y="490" width="26" height="12" rx="5" fill="var(--line2)"/></g>`;
+// Our own drawing of the VKB Gladiator EVO with the Space Combat Grip Premium, as the player sees it: right hand, the left one
+// is its mirror image. Drawn from scratch; photos were only looked at for where each control sits and its printed name.
+const BODY = `<g stroke="var(--line2)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+<path d="M26 548l14-14h220l14 14q4 8-6 8H32q-10 0-6-8z" fill="var(--inset)"/>
+<path d="M44 540q-6 0-5-7l19-88q3-13 16-15l34-6h84l34 6q13 2 16 15l19 88q1 7-5 7z" fill="url(#gB)"/>
+<path d="M66 460q84-20 168 0l5 26q-89-20-178 0z" fill="var(--card)"/><path d="M61 488q89-19 178 0l9 48H52z" fill="var(--inset)"/><path d="M121 481l-4 55M179 481l4 55" fill="none"/>
+<path d="M98 444q-4-14 12-18h80q16 4 12 18-52 12-104 0z" fill="var(--card)"/><path d="M129 404h46v28q-23 8-46 0z" fill="var(--inset)"/>
+<path d="M196 366q18-10 34-4 14 8 12 26-2 14-20 16l-34 4z" fill="url(#gB)"/><path d="M212 374q16-4 20 6 2 12-8 16" fill="none"/>
+<path d="M58 186q-14-8-24 2-6 10 2 24l10 12 18-12z" fill="var(--inset)" class="ctl" data-i="button21 button22"/>
+<path d="M84 206q-20 4-20 20 0 18 12 32l14-4q-2-22 8-40z" fill="#a8323c" class="ctl" data-i="button1 button2"/>
+<path d="M104 200q-8 20-6 44-18 6-26 20-10 20 4 36 14 8 22 16-4 30-14 48-8 30 6 42 34 16 92 8 22-6 22-30-6-60 2-104 10-42 2-88z" fill="url(#gG)"/>
+<path d="M170 224q-10 90 2 188M180 344h22M180 354h22M180 364h22M180 374h22M180 384h22M118 204q36 18 78-4" fill="none" stroke-width="1.3"/>
+<path d="M72 366q18-12 34-4l4 40q-16 8-32 4-8-18-6-40z" fill="var(--card)"/>
+<path d="M56 74q12-40 62-46l8-8h50l8 8q52 8 66 52 8 34-2 58l-34 30q-6 42-34 44h-70q-30-4-46-24-20-60-8-114z" fill="url(#gG)"/>
+<path d="M66 80q12-34 56-40h58q46 6 58 44 6 28-2 48l-34 26q-4 34-26 40h-60q-28-4-40-22-16-54-10-96z" fill="var(--inset)"/>
+<path d="M126 40h48l-6 18-10 6v46h-16V64l-10-6z" fill="var(--card2)"/><path d="M142 48h16" stroke="var(--accent)" stroke-width="3.5"/></g>`;
 const H5 = ['up', 'right', 'down', 'left', 'press'], b = (n, k) => ['button' + n, k];
 const GLAD = [
-  { id: 'a1', n: 'Top hat (A1)', at: [136, 106], keys: ['up', 'right', 'down', 'left'].map(d => ['hat1_' + d, d]) },
-  { id: 'a2', n: 'Red button (A2)', at: [190, 112], keys: [b(3)] },
-  { id: 'a3', n: 'Hat A3', at: [130, 168], keys: H5.map((d, i) => b(6 + i, d)) },
-  { id: 'a4', n: 'Hat A4', at: [186, 170], keys: H5.map((d, i) => b(11 + i, d)) },
-  { id: 'c1', n: 'Mini stick (C1)', at: [212, 222], keys: [...H5.map((d, i) => b(16 + i, d)), ['rotx', 'left / right'], ['roty', 'up / down']] },
-  { id: 'b1', n: 'Thumb button (B1)', at: [160, 214], keys: [b(4)] },
-  { id: 'rt', n: 'Flip trigger', at: [76, 170], keys: [b(21), b(22)] },
-  { id: 'tr', n: 'Trigger', at: [80, 222], keys: [b(1, 'half'), b(2, 'full')] },
-  { id: 'd1', n: 'Pinky (D1)', at: [104, 331], keys: [b(5)] },
-  { id: 'st', n: 'Stick', at: [150, 420], keys: [['x', 'left / right'], ['y', 'forward / back'], ['rotz', 'twist']] },
-  { id: 'lv', n: 'Base lever', at: [73, 496], keys: [['z']] },
-  { id: 'ff', n: 'Base buttons', at: [153, 503], keys: [b(27, 'F1'), b(28, 'F2'), b(29, 'F3')] },
-  { id: 'en', n: 'Dial (EN1)', at: [222, 478], keys: [b(23), b(24)] },
-  { id: 'sw', n: 'Switch (SW1)', at: [222, 519], keys: [b(25, 'up'), b(26, 'down')] }];
+  { id: 'a1', n: 'Mini stick (A1)', at: [96, 98], hat: 23, keys: [...['up', 'right', 'down', 'left'].map(d => ['hat1_' + d, d]), ['rotx', 'left / right'], ['roty', 'up / down']] },
+  { id: 'a4', n: 'Hat A4', at: [203, 102], hat: 23, keys: H5.map((d, i) => b(11 + i, d)) },
+  { id: 'a3', n: 'Hat A3', at: [146, 154], hat: 25, keys: H5.map((d, i) => b(6 + i, d)) },
+  { id: 'a2', n: 'Red button (A2)', at: [93, 157], keys: [b(3)] },
+  { id: 'b1', n: 'Side button (B1)', at: [51, 128], keys: [b(4)] },
+  { id: 'rt', n: 'Flip trigger', at: [44, 204], keys: [b(21), b(22)] },
+  { id: 'tr', n: 'Trigger', at: [77, 230], keys: [b(1, 'half'), b(2, 'full')] },
+  { id: 'c1', n: 'Hat C1', at: [92, 284], hat: 20, keys: H5.map((d, i) => b(16 + i, d)) },
+  { id: 'd1', n: 'Pinky (D1)', at: [91, 384], keys: [b(5)] },
+  { id: 'st', n: 'Stick', at: [152, 330], keys: [['x', 'left / right'], ['y', 'forward / back'], ['rotz', 'twist']] },
+  { id: 'ff', n: 'Base buttons', at: [150, 465], keys: [b(27, 'F1'), b(28, 'F2'), b(29, 'F3')] },
+  { id: 'en', n: 'Dial (EN1)', at: [90, 511], keys: [b(23), b(24)] },
+  { id: 'sw', n: 'Switch (SW1)', at: [150, 508], keys: [b(25, 'up'), b(26, 'down')] },
+  { id: 'lv', n: 'Base lever', at: [210, 511], keys: [['z']] }];
+function drawing(groups, flip) {
+  const X = x => flip ? 300 - x : x, c = (i, s) => s.replace(/^<(\w+)/, `<$1 class="ctl" data-i="${i}"`), out = [];
+  const g = Object.fromEntries(groups.map(x => [x.id, x])), at = id => [X(g[id].at[0]), g[id].at[1]];
+  for (const k of groups.filter(k => k.hat)) {   // four wedges and a middle, each its own button; directions are the player's, so never mirrored
+    const [x, y] = at(k.id), R = k.hat, q = R * .707, m = R * .4, p = m * .707, w = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
+    out.push(`<circle cx="${x}" cy="${y}" r="${R + 5}" fill="var(--card)" stroke="var(--line2)" stroke-width="2"/>`);
+    w.forEach((a, n) => out.push(c(k.keys[n][0], `<path d="M${x + a[0] * p} ${y + a[1] * p}L${x + a[0] * q} ${y + a[1] * q}A${R} ${R} 0 0 1 ${x + a[2] * q} ${y + a[3] * q}L${x + a[2] * p} ${y + a[3] * p}A${m} ${m} 0 0 0 ${x + a[0] * p} ${y + a[1] * p}z"/>`)));
+    out.push(c(k.id === 'a1' ? 'rotx roty' : k.keys[4][0], `<circle cx="${x}" cy="${y}" r="${m - 1.5}"/>`));
+  }
+  const [rx, ry] = at('a2'), [bx, by] = at('b1'), [dx, dy] = at('d1'), [ex, ey] = at('en'), [sx, sy] = at('sw'), [lx, ly] = at('lv'), [tx, ty] = at('st');
+  out.push(`<circle cx="${rx}" cy="${ry}" r="18" fill="var(--card)" stroke="var(--line2)" stroke-width="2"/>`, c('button3', `<circle cx="${rx}" cy="${ry}" r="13" style="fill:#d63a34"/>`),
+    c('button4', `<rect x="${bx - 6}" y="${by - 11}" width="12" height="22" rx="5"/>`), c('button5', `<circle cx="${dx}" cy="${dy}" r="9"/>`),
+    c('button23', `<path d="M${ex - 9} ${ey - 1}v-12q0-7 9-7t9 7v12z"/>`), c('button24', `<path d="M${ex - 9} ${ey + 2}v12q0 7 9 7t9-7V${ey + 2}z"/>`),
+    c('button25', `<path d="M${sx - 13} ${sy - 1}v-14q0-4 4-4h18q4 0 4 4v14z"/>`), c('button26', `<path d="M${sx - 13} ${sy + 2}v14q0 4 4 4h18q4 0 4-4V${sy + 2}z"/>`),
+    c('z', `<path d="M${lx - 9} ${ly - 14}q0-6 9-6t9 6v7h7v10h-7v11q0 6-9 6t-9-6z"/>`),
+    c('x y rotz', `<path d="M${tx} ${ty - 17}l5 7h-3v7h7v-3l7 5-7 5v-3h-7v7h3l-5 7-5-7h3v-7h-7v3l-7-5 7-5v3h7v-7h-3z"/>`));
+  [28, 27, 29].forEach((n, i) => out.push(c('button' + n, `<rect x="${95 + i * 45}" y="${i === 1 ? 454 : 458}" width="20" height="15" rx="4"/>`), `<text x="${105 + i * 45}" y="${i === 1 ? 465.5 : 469.5}">F${n - 26}</text>`));
+  return `<svg class="art" viewBox="0 0 300 560" aria-hidden="true"><defs><linearGradient id="gG" x1="0" x2="1"><stop offset="0" stop-color="var(--line)"/><stop offset=".45" stop-color="var(--card2)"/><stop offset="1" stop-color="var(--inset)"/></linearGradient><linearGradient id="gB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--line)"/><stop offset="1" stop-color="var(--card)"/></linearGradient></defs><g${flip ? ' transform="translate(300 0) scale(-1 1)"' : ''}>${BODY}</g>${out.join('')}</svg>`;
+}
 const BUILT = { '231d:0200': { groups: GLAD }, '231d:0201': { groups: GLAD, flip: true } };
 const devKey = s => s[2] || 'stick-' + s[0], photoKey = s => 'ed-' + devKey(s).replace(':', '-');
 
@@ -281,7 +317,7 @@ function device(s) {
   const k = devKey(s), own = devs[k] || {}, built = own.photo ? null : BUILT[k], groups = [], seen = new Set(), at = own.at || {}, names = own.names || {};
   for (const g of built ? built.groups : []) {
     const xy = at[g.id] || [(built.flip ? 300 - g.at[0] : g.at[0]) / 300, g.at[1] / 560];
-    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
+    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, drawn: !at[g.id], keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
   }
   // everything else that is bound, placed by the player, or on the connected stick
   const extra = new Set(Object.keys(at).filter(x => /^(button|hat)/.test(x)).flatMap(x => /^hat\d+$/.test(x) ? ['up', 'right', 'down', 'left'].map(d => x + '_' + d) : [x]));
@@ -338,7 +374,7 @@ let Z = { x: 0, y: 0, k: 1 };
 function drawMid(fit) {
   const mid = $('mid'), tabs = [['sticks', G.sticks.length > 1 ? 'Both sticks' : 'Stick'], ...(G.sticks.length > 1 ? G.sticks.map(s => ['s' + s[0], stickName(s[0])]) : []), ['kb', 'Keyboard & mouse'], ['gp', 'Gamepad']];
   if (!tabs.some(t => t[0] === tab)) tab = 'sticks';
-  const tools = h('div', { id: 'tools' }, h('select', { 'aria-label': 'Device', onchange: e => { tab = e.target.value; store.set('tab', tab); arrange = null; draw(true); } }, tabs.map(([k, t]) => h('option', { value: k, selected: k === tab }, t))));
+  const tools = h('div', { id: 'tools' }, h('select', { 'aria-label': 'Device', onchange: e => { tab = e.target.value; store.set('view', tab); arrange = null; draw(true); } }, tabs.map(([k, t]) => h('option', { value: k, selected: k === tab }, t))));
   const flat = tab === 'kb' || tab === 'gp'; mid.classList.toggle('flat', flat);
   if (flat) { mid.replaceChildren(listDevice(tab), tools, hint()); return; }
   const list = G.sticks.filter(s => tab === 'sticks' || tab === 's' + s[0]);
@@ -367,7 +403,15 @@ function drawStick(s) {
   loose.forEach(g => cols[tall(cols[0]) <= tall(cols[1]) ? 0 : 1].push(g));
   const pic = h('div', { cls: 'pic' + (d.photo ? ' photo' : '') });
   if (d.photo) pic.append(h('img', { src: d.photo, alt: s[1], onload: () => { wires(); } }));
-  else if (d.built) pic.innerHTML = '<svg class="art" viewBox="0 0 300 560" aria-hidden="true"><g' + (d.built.flip ? ' transform="translate(300 0) scale(-1 1)"' : '') + '>' + ART + '</g></svg>';
+  else if (d.built) {
+    pic.innerHTML = drawing(d.built.groups, d.built.flip);
+    pic.querySelectorAll('.ctl').forEach(e => {
+      const list = e.dataset.i.split(' '), keys = list.map(x => norm('js' + s[0] + '_' + x)), acts = keys.map(k => labels(k)); e.dataset.keys = keys.join(' ');
+      e.classList.toggle('on', !!sel && keys.includes(sel.key)); e.classList.toggle('bad', acts.some(a => a.l.some(x => x.bad.length))); e.classList.toggle('free', !acts.some(a => a.text));
+      const ti = document.createElementNS(e.namespaceURI, 'title'); ti.textContent = list.map((x, n) => pretty('js' + s[0] + '_' + x) + ': ' + (acts[n].text || 'nothing')).join('\n'); e.append(ti);
+      e.addEventListener('click', () => { if (arrange) return; const n = (keys.indexOf(sel && sel.key) + 1) % keys.length; pick(keys[n], 'js' + s[0] + '_' + list[n]); });
+    });
+  }
   const has = d.photo || d.built;
   if (has) d.groups.filter(g => g.at).forEach(g => pic.append(dot(s, d, g)));
   if (d.photo || d.built) pic.addEventListener('click', e => { if (!arrange || !arrange.id || arrange.k !== d.k) return; const r = pic.getBoundingClientRect(); place1(d.k, arrange.id, (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); });
@@ -377,7 +421,7 @@ function drawStick(s) {
     h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, h('p', {}, 'No picture for this stick yet.'), h('p', {}, 'Take a photo of it from above, then press each button and click where it is.'), h('button', { cls: 'go', onclick: () => photo(s) }, 'Add a photo')), h('div', { cls: 'col' }, cols[1].map(box)));
 }
 function dot(s, d, g) {
-  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` }, /^button/.test(g.keys[0][0]) && g.keys.length === 1 ? g.keys[0][0].slice(6) : '');
+  const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot' + (g.drawn && !arrange ? ' ghost' : '') + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': { a1: 28, a4: 28, a3: 30, c1: 25, a2: 18, ff: 57, st: 18 }[g.id] || 11, title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` }, /^button/.test(g.keys[0][0]) && g.keys.length === 1 ? g.keys[0][0].slice(6) : '');
   let from = null;
   e.addEventListener('pointerdown', ev => { if (!arrange) return; ev.stopPropagation(); from = { x: ev.clientX, y: ev.clientY, moved: false }; e.setPointerCapture(ev.pointerId); });
   e.addEventListener('pointermove', ev => { if (!from) return; const r = e.parentElement.getBoundingClientRect(); if (Math.hypot(ev.clientX - from.x, ev.clientY - from.y) > 4) from.moved = true; if (from.moved) { g.at = [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))]; e.style.left = g.at[0] * 100 + '%'; e.style.top = g.at[1] * 100 + '%'; wires(); } });
@@ -391,10 +435,10 @@ function wires() {
     st.querySelector('svg.wires')?.remove(); const z = Z.k, r = st.getBoundingClientRect(), svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('class', 'wires');
     st.querySelectorAll('.dot').forEach(d => {
       const b = st.querySelector(`.box[data-g="${d.dataset.g}"]`); if (!b) return; const B = b.getBoundingClientRect(), D = d.getBoundingClientRect(), dx = (D.left + D.width / 2 - r.left) / z, dy = (D.top + D.height / 2 - r.top) / z;
-      const left = B.left < D.left, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), p = document.createElementNS(svg.namespaceURI, 'path');
-      p.setAttribute('d', `M${bx} ${by}H${m}L${dx + (left ? -13 : 13)} ${dy}`); if (d.classList.contains('on')) p.setAttribute('class', 'on'); svg.append(p);
+      const left = B.left < D.left, bx = ((left ? B.right : B.left) - r.left) / z, by = (B.top + Math.min(B.height / 2, 60 * z) - r.top) / z, m = bx + (left ? 16 : -16), gap = d.classList.contains('ghost') ? +d.dataset.r * d.parentElement.offsetWidth / 300 : 13, p = document.createElementNS(svg.namespaceURI, 'path');
+      p.setAttribute('d', `M${bx} ${by}H${m}L${dx + (left ? -gap : gap)} ${dy}`); if (d.classList.contains('on')) p.setAttribute('class', 'on'); svg.append(p);
     });
-    st.insertBefore(svg, st.firstChild);
+    st.append(svg);
   });
 }
 function listDevice(d) {
@@ -410,6 +454,7 @@ function hint() {
 function pick(key, input) { if (cap) { const a = cap; cap = null; return assign(a, input); } sel = { key, input }; phone('info'); draw(); }
 
 // ---- the right side: one input, one action, or the clashes
+const shut = () => h('button', { cls: 'plain', style: 'float:right;margin:-4px -6px 0 6px', title: 'Close', 'aria-label': 'Close', onclick: () => { sel = null; draw(); } }, '\u2715');
 function bindCard(b, byInput) {
   const cur = b.mode || '', opts = [['', 'As the game does it (' + b.a.mode.replace(/_/g, ' ') + ')'], ...G.modes.map(m => [m, HOW[m]])]; if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, cur.replace(/_/g, ' ')]);
   return h('div', { cls: 'bind' + (b.bad.length ? ' bad' : '') },
@@ -419,22 +464,23 @@ function bindCard(b, byInput) {
     b.bad.map(([o, m]) => h('div', { cls: 'warn' }, 'The same press also does \u201c' + o.a.label + '\u201d' + (m ? ' in ' + m + ' mode' : '') + '.')));
 }
 function drawInfo() {
+  document.body.classList.toggle('picked', !!sel);
   const out = []; const p = $('detail');
   if (sel && sel.key) {
     const all = V.byKey.get(sel.key) || [], here = all.filter(b => inPlace(b.a)), rest = all.length - here.length, _ = here.sort((a, b) => b.a.named - a.a.named), m = /^js(\d+)_(.+)$/.exec(sel.input), s = m && G.sticks.find(x => x[0] == m[1]), g = s && spotOf(s, m[2]);
-    out.push(h('h2', {}, pretty(sel.input)), h('div', { cls: 'sub mono' }, sel.input), here.length ? here.map(b => bindCard(b, true)) : h('p', {}, 'Nothing is on this' + (place ? ' here' : '') + '.'));
+    out.push(shut(), h('h2', {}, pretty(sel.input)), h('div', { cls: 'sub mono' }, sel.input), here.length ? here.map(b => bindCard(b, true)) : h('p', {}, 'Nothing is on this' + (place ? ' here' : '') + '.'));
     if (rest) out.push(h('button', { cls: 'plain big', onclick: () => { place = ''; draw(); } }, count(rest, 'more thing', 'more things') + ' elsewhere. Show everything'));
     out.push(h('button', { cls: 'go big', onclick: () => chooseAction(sel.input) }, 'Add an action here'));
     if (g) out.push(h('button', { cls: 'plain big', onclick: () => rename(s, g) }, 'Rename this control'));
   } else if (sel && sel.act) {
     const a = sel.act, l = V.byAct.get(a) || [], mine = [...new Set(l.filter(b => !b.def).map(b => slot(b.dev)))], cleared = ['kb', 'gp', 'js'].filter(d => a.defs.some(x => slot(x.slice(0, 2)) === d) && !l.some(b => slot(b.dev) === d));
-    out.push(h('h2', {}, a.label), h('div', { cls: 'sub' }, a.sec[1]), a.desc ? h('p', {}, a.desc) : '', l.length ? l.map(b => bindCard(b, false)) : h('p', {}, 'Not bound to anything.'),
+    out.push(shut(), h('h2', {}, a.label), h('div', { cls: 'sub' }, a.sec[1]), a.desc ? h('p', {}, a.desc) : '', l.length ? l.map(b => bindCard(b, false)) : h('p', {}, 'Not bound to anything.'),
       h('button', { cls: 'go big', onclick: () => capture(a) }, l.length ? 'Bind it to something else' : 'Bind it'));
     const twins = V.dead.filter(d => d[1] === a.name && d[0] !== a.section); if (twins.length) out.push(h('p', {}, 'The file also keeps this action where another version of the game looks for it (' + twins.map(d => d[0]).join(', ') + '). It changes along with this one.'));
     [...new Set([...mine, ...cleared])].forEach(d => out.push(h('button', { cls: 'plain big', onclick: () => toDefault(a, d) }, 'Back to the game\u2019s default (' + { kb: 'keyboard & mouse', gp: 'gamepad', js: 'stick' }[d] + ')')));
     out.push(h('div', { cls: 'sub mono', style: 'margin-top:14px;word-break:break-all' }, a.section + ':' + a.name));
   } else if (sel && sel.clashes) {
-    out.push(h('h2', {}, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'), h('p', {}, V.clashes.length ? 'One press does two different things at the same time. To fix one, move or remove either action, or make one a tap and the other a hold. Some you may want to keep.' : 'No press does two different things at once.'),
+    out.push(shut(), h('h2', {}, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'), h('p', {}, V.clashes.length ? 'One press does two different things at the same time. To fix one, move or remove either action, or make one a tap and the other a hold. Some you may want to keep.' : 'No press does two different things at once.'),
       V.clashes.map(c => h('div', { cls: 'bind bad' }, h('div', { cls: 't' }, h('button', { cls: 'name', onclick: () => { sel = { key: c.a.key, input: c.a.input }; if (!inPlace(c.a.a) || !inPlace(c.b.a)) place = ''; draw(); } }, pretty(c.a.input))), h('div', { cls: 'sub' }, c.a.a.label + ' (' + c.a.how + ')'), h('div', { cls: 'sub' }, c.b.a.label + ' (' + c.b.how + ')'), c.mode ? h('div', { cls: 'sub' }, 'Only in ' + c.mode + ' mode') : '')));
   } else out.push(h('h2', {}, 'Your binds'), h('p', {}, 'Press a button on your stick, or click one, to see what it does. Or find an action on the left and bind it.'), h('p', {}, G.source === 'profile' ? 'You are editing your profile. Save keeps a backup of the old one, and Deploy copies it to the game.' : 'You are editing the game\u2019s own binds. Saving needs the game closed, and keeps a backup.'));
   if (!sel && V.dead.length) out.push(h('p', {}, count(V.dead.length, 'bind in the file is', 'binds in the file are') + ' for another version of the game, so ' + G.channel + ' ignores ' + (V.dead.length === 1 ? 'it' : 'them') + ': ' + [...new Set(V.dead.map(d => d[1]))].join(', ') + '.'));
@@ -509,7 +555,7 @@ function poll() {
 }
 function live() {
   const keys = new Set(); last.forEach((p, n) => p.on.forEach(x => keys.add(norm('js' + n + '_' + x))));
-  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k))));
+  document.querySelectorAll('.stick .key').forEach(e => e.classList.toggle('live', keys.has(e.dataset.key))); document.querySelectorAll('.dot,.ctl').forEach(e => e.classList.toggle('live', e.dataset.keys.split(' ').some(k => keys.has(k))));
 }
 function pressed(s, input) {
   if (arrange) { arrange = { k: devKey(s), id: input.replace(/_(up|down|left|right)$/, '') }; const g = device(s).groups.find(g => g.keys.some(k => k[0] === input)); if (g) arrange.id = g.id; draw(); return; }
@@ -540,7 +586,7 @@ paint(store.get('theme', {})); setInterval(tick, 5000); document.addEventListene
   tick();
   try {
     [devs, photos] = await Promise.all([api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; }), api('/api/binds/photos').then(j => Object.fromEntries(j.photos.map(p => [p.name, p.url])))]);
-    if (innerWidth < 1500 && !store.get('tab')) tab = 's2';
+    if (innerWidth < 900 && !store.get('view')) tab = 's2';
     try { await load(store.get('channel'), store.get('source')); } catch { await load(); }
     drawFind(); poll();
   } catch (e) { $('main').replaceChildren(h('div', { cls: 'note', style: 'font-size:16px;padding:40px;grid-column:1/-1' }, e.message, h('p', {}, h('button', { cls: 'go', onclick: () => location.reload() }, 'Try again')))); }

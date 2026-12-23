@@ -313,9 +313,9 @@ namespace StarMaster {
                         if (exe == null && f != null && File.Exists(f)) exe = f;
                     }
                 if (exe == null) { OpenUrl(url); return; }
-                if (!IsAdmin()) { Process.Start(exe, "--app=" + url); return; }
+                if (!IsAdmin()) { Process.Start(exe, "--start-maximized --app=" + url); return; }
                 string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, "StarMaster bindings.lnk");
-                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, "--app=" + url); OpenUrl(lnk);
+                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, "--start-maximized --app=" + url); OpenUrl(lnk);
             } catch { OpenUrl(url); }
         }
         public static void WriteShortcut(string lnk, string exe, string args) {

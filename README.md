@@ -36,6 +36,7 @@ The installer is built by compiling `installer.iss` with [Inno Setup](https://jr
 | `StarMaster.ps1`, `StarMaster-Startup.vbs` | Older PowerShell version + hidden launcher |
 | `Make-Icon.ps1` | Regenerates `StarMaster.ico` (GDI+, offline) |
 | `installer.iss` | Inno Setup script → `StarMaster-Setup.exe` |
+| `docs\bindings.md`, `docs\bindings-history.md` | Star Citizen stick and key binding rules, troubleshooting and history |
 | `CLAUDE.md` | Project context / handoff doc |
 | `LICENSE` | GPL-3.0 licence |
 

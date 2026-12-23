@@ -911,15 +911,21 @@ namespace StarMaster {
         static void DoBindsDeploy(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
             if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            int code;
+            string json = BindsDeployJson(out code);
+            Send(c, code, "application/json", json);
+        }
+        // Any failed target makes this a 500: the editor only shows msg as an error when the status isn't 2xx.
+        internal static string BindsDeployJson(out int code) {
             List<string> log = new List<string>();
             string why = BindsServer.Deploy(true, delegate(string s) { log.Add(s); });
+            code = why == null ? 200 : 500;
             StringBuilder sb = new StringBuilder("{\"ok\":");
             sb.Append(why == null ? "true" : "false");
             if (why != null) sb.Append(",\"msg\":").Append(BindsServer.JStr(why));
             sb.Append(",\"log\":[");
             for (int i = 0; i < log.Count; i++) { if (i > 0) sb.Append(','); sb.Append(BindsServer.JStr(log[i])); }
-            sb.Append("]}");
-            Send(c, 200, "application/json", sb.ToString());
+            return sb.Append("]}").ToString();
         }
         // A custom photo: the raw image bytes in the request body, the device key in ?name=.
         // Same guards as the other binds writes (POST + our header + a Host we know), and the

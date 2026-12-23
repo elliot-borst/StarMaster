@@ -171,6 +171,8 @@ namespace StarMaster {
 
         // ---- deploying --------------------------------------------------------------------
         // the bindings folder -> every channel + iCloud, backing up anything overwritten first.
+        // null only when no target failed; otherwise which ones failed and why, and which were
+        // updated. A target whose old profile can't be backed up is a failure: it is left alone.
         public static string Deploy(bool makeBackups, Action<string> log) {
             string src = ProfilePath();
             if (src == null || !File.Exists(src)) return "the bindings folder has no " + ProfileName;
@@ -188,7 +190,8 @@ namespace StarMaster {
                 } catch { bkDir = null; }
             }
 
-            int done = 0;
+            List<string> updated = new List<string>();
+            StringBuilder failed = new StringBuilder();
             foreach (string[] t in targets) {
                 string name = t[0], path = t[1];
                 string dir = Path.GetDirectoryName(path);
@@ -196,19 +199,25 @@ namespace StarMaster {
                     if (log != null) log("SKIP " + name + ": no folder " + dir);
                     continue;
                 }
+                bool backingUp = false;
                 try {
                     if (makeBackups && bkDir != null && File.Exists(path)) {
+                        backingUp = true;
                         Directory.CreateDirectory(bkDir);
                         File.Copy(path, Path.Combine(bkDir, "layout_ShadowHound." + name + ".xml"), true);
+                        backingUp = false;
                     }
                     File.Copy(src, path, true);
                     if (log != null) log("deployed -> " + path + "  [" + name + "]");
-                    done++;
+                    updated.Add(name);
                 } catch (Exception ex) {
-                    if (log != null) log("ERROR " + name + ": " + ex.Message);
+                    string reason = (backingUp ? "its old profile could not be backed up: " : "") + ex.Message;
+                    if (log != null) log("ERROR " + name + ": " + reason);
+                    failed.Append(name).Append(" was not updated: ").Append(reason.TrimEnd('.', ' ')).Append(". ");
                 }
             }
-            if (done == 0) return "nothing was deployed";
+            if (updated.Count == 0) return failed + "Nothing was deployed.";
+            if (failed.Length > 0) return failed + "Updated: " + string.Join(", ", updated.ToArray()) + ".";
             return null;
         }
 

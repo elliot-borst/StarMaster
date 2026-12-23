@@ -24,6 +24,11 @@ Delete = `v_flight_advanced_hud_toggle`, Insert = `v_toggle_all_doors` (in `seat
 ## Right-stick defaults made explicit (2026-12-23)
 The renumbering above broke pitch, yaw and roll. The profile never listed them: it relied on the game's joystick defaults, which always land on `js1`, now the LEFT stick. All 27 such actions (pitch/yaw/roll, view and turret aim, missile launch, quantum engage, mining and salvage fire, menu controls) are now written out on `js2`, copied from the known-good LIVE config of 19 December.
 
+## Docking request and all-doors in their current sections (2026-12-23)
+The check before Deploy found two dead binds. Both were added in the section the game uses; the old entries stay.
+- `v_toggle_docking_request` (left A3 hat right, `js1_button7`): 5.0 has it in `spaceship_docking`, not `spaceship_movement`.
+- `v_toggle_all_doors` (Insert): 4.8 (HOTFIX) has it in `spaceship_general` and `vehicle_general`, not `seat_general`.
+
 ## 1. Landing/docking/VTOL cluster on the LEFT A3 hat (no modifiers)
 `js1_button6/7/8/9/10` = up/right/down/left/click. **up=VTOL** (`v_vtol_toggle`), **down=landing gear** (`v_toggle_landing_system`), **left=auto-land** (`v_autoland`, alone — was sharing with docking and got hogged), **click=freelook** (`v_view_freelook_mode`), **right=free**. All FPS/EVA + head-tracking stripped off this hat (M+KB on foot; no TrackIR). Docking is keyboard Alt+N (the dead `v_invoke_docking`/`v_toggle_docking_mode` were unbound).
 

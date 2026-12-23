@@ -82,6 +82,8 @@ Source: "web-bundle\*"; DestDir: "{app}\web-bundle"; Flags: ignoreversion recurs
 Type: files; Name: "{app}\StarMasterMcp.old*.exe"
 
 [UninstallDelete]
+; the binding editor window's own browser profile (Elevate.OpenApp)
+Type: filesandordirs; Name: "{app}\browser"
 Type: files; Name: "{app}\StarMasterMcp.old*.exe"
 
 [Icons]

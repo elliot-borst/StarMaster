@@ -302,10 +302,13 @@ namespace StarMaster {
 
         // Open a URL / document. An elevated app must not start the browser elevated, so hand it to Explorer
         // (the shell runs at the user's normal integrity) instead of ShellExecute-ing it ourselves.
-        // A page in its own window (Edge or Chrome without tabs), else a normal browser tab. When we are elevated the browser
+        // A page in its own window (Edge or Chrome without tabs), else a normal browser tab. It gets a browser profile of its own:
+        // in the player's, Chrome puts their account picture on the taskbar icon. When we are elevated the browser
         // must not be: explorer opens a shortcut as the user, but takes no arguments itself, hence the .lnk.
+        public static string AppArgs(string url, string dir) { return "--user-data-dir=\"" + Path.Combine(dir, "browser") + "\" --no-first-run --no-default-browser-check --start-maximized --app=" + url; }
         public static void OpenApp(string url) {
             try {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, "StarMaster bindings.lnk"), args = AppArgs(url, dir);
                 string exe = null;
                 foreach (string v in new string[] { "ProgramFiles(x86)", "ProgramFiles", "LocalAppData" })
                     foreach (string p in new string[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }) {
@@ -313,9 +316,8 @@ namespace StarMaster {
                         if (exe == null && f != null && File.Exists(f)) exe = f;
                     }
                 if (exe == null) { OpenUrl(url); return; }
-                if (!IsAdmin()) { Process.Start(exe, "--start-maximized --app=" + url); return; }
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, "StarMaster bindings.lnk");
-                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, "--start-maximized --app=" + url); OpenUrl(lnk);
+                if (!IsAdmin()) { Process.Start(exe, args); return; }
+                Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, args); OpenUrl(lnk);
             } catch { OpenUrl(url); }
         }
         public static void WriteShortcut(string lnk, string exe, string args) {

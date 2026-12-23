@@ -9,6 +9,54 @@ namespace StarMaster {
     // NOT part of the app build - compiled with WholeVersion.cs + CVars.cs into dist\StarMaster.Tests.exe
     // and run by build-installer.ps1, which fails the release build on a non-zero exit code.
     static class Tests {
+        // #135 helpers: a profile, a game's section list, and the smallest Data.p4k that holds one defaultProfile.xml
+        static string Act(string name, string input) { return "<action name=\"" + name + "\"><rebind input=\"" + input + "\"/></action>"; }
+        static readonly string SixAxes = Act("v_pitch", "js2_y") + Act("v_yaw", "js2_x") + Act("v_roll", "js2_rotz")
+            + Act("v_strafe_lateral", "js1_x") + Act("v_strafe_vertical", "js1_rotz") + Act("v_strafe_longitudinal", "js1_y");
+        static string Prof(params string[] mapThenActions) {
+            string s = "<ActionMaps>";
+            for (int i = 0; i < mapThenActions.Length; i += 2) s += "<actionmap name=\"" + mapThenActions[i] + "\">" + mapThenActions[i + 1] + "</actionmap>";
+            return s + "</ActionMaps>";
+        }
+        static BindsCheck.Game G(string name, string version, params string[] maps) {
+            BindsCheck.Game g = new BindsCheck.Game(); g.Name = name; g.Version = new Version(version); g.Sections = new Dictionary<string, HashSet<string>>();
+            foreach (string m in maps) { string[] p = m.Split(':'); g.Sections[p[0]] = new HashSet<string>(p[1].Split(',')); g.Sections[p[0]].UnionWith(new[] { "v_yaw", "v_roll", "v_strafe_lateral", "v_strafe_vertical", "v_strafe_longitudinal" }); }
+            return g;
+        }
+        static byte[] CryXml(params string[] maps) {
+            List<int[]> nodes = new List<int[]>(), attrs = new List<int[]>(); MemoryStream text = new MemoryStream();
+            Func<string, int> S = delegate(string x) { int at = (int)text.Position; byte[] b = System.Text.Encoding.UTF8.GetBytes(x + "\0"); text.Write(b, 0, b.Length); return at; };
+            Action<string, string, int> node = delegate(string tag, string name, int parent) { nodes.Add(new[] { S(tag), S(""), name == null ? 0 : 1, parent, attrs.Count, 0, 0 }); if (name != null) attrs.Add(new[] { S("name"), S(name) }); };
+            node("profile", null, -1);
+            foreach (string m in maps) {
+                string[] p = m.Split(':'); int parent = nodes.Count; node("actionmap", p[0], 0);
+                foreach (string a in (p[1] + (p[0] == "spaceship_movement" ? ",v_yaw,v_roll,v_strafe_lateral,v_strafe_vertical,v_strafe_longitudinal" : "")).Split(',')) node("action", a, parent);
+            }
+            MemoryStream o = new MemoryStream(); BinaryWriter w = new BinaryWriter(o); int np = 44, ap = np + nodes.Count * 28, sp = ap + attrs.Count * 8;
+            w.Write(System.Text.Encoding.ASCII.GetBytes("CryXmlB\0"));
+            foreach (int v in new[] { sp + (int)text.Length, np, nodes.Count, ap, attrs.Count, sp, 0, sp, (int)text.Length }) w.Write(v);
+            foreach (int[] n in nodes) foreach (int v in n) w.Write(v);
+            foreach (int[] a in attrs) foreach (int v in a) w.Write(v);
+            w.Write(text.ToArray()); return o.ToArray();
+        }
+        static byte[] P4k(byte[] file, bool zstd) {
+            byte[] data = file;
+            if (zstd) {   // a valid zstd frame with one uncompressed block
+                MemoryStream z = new MemoryStream(); BinaryWriter zw = new BinaryWriter(z); int bh = file.Length << 3 | 1;
+                zw.Write(0xFD2FB528); zw.Write((byte)0xA0); zw.Write(file.Length); zw.Write((byte)bh); zw.Write((byte)(bh >> 8)); zw.Write((byte)(bh >> 16)); zw.Write(file); data = z.ToArray();
+            }
+            byte[] other = System.Text.Encoding.ASCII.GetBytes("Data\\Readme.txt"), name = System.Text.Encoding.ASCII.GetBytes("Data\\Libs\\Config\\defaultProfile.xml");
+            MemoryStream o = new MemoryStream(); BinaryWriter w = new BinaryWriter(o);
+            w.Write(new byte[100]); w.Write(0x04034b50); w.Write(new byte[22]); w.Write((short)name.Length); w.Write((short)7); w.Write(name); w.Write(new byte[7]); w.Write(data);
+            long cd = o.Position;
+            w.Write(0x02014b50); w.Write(new byte[24]); w.Write((short)other.Length); w.Write(new byte[16]); w.Write(other);
+            w.Write(0x02014b50); w.Write(new byte[6]); w.Write((short)(zstd ? 100 : 0)); w.Write(0); w.Write(BindsCheck.Crc32C(file)); w.Write(0xFFFFFFFF); w.Write(0xFFFFFFFF); w.Write((short)name.Length); w.Write((short)28); w.Write(new byte[10]); w.Write(0xFFFFFFFF);
+            w.Write(name); w.Write((short)1); w.Write((short)24); w.Write((long)file.Length); w.Write((long)data.Length); w.Write(100L);
+            long end = o.Position;
+            w.Write(0x06064b50); w.Write(44L); w.Write(new byte[12]); w.Write(2L); w.Write(2L); w.Write(end - cd); w.Write(cd);
+            w.Write(0x07064b50); w.Write(0); w.Write(end); w.Write(1);
+            w.Write(0x06054b50); w.Write(new byte[18]); return o.ToArray();
+        }
         static int failed = 0, passed = 0;
 
         static void Check(bool ok, string name) {
@@ -351,6 +399,75 @@ namespace StarMaster {
                     File.WriteAllBytes(Path.Combine(pdir, "f.png.webp"), webp);      // another key, "f.png"
                     Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) == null && !File.Exists(oldPng) && !File.Exists(Path.Combine(pdir, "f.gif.tmp"))
                           && File.Exists(newWebp) && File.Exists(Path.Combine(pdir, "f.png.webp")), "photos: the next upload removes the leftovers and nothing else");
+                  } finally {
+                    BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
+                    try { Directory.Delete(dir, true); } catch { }
+                  } }
+
+                // #135: the check before Deploy
+                { BindsCheck.Game live = G("LIVE", "5.0.1", "spaceship_movement:v_pitch,v_gear", "seat_general:v_doors", "spaceship_docking:v_dock"),
+                                  hot = G("HOTFIX", "4.8.2", "spaceship_movement:v_pitch,v_gear,v_dock", "spaceship_general:v_doors");
+                  List<BindsCheck.Game> both = new List<BindsCheck.Game> { live, hot }, one = new List<BindsCheck.Game> { live };
+                  string gearBind = Act("v_gear", "js1_button8");
+                  string clean = Prof("spaceship_movement", SixAxes + gearBind);
+                  BindsCheck.Report r = BindsCheck.Check("\uFEFF" + clean, both);
+                  Check(r.Warnings.Count == 0 && r.NotChecked.Count == 0, "check: a clean profile gives no warning");
+                  r = BindsCheck.Check(Prof("spaceship_movement", SixAxes.Replace(Act("v_roll", "js2_rotz"), "") + gearBind), both);
+                  Check(r.Warnings.Count == 1 && r.Warnings[0].StartsWith("No stick axis is bound for roll (v_roll). In game, it will"), "check: an axis that is not listed is warned about, once");
+                  r = BindsCheck.Check(Prof("spaceship_movement", SixAxes.Replace("js2_y", "js2_ ").Replace("js1_x", "js1_button3")), both);
+                  Check(r.Warnings.Count == 1 && r.Warnings[0].Contains("pitch (v_pitch), strafe left/right (v_strafe_lateral). In game, they"), "check: a blank rebind or a button is not a stick axis");
+                  r = BindsCheck.Check(Prof("spaceship_movement", SixAxes.Replace("\"js2_y\"/>", "\"js2_y\"/><rebind input=\"js2_ \"/>")), both);
+                  Check(r.Warnings.Count == 1, "check: a blank after the axis clears it (the game keeps the last rebind)");
+                  r = BindsCheck.Check(Prof("spaceship_movement", ""), both);
+                  Check(r.Warnings.Count == 1 && r.Warnings[0].Contains("v_strafe_longitudinal"), "check: all six axes are looked for");
+                  r = BindsCheck.Check(Prof("vehicle_general", SixAxes), new List<BindsCheck.Game>());
+                  Check(r.Warnings.Count == 1 && r.Warnings[0].Contains("v_yaw"), "check: axes bound in another section don't count");
+
+                  string old = Prof("spaceship_movement", SixAxes, "spaceship_general", Act("v_doors", "js1_button25"));
+                  r = BindsCheck.Check(old, both);
+                  Check(r.Warnings.Count == 1 && r.Warnings[0] == "LIVE (5.0): v_doors (js1_button25) will not work. The profile has it in spaceship_general, but this version of the game has it in seat_general.", "check: a bind left in a dead section names the channel and the new section");
+                  r = BindsCheck.Check(old.Replace("</ActionMaps>", "<actionmap name=\"seat_general\">" + Act("v_doors", "js1_button25") + "</actionmap></ActionMaps>"), both);
+                  Check(r.Warnings.Count == 0, "check: old and new section both bound = no warning, on either version");
+                  r = BindsCheck.Check(old.Replace("</ActionMaps>", "<actionmap name=\"seat_general\">" + Act("v_doors", "js1_ ") + "</actionmap></ActionMaps>"), both);
+                  Check(r.Warnings.Count == 1, "check: a blank bind in the new section doesn't count as bound there");
+                  Check(BindsCheck.Check(old.Replace("js1_button25", "js1_ "), both).Warnings.Count == 0, "check: a blank bind in a dead section is not a problem");
+                  string docking = Prof("spaceship_movement", SixAxes, "spaceship_docking", Act("v_new", "js1_button1"));
+                  live.Sections["spaceship_docking"].Add("v_new");
+                  Check(BindsCheck.Check(docking, both).Warnings.Count == 0, "check: an action the older channel doesn't have yet is not a problem");
+                  live.Sections["spaceship_docking"].Remove("v_new"); hot.Sections["spaceship_docking"] = new HashSet<string> { "v_new" };
+                  r = BindsCheck.Check(docking, both);
+                  Check(r.Warnings.Count == 1 && r.Warnings[0].StartsWith("LIVE (5.0): v_new") && r.Warnings[0].EndsWith("does not have that action."), "check: an action the newer channel dropped is warned about");
+                  live.Sections = null; live.Error = "no list";
+                  r = BindsCheck.Check(old, one);
+                  Check(r.Warnings.Count == 0 && r.NotChecked.Count == 1 && r.NotChecked[0].StartsWith("LIVE (5.0): no list, so"), "check: a channel that can't be read is reported as not checked");
+
+                  // end to end through the folders: a small Data.p4k per channel, one stored, one zstd like the real one
+                  string dir = Path.Combine(Path.GetTempPath(), "sm-check-" + Guid.NewGuid().ToString("N"));
+                  foreach (string chan in new[] { "LIVE", "HOTFIX" }) Directory.CreateDirectory(Path.Combine(dir, "sc", chan, "user", "client", "0", "controls", "mappings"));
+                  BindsServer.HomeRoot = delegate { return dir; };
+                  BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
+                  BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
+                  try {
+                    Check(BindsCheck.Json().StartsWith("{\"ok\":false,\"msg\":"), "check: no profile = could not check, not a pass");
+                    string pp = Path.Combine(dir, BindsServer.ProfileName), lp = Path.Combine(dir, "sc", "LIVE", "Data.p4k"), hp = Path.Combine(dir, "sc", "HOTFIX", "Data.p4k");
+                    File.WriteAllText(pp, "<ActionMaps>"); Check(BindsCheck.Json().Contains("not valid XML"), "check: a broken profile = could not check");
+                    File.WriteAllText(pp, old);
+                    string j = BindsCheck.Json();
+                    Check(j.StartsWith("{\"ok\":true,\"warnings\":[],") && j.Contains("LIVE: it has no Data.p4k") && j.Contains("HOTFIX: it has no Data.p4k"), "check: channels without game data are listed as not checked");
+                    File.WriteAllBytes(lp, P4k(CryXml("spaceship_movement:v_pitch", "seat_general:v_doors"), false));
+                    File.WriteAllBytes(hp, P4k(CryXml("spaceship_movement:v_pitch", "spaceship_general:v_doors"), true));
+                    File.WriteAllText(Path.Combine(dir, "sc", "LIVE", "build_manifest.id"), "{ \"Data\": { \"Version\": \"5.0.205.33738\" } }");
+                    j = BindsCheck.Json();
+                    Check(j.Contains("LIVE (5.0): v_doors (js1_button25) will not work") && !j.Contains("HOTFIX") && j.EndsWith("\"notChecked\":[]}"), "check: each channel is judged by its own game data (stored + zstd) " + j);
+                    Check(BindsCheck.Crc32C(System.Text.Encoding.ASCII.GetBytes("123456789")) == 0xE3069283, "check: CRC-32C");
+                    byte[] bad = P4k(CryXml("spaceship_movement:v_pitch", "spaceship_general:v_doors"), true); bad[bad.Length / 3]++; File.WriteAllBytes(hp, bad);
+                    Check(BindsCheck.Json().Contains("HOTFIX: the game's action list could not be read ("), "check: damaged game data = not checked");
+                    File.WriteAllBytes(lp, P4k(CryXml("something:else"), false)); File.WriteAllBytes(hp, new byte[5000]);
+                    j = BindsCheck.Json();
+                    Check(j.Contains("\"warnings\":[]") && j.Contains("no flight controls") && j.Contains("no zip64 directory"), "check: unreadable or strange game data = not checked, no made-up warnings");
+                    Check(File.ReadAllText(pp) == old && Directory.GetFiles(dir).Length == 1, "check: nothing is written");
+                    BindsServer.ScRoot = delegate { return Path.Combine(dir, "none"); };
+                    Check(BindsCheck.Json().Contains("no installed channel was found"), "check: no channel at all is said, not passed");
                   } finally {
                     BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }

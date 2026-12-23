@@ -809,6 +809,7 @@ namespace StarMaster {
                 if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
                 if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
                 if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
+                if (path == "/api/binds/check") { Send(c, 200, "application/json", BindsCheck.Json()); return; }
                 if (path == "/api/binds/photos") { Send(c, 200, "application/json", BindsServer.PhotosJson()); return; }
                 // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
                 if (path == "/api/update") {

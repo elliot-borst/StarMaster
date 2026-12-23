@@ -1,0 +1,87 @@
+# Stick and key bindings
+
+How StarMaster handles Star Citizen control bindings, and the rules learned the hard way. Why each bind is where it
+is: [bindings-history.md](bindings-history.md). Working on the editor page itself: [HANDOVER-bindings.md](../HANDOVER-bindings.md).
+
+## What lives where
+
+| Thing | Where |
+|---|---|
+| Editor hosting, Save, Deploy, device photos | StarMaster: `BindsServer.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Keybinds tab in `GameSettingsUi.cs` |
+| The profile `layout_ShadowHound.xml` (**source of truth**), the printable chart, reference files, the editor's `web/` files | The private **StarBinding** repo, cloned at `C:\GitHub\StarBinding` |
+| Rules, troubleshooting, history | Here |
+
+**Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
+and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
+the parts are rewritten.
+The profile stays there too, so there is only ever one copy to edit.
+
+## Changing a bind
+
+1. Edit the profile: in the editor (Game Settings > Keybinds > **Open the editor**, then **Save**), or by hand in the
+   StarBinding repo.
+2. Commit it in StarBinding through a pull request. Save writes the file but does not commit it.
+3. **Deploy** from the editor, or run `Deploy-Bindings.ps1` in StarBinding. Both copy the profile to every channel and
+   iCloud, and back up what they overwrite in StarBinding's `.backups\`.
+4. In game: Options > Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound** > **Load**.
+5. Update the chart in StarBinding, and add a line to the history when the reason matters.
+
+There are two files per channel, and mixing them up causes most false alarms:
+
+- `user\client\0\controls\mappings\layout_ShadowHound.xml`: the saved profile. Deploy writes this one.
+- `user\client\0\Profiles\default\actionmaps.xml`: what the game actually uses. It takes the profile only on **Load**.
+  Binds made in game land here and never flow back, so **Load can wipe any in-game bind the profile doesn't list**.
+
+## Rules
+
+- **Never guess an action name.** The game ignores unknown actions without an error. Look the name up in the editor's
+  action list, StarBinding's `reference\` profile, or the game's `global.ini`.
+- **Check the section as well as the name.** An action in the wrong `<actionmap>` does nothing. 5.0 moved every door and
+  port action from `spaceship_general` / `vehicle_general` to `seat_general`, and the old binds died.
+- **Unlisted actions use the game's default, which lands on `js1`.** Before renumbering the sticks, write out every
+  defaulted joystick action. Skipping this took pitch, yaw and roll off the right stick on 2026-12-22.
+- **Compare in both directions.** Check a changed profile against a known-good `actionmaps.xml`, including actions the
+  profile does *not* have. Checking only what it has is how the pitch, yaw and roll loss was missed.
+- **One action, one button.** The import keeps only the last `<rebind>` for an action.
+- **No modifier combos.** Use bare buttons, `tap` or `hold`.
+- **At most two `v_set_*_mode` actions on a button.** More turns it into a two-way toggle. Use
+  `v_operator_mode_cycle_forward` instead.
+- **Watch actions that work in every mode.** `v_ads_toggle` fires in all operator modes, so mining or salvage actions on
+  the same button fire along with it.
+- **Some real actions do nothing.** In 4.8, `v_lock_all_doors`, `v_unlock_all_doors`, `v_invoke_docking` and
+  `v_toggle_docking_mode` had no effect. Use `v_lock_all_ports` / `v_unlock_all_ports` to secure the ship. Look for a HUD
+  message or a visible effect before trusting an action.
+- **Deploy to every channel**, not only the one being played.
+
+## The owner's sticks
+
+Two VKB Gladiator EVO sticks and no throttle.
+
+| Stick | Number | Flies |
+|---|---|---|
+| Left | `js1` | Strafe on all axes, speed limiter |
+| Right | `js2` | Pitch, yaw, roll, trigger, weapons, mining |
+
+Windows sets the order, and the game reads it at launch. `Game.log` shows it: `Connected joystick0` is `js1`. It was the
+other way round until at least June 2026, so older backups use the opposite numbers.
+
+## When something is wrong
+
+| Symptom | Check first |
+|---|---|
+| A change did nothing | Was the profile **Loaded** in game, and in the channel being played? |
+| Left stick turns the ship | Stick order in `Game.log`. Quick fix in the console: `pp_resortdevices joystick 1 2` |
+| Pitch, yaw or roll missing | Are `v_pitch`, `v_yaw` and `v_roll` listed on `js2` in both files? |
+| A bind died after a patch | Did the action move section? Compare with the dated `actionmaps.starmaster-*.xml` backups beside the live file |
+| An in-game bind vanished | It wasn't in the profile when the profile was loaded. Add it there |
+| An axis is reversed | Invert it in the game's joystick settings |
+| The ship barely responds | Speed limiter, freelook, or Right Shift (toggles pitch and yaw) |
+| The menu won't capture a button | Unplug other controllers, then fully restart the game |
+
+## After a game patch
+
+1. Before loading anything, compare the live `actionmaps.xml` with the newest backup from before the patch. Missing
+   binds usually mean actions that moved or were renamed.
+2. Find the new section in a published bind comparison such as [Subliminal.gg](https://subliminal.gg/bindings/actions/compare).
+3. Add the bind in its new section. Keep the old entry while another channel still runs the older version.
+4. Deploy, Load, then test while landed: sticks first, then the changed binds.

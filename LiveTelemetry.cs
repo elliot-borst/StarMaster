@@ -731,6 +731,7 @@ namespace StarMaster {
         public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
         public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
         public static Func<string, string> Names;   // v141: GET /api/names?c=<class>,<class> -> {"<class>":{"n":"Deadbolt IV Cannon","s":"Deadbolt-4"},...}
+        public static Func<string> Theme;   // v200: GET /api/theme -> the active theme's name and colours, for the binding editor
         public static Action UpdateRequested;
         // v171: Screen Designer layouts - one JSON object {"<screen>": layout, ...} in screens.json next to the exe
         public static string LayoutsPath;
@@ -820,6 +821,7 @@ namespace StarMaster {
                 if (path == "/api/layouts") { Send(c, 200, "application/json", ReadLayouts()); return; }
                 if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
                 if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
+                if (path == "/api/theme") { Func<string> tf = Theme; if (tf == null) Send(c, 404, "application/json", "{}"); else Send(c, 200, "application/json", tf()); return; }
                 if (path == "/api/enums") { Send(c, 200, "application/json", TelemetrySchema.EnumsJson()); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
                 if (path == "/api/stream") { Stream(c); return; }

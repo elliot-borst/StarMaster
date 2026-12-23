@@ -301,6 +301,37 @@ namespace StarMaster {
                     Check(BindsServer.ServePhoto("231d-0201.webp") != null && BindsServer.ServePhoto("../layout_ShadowHound.xml") == null && BindsServer.ServePhoto("nope.webp") == null, "photos: serving is rooted at photos\\ and cannot walk out");
                     Check(BindsServer.DeletePhoto("231d-0201") == null && !File.Exists(Path.Combine(dir, "photos", "231d-0201.webp")) && File.Exists(Path.Combine(dir, "photos", "slot-2.jpg")), "photos: delete removes only that key");
                     Check(BindsServer.DeletePhoto("never-stored") == null, "photos: deleting a key that is not there is not an error");
+                    // #134: a failed upload keeps the old photo. Two forced failures: the temp file
+                    // cannot be written (a folder has its name), and the finished file cannot be swapped in
+                    string pdir = Path.Combine(dir, "photos"), oldPng = Path.Combine(pdir, "f.png");
+                    Check(BindsServer.SavePhoto("f", png, "image/png", out pf) == null, "photos: (setup) the old photo is stored");
+                    Func<bool> oldKept = delegate { return File.Exists(oldPng) && Convert.ToBase64String(File.ReadAllBytes(oldPng)) == Convert.ToBase64String(png); };
+                    Directory.CreateDirectory(oldPng + ".tmp");
+                    Check(BindsServer.SavePhoto("f", webp, "image/png", out pf) != null && pf == null && oldKept(), "photos: a failed write keeps the old photo (same extension)");
+                    Directory.Delete(oldPng + ".tmp");
+                    string newWebp = Path.Combine(pdir, "f.webp");
+                    Directory.CreateDirectory(newWebp + ".tmp");
+                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) != null && pf == null && oldKept() && !File.Exists(newWebp), "photos: a failed write keeps the old photo (different extension)");
+                    Directory.Delete(newWebp + ".tmp");
+                    using (new FileStream(oldPng, FileMode.Open, FileAccess.Read, FileShare.Read))
+                        Check(BindsServer.SavePhoto("f", webp, "image/png", out pf) != null && oldKept(), "photos: a failed swap keeps the old photo (same extension)");
+                    Check(Directory.GetFiles(pdir, "*.tmp").Length == 0, "photos: a failed swap leaves no temp file (same extension)");
+                    Directory.CreateDirectory(newWebp);
+                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) != null && oldKept(), "photos: a failed swap keeps the old photo (different extension)");
+                    Check(Directory.GetFiles(pdir, "*.tmp").Length == 0, "photos: a failed swap leaves no temp file (different extension)");
+                    Directory.Delete(newWebp);
+                    Check(BindsServer.SavePhoto("F", jpeg, "image/png", out pf) == null && Convert.ToBase64String(File.ReadAllBytes(oldPng)) == Convert.ToBase64String(jpeg), "photos: a same-extension re-upload replaces the bytes and is not cleaned up itself");
+                    // the old file cannot be removed: the upload still succeeds and the list shows only the new one
+                    File.SetLastWriteTimeUtc(oldPng, DateTime.UtcNow.AddMinutes(-5));
+                    using (new FileStream(oldPng, FileMode.Open, FileAccess.Read, FileShare.Read)) {
+                        Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) == null && pf == "f.webp" && File.Exists(oldPng), "photos: a locked old file does not fail the upload");
+                        pj = BindsServer.PhotosJson();
+                        Check(pj.Contains("/binds/photos/f.webp") && !pj.Contains("/binds/photos/f.png"), "photos: the list shows only the newest file of a key");
+                    }
+                    File.WriteAllBytes(Path.Combine(pdir, "f.gif.tmp"), png);        // left by a crash
+                    File.WriteAllBytes(Path.Combine(pdir, "f.png.webp"), webp);      // another key, "f.png"
+                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) == null && !File.Exists(oldPng) && !File.Exists(Path.Combine(pdir, "f.gif.tmp"))
+                          && File.Exists(newWebp) && File.Exists(Path.Combine(pdir, "f.png.webp")), "photos: the next upload removes the leftovers and nothing else");
                   } finally {
                     BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }

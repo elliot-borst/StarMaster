@@ -406,8 +406,16 @@ namespace StarMaster {
             return "webp";
         }
 
+        // Requests run on pool threads: without this, two uploads for one key could each remove
+        // the other's new file as "the old one".
+        static readonly object photoLock = new object();
+
         // Save a photo under the device key. Replaces any existing file with the same stem but
         // a different extension, so re-uploading as webp does not leave a stale .jpg behind.
+        // The new file is written in full and swapped in before anything old is removed, so a
+        // failed upload keeps the old photo. An old file that then cannot be removed (locked)
+        // does not fail the upload: PhotosJson lists only the newest file per key, and the next
+        // upload or delete tries again.
         // Returns null on success, else why it failed; savedFile gets the stored file name.
         public static string SavePhoto(string name, byte[] bytes, string contentType, out string savedFile) {
             savedFile = null;
@@ -417,28 +425,40 @@ namespace StarMaster {
             if (bytes.Length > MaxPhotoBytes) return "photo too large";
             string dir = PhotosDir();
             if (dir == null) return "no bindings folder";
-            try {
-                Directory.CreateDirectory(dir);
-                // the page sends a bare key (no extension), so the sanitised name is the stem
-                DeletePhotoFiles(dir, safe);
-                string file = safe + "." + PhotoExt(contentType);
-                string path = Path.Combine(dir, file);
-                string tmp = path + ".tmp";
-                File.WriteAllBytes(tmp, bytes);
-                if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
-                savedFile = file;
-                return null;
-            } catch (Exception ex) { return ex.Message; }
+            // the page sends a bare key (no extension), so the sanitised name is the stem
+            string file = safe + "." + PhotoExt(contentType);
+            string path = Path.Combine(dir, file);
+            string tmp = path + ".tmp";
+            lock (photoLock) {
+                bool had = false;
+                try {
+                    Directory.CreateDirectory(dir);
+                    had = File.Exists(path);
+                    File.WriteAllBytes(tmp, bytes);
+                    if (had) File.Replace(tmp, path, null); else File.Move(tmp, path);
+                } catch (Exception ex) {
+                    // File.Replace can, rarely, fail after the old file is gone; the temp file is
+                    // then the only copy left, so put it in place instead of deleting it
+                    try { if (had && !File.Exists(path)) File.Move(tmp, path); else File.Delete(tmp); } catch { }
+                    return ex.Message;
+                }
+                DeletePhotoFiles(dir, safe, file);
+            }
+            savedFile = file;
+            return null;
         }
 
-        // Delete every file under dir whose stem is stem (any extension). Used before a
-        // re-upload so a changed format does not leave the old file behind.
-        static void DeletePhotoFiles(string dir, string stem) {
+        // Delete every file under dir whose stem is stem (any extension), except the one named
+        // keep (null = none). A "<stem>.<ext>.tmp" left by a crash counts as that stem's file.
+        // One file that cannot be deleted does not stop the others.
+        static void DeletePhotoFiles(string dir, string stem, string keep) {
             try {
                 foreach (string f in Directory.GetFiles(dir)) {
                     string fn = Path.GetFileName(f);
+                    if (string.Equals(fn, keep, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) fn = fn.Substring(0, fn.Length - 4);
                     if (string.Equals(Path.GetFileNameWithoutExtension(fn), stem, StringComparison.OrdinalIgnoreCase)) {
-                        File.Delete(f);
+                        try { File.Delete(f); } catch { }
                     }
                 }
             } catch { }
@@ -452,27 +472,36 @@ namespace StarMaster {
             string dir = PhotosDir();
             if (dir == null || !Directory.Exists(dir)) return null;
             try {
-                DeletePhotoFiles(dir, safe);
+                lock (photoLock) DeletePhotoFiles(dir, safe, null);
                 return null;
             } catch (Exception ex) { return ex.Message; }
         }
 
         // The stored photos as JSON: {ok:true, photos:[{name,url,bytes},...]}. name is the file
         // stem (the device key), url is what the page puts in an <img src>. Sorted by name so
-        // the list is stable.
+        // the list is stable. One entry per key: if an old file could not be removed after a
+        // re-upload, the newest one is listed.
         public static string PhotosJson() {
             StringBuilder sb = new StringBuilder();
             sb.Append("{\"ok\":true,\"photos\":[");
             string dir = PhotosDir();
             List<string[]> files = new List<string[]>();   // [stem, url, bytes]
+            Dictionary<string, DateTime> newest = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             if (dir != null && Directory.Exists(dir)) {
                 try {
                     foreach (string f in Directory.GetFiles(dir)) {
                         string fn = Path.GetFileName(f);
                         string ext = (Path.GetExtension(fn) ?? "").ToLowerInvariant();
                         if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif" && ext != ".webp") continue;
+                        string stem = Path.GetFileNameWithoutExtension(fn);
+                        DateTime at = File.GetLastWriteTimeUtc(f), seen;
+                        if (newest.TryGetValue(stem, out seen)) {
+                            if (at <= seen) continue;
+                            files.RemoveAll(delegate(string[] x) { return string.Equals(x[0], stem, StringComparison.OrdinalIgnoreCase); });
+                        }
+                        newest[stem] = at;
                         files.Add(new string[] {
-                            Path.GetFileNameWithoutExtension(fn),
+                            stem,
                             "/binds/" + PhotosDirName + "/" + fn,
                             Bytes(f).ToString(CultureInfo.InvariantCulture)
                         });

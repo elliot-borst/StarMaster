@@ -64,7 +64,7 @@ namespace StarMaster {
                     else if ((why = SaveGame(gamePath, g.Channel, result, BindLog.ByClaude)) != null) throw new ToolError(why);
                     KeepUndo(g, running ? null : game, xml, applied, notes);
                     sb.Append(running ? "SAVED to the player's profile only, because Star Citizen is running. It is NOT in the game yet: once the game is closed, press Save to game in StarMaster's binding editor, or send the same changes again.\n"
-                        : "SAVED to " + g.Channel + ". The game uses it next time it starts. The old binds were backed up first (StarMaster > Keybinds > Restore).\n");
+                        : "SAVED to " + g.Channel + ". The game uses it next time it starts. The old binds were backed up first (StarMaster > Bindings > Restore).\n");
                     foreach (string n in notes) sb.Append("Note: " + n + "\n");
                 }
                 sb.Append("\n" + g.Channel + (g.Version == null ? "" : " " + g.Version.Major + "." + g.Version.Minor) + (todo.Count == 0 ? ": the binds asked for are already like that in the game.\n" : ":\n" + BindTools.Cap(todo, 100, "") + "\n"));
@@ -115,7 +115,7 @@ namespace StarMaster {
         public static string UndoLast(string confirm) {
             lock (BindsServer.SaveLock) {
                 Dictionary<string, object> u = null; try { if (File.Exists(UndoPath())) u = Body(File.ReadAllText(UndoPath())); } catch (ToolError) { }
-                if (u == null) throw new ToolError("There is no change by Claude to undo. change_history shows what changed; Restore in StarMaster (Keybinds tab) puts a whole backup back.");
+                if (u == null) throw new ToolError("There is no change by Claude to undo. change_history shows what changed; Restore in StarMaster (Bindings tab) puts a whole backup back.");
                 BindGame g = BindTools.Game(BindTools.Channel(S(u, "channel"))); string gp = FilePath(false, g), game = ReadXml(gp), gameWas = S(u, "game"), profWas = S(u, "profile"), prof = profWas == null ? null : ReadXml(FilePath(true, g)), why;
                 if (gameWas != null && Print(game) != S(u, "gameNow") || profWas != null && Print(prof) != S(u, "profileNow")) throw new ToolError("The binds changed again since Claude's last change, so undoing it could lose something. Use change_history to see what it was and change_binds to set it.");
                 string from = gameWas != null ? game : prof, to = gameWas != null ? gameWas : profWas; PlayerBinds x = BindTools.Read(from, g, gp), y = BindTools.Read(to, g, gp); List<string> l = new List<string>();

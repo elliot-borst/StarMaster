@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("211.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("211.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("212.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("212.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "211";
+        public const string Version = "212";
         public const string VersionDate = "2026-12-23";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -909,6 +909,36 @@ namespace StarMaster {
             System.Windows.Media.Imaging.RenderTargetBitmap rt = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, dpi, dpi, PixelFormats.Pbgra32);
             rt.Render(el); rt.Freeze(); return rt;
         }
+        // The binding editor's window (v212): two joysticks on the same tile. Same geometry as the icon in web\editor.html.
+        static FrameworkElement EditorMark() {
+            Canvas c = new Canvas { Width = 64, Height = 64 };
+            c.Children.Add(new Rectangle { Width = 64, Height = 64, RadiusX = 14, RadiusY = 14, Fill = Ui.LogoGrad });
+            foreach (double x in new double[] { 17, 47 }) {
+                Rectangle foot = new Rectangle { Width = 26, Height = 9, RadiusX = 4, RadiusY = 4, Fill = Ui.Ink }; Canvas.SetLeft(foot, x - 13); Canvas.SetTop(foot, 47); c.Children.Add(foot);
+                Rectangle rod = new Rectangle { Width = 5.6, Height = 24, Fill = Ui.Ink }; Canvas.SetLeft(rod, x - 2.8); Canvas.SetTop(rod, 24); c.Children.Add(rod);
+                Ellipse ball = new Ellipse { Width = 20, Height = 20, Fill = Ui.Ink }; Canvas.SetLeft(ball, x - 10); Canvas.SetTop(ball, 7.5); c.Children.Add(ball);
+                Ellipse shine = new Ellipse { Width = 5.6, Height = 5.6, Fill = Ui.LogoGrad }; Canvas.SetLeft(shine, x - 5.8); Canvas.SetTop(shine, 11.7); c.Children.Add(shine);
+            }
+            return new Viewbox { Width = 64, Height = 64, Child = c, Stretch = Stretch.Uniform };
+        }
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
+        [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
+        static IntPtr edBig = IntPtr.Zero, edSmall = IntPtr.Zero;
+        // Edge / Chrome give an app window the page's 32-pixel icon, which the taskbar blows up. So put a sharp one on the window
+        // ourselves, again whenever the browser has put its own back (a reload).
+        static void DressEditor() {
+            IntPtr w = IntPtr.Zero, was; const uint WM_GETICON = 0x7F, WM_SETICON = 0x80, ABORTIFHUNG = 2;
+            while ((w = FindWindowEx(IntPtr.Zero, w, "Chrome_WidgetWin_1", "StarMaster bindings")) != IntPtr.Zero) {
+                if (edBig == IntPtr.Zero) { edBig = HIcon(EditorMark(), 96); edSmall = HIcon(EditorMark(), Math.Max(16, (int)Math.Round(16 * MonitorScale(false)))); }
+                if (SendMessageTimeout(w, WM_GETICON, (IntPtr)1, IntPtr.Zero, ABORTIFHUNG, 100, out was) == IntPtr.Zero || was == edBig) continue;
+                SendMessageTimeout(w, WM_SETICON, (IntPtr)1, edBig, ABORTIFHUNG, 100, out was); SendMessageTimeout(w, WM_SETICON, IntPtr.Zero, edSmall, ABORTIFHUNG, 100, out was);
+            }
+        }
+        static IntPtr HIcon(FrameworkElement el, int px) {
+            System.Windows.Media.Imaging.PngBitmapEncoder enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
+            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(RenderMark(el, px)));
+            using (MemoryStream ms = new MemoryStream()) { enc.Save(ms); ms.Position = 0; using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(ms)) return bmp.GetHicon(); }
+        }
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
         [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -932,20 +962,14 @@ namespace StarMaster {
         // running app never shows a stale icon from Windows' icon cache.
         void RefreshAppIcons() {
             try { Icon = RenderMark(AppTile(), 256); } catch { }
+            try { IntPtr b = edBig, s = edSmall; edBig = edSmall = IntPtr.Zero; DressEditor(); if (b != IntPtr.Zero) { DestroyIcon(b); DestroyIcon(s); } } catch { }
             try {
                 if (trayIcon == null) return;
                 int px = Math.Max(16, (int)Math.Round(16 * MonitorScale(false)));   // small-icon size at the tray's real DPI (32 at 200%)
-                System.Windows.Media.Imaging.PngBitmapEncoder enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
-                enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(RenderMark(TrayMark(), px)));
-                using (MemoryStream ms = new MemoryStream()) {
-                    enc.Save(ms); ms.Position = 0;
-                    using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(ms)) {
-                        IntPtr h = bmp.GetHicon();
-                        trayIcon.Icon = System.Drawing.Icon.FromHandle(h);
-                        if (trayHicon != IntPtr.Zero) DestroyIcon(trayHicon);
-                        trayHicon = h;
-                    }
-                }
+                IntPtr h = HIcon(TrayMark(), px);
+                trayIcon.Icon = System.Drawing.Icon.FromHandle(h);
+                if (trayHicon != IntPtr.Zero) DestroyIcon(trayHicon);
+                trayHicon = h;
             } catch { }
         }
 
@@ -1696,6 +1720,7 @@ namespace StarMaster {
         SysMon.Sample lastSmp; int lastLhmW = -1;
         void RefreshStats() { if (lastSmp != null) UpdateStats(lastSmp, lastLhmW); }
         void MonTick(object s, EventArgs e) {
+            try { DressEditor(); } catch { }
             SpawnTick();   // v160: hide chat / visor HUD once after spawning in
             ApplyOverlay();   // keep the overlay's visibility in sync (active-only foreground tracking + the tray "only while the game runs" rule)
             bool overlay = monWin != null && monOverlayOn && monWin.Visibility == Visibility.Visible;

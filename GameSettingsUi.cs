@@ -784,11 +784,11 @@ namespace StarMaster {
             StackPanel outer = new StackPanel();
             if (tab == "Quality") outer.Children.Add(PresetRow());
             Grid cols = new Grid();
-            cols.ColumnDefinitions.Add(new ColumnDefinition()); cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); cols.ColumnDefinitions.Add(new ColumnDefinition());
-            // groups in catalog order: first group -> left column, the rest -> right column (Display: all on the left)
+            cols.ColumnDefinitions.Add(new ColumnDefinition()); cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(24) }); cols.ColumnDefinitions.Add(new ColumnDefinition());
+            // groups in catalog order: first group -> left column, the rest -> right column (Display: all on the left; one group: the full width)
             List<string> groups = new List<string>();
             foreach (GsSetting s in GameSettings.Catalog()) if (s.Tab == tab && !groups.Contains(s.Group)) groups.Add(s.Group);
-            StackPanel left = new StackPanel(), right = new StackPanel(); Grid.SetColumn(right, 2); if (tab == "Display") Grid.SetColumnSpan(left, 3);
+            StackPanel left = new StackPanel(), right = new StackPanel(); Grid.SetColumn(right, 2); if (tab == "Display" || groups.Count == 1) Grid.SetColumnSpan(left, 3);
             for (int gi = 0; gi < groups.Count; gi++) {
                 StackPanel col = gi == 0 || tab == "Display" ? left : right;
                 col.Children.Add(new TextBlock { Text = groups[gi].ToUpper(), Foreground = Ui.Faint, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, col.Children.Count > 0 ? 16 : 0, 0, 8) });
@@ -830,7 +830,7 @@ namespace StarMaster {
                 for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], match > 0 ? i == match - 1 : i == 5);
             });
             r.Children.Add(seg);
-            r.Children.Add(new TextBlock { Text = "Sets every row below. Changing one row makes it Custom.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
+            r.Children.Add(new TextBlock { Text = "Sets every row below.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
             g.Children.Add(r);
             return g;
         }
@@ -838,7 +838,7 @@ namespace StarMaster {
         // ---------- one setting row ----------
         UIElement SettingRow(GsSetting s) {
             Grid g = new Grid { MinHeight = 40, Margin = new Thickness(0, 0, 0, 4) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(190) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(172) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
                 gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -922,10 +922,10 @@ namespace StarMaster {
         // equal-width options (UniformGrid), sized to the longest label so every row lines up
         Border SegShell(int n) {
             return new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(2),
-                MaxWidth = n >= 5 ? n * 96 + 6 : double.PositiveInfinity, HorizontalAlignment = HorizontalAlignment.Left, Child = new System.Windows.Controls.Primitives.UniformGrid { Rows = 1, Columns = n } };
+                MaxWidth = n >= 5 ? n * 96 + 6 : double.PositiveInfinity, HorizontalAlignment = HorizontalAlignment.Left, Child = new SegPanel() };
         }
         Border SegOpt(string text) {
-            Border b = new Border { Padding = new Thickness(8, 5, 8, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0), MinWidth = 88,
+            Border b = new Border { Padding = new Thickness(5, 5, 5, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0),
                 Child = new TextBlock { Text = text, FontSize = 11, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
             return b;
         }

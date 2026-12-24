@@ -376,6 +376,102 @@ namespace StarMaster {
     }
 
     // The live state the web page reads: the newest frame of each kind, merged.
+    // v224: the contract's main objective ("Eliminate Hostiles at Shubin Construction Site FWO-717"). The telemetry sends only
+    // the innermost one ("Hostiles Remaining"); the game's own Game.log names every objective as it starts and ends, with the
+    // contract it belongs to. Read-only, and only while a second screen is open and the game is connected.
+    public static class ContractLog {
+        sealed class Goal { public string Id, Text; public bool Open; }
+        sealed class Job { public string Title = "", Kind = ""; public bool Over; public int Order; public List<Goal> Goals = new List<Goal>(); }
+        const int MaxCatchUp = 64 * 1024 * 1024, MaxRead = 8 * 1024 * 1024;   // some logs grow to gigabytes
+        static readonly object gate = new object();
+        static readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>();
+        static int order, pendingLines; static string pending, file, stamp; static long pos;
+
+        public static void Reset() { lock (gate) { jobs.Clear(); order = 0; pending = null; pendingLines = 0; } }
+
+        static Job Of(string mission) { Job j; if (!jobs.TryGetValue(mission, out j)) jobs[mission] = j = new Job { Order = ++order }; return j; }
+        static string Between(string s, string a, string b) {
+            int i = s.IndexOf(a, StringComparison.Ordinal); if (i < 0) return ""; i += a.Length;
+            int e = s.IndexOf(b, i, StringComparison.Ordinal); return e < 0 ? "" : s.Substring(i, e - i);
+        }
+        static string Plain(string s) { return System.Text.RegularExpressions.Regex.Replace(s, "<[^>]*>", "").Trim().TrimEnd(':').Trim(); }
+
+        public static void Line(string s) {
+            lock (gate) {
+                const string Note = "Added notification \"";
+                int n = s.IndexOf(Note, StringComparison.Ordinal);
+                if (n >= 0) { pending = s.Substring(n + Note.Length); pendingLines = 0; }
+                else if (pending != null) { pending += "\n" + s; if (++pendingLines > 4) pending = null; }   // "Objective Complete" runs over two lines
+                if (pending != null && pending.IndexOf("MissionId: [", StringComparison.Ordinal) >= 0) { string p = pending; pending = null; Notice(p); return; }
+                if (s.IndexOf("<ObjectiveUpserted>", StringComparison.Ordinal) >= 0) {
+                    string m = Between(s, "mission_id ", " "), o = Between(s, "objective_id ", " "), st = Between(s, " state ", " ");
+                    if (m != "" && st != "" && st != "MISSION_OBJECTIVE_STATE_INPROGRESS") Close(m, o);
+                } else if (s.IndexOf("contractDefinitionId[", StringComparison.Ordinal) >= 0) {
+                    string m = Between(s, "missionId [", "]"), k = Between(s, "contractDefinitionId[", "]"); if (m != "" && k != "") Of(m).Kind = k;
+                }
+            }
+        }
+        static void Close(string mission, string goal) { Job j; if (jobs.TryGetValue(mission, out j)) foreach (Goal g in j.Goals) if (g.Id == goal) g.Open = false; }
+        static void Notice(string p) {
+            string m = Between(p, "MissionId: [", "]"), o = Between(p, "ObjectiveId: [", "]"); if (m == "") return;
+            int q = p.IndexOf('"'), c = p.IndexOf(": ", StringComparison.Ordinal); if (c < 0 || (q >= 0 && c > q)) c = p.IndexOf('\n'); if (c < 0) return;
+            string kind = p.Substring(0, c), text = Plain(q > c ? p.Substring(c + 1, q - c - 1).Split('\n')[0] : "");
+            if (kind == "New Objective") { Job j = Of(m); j.Over = false; j.Goals.RemoveAll(delegate (Goal g) { return g.Id == o; }); j.Goals.Add(new Goal { Id = o, Text = text, Open = true }); }
+            else if (kind.StartsWith("Objective ", StringComparison.Ordinal)) Close(m, o);
+            else if (kind == "Contract Accepted") { Job j = Of(m); j.Title = text; j.Order = ++order; j.Over = false; }
+            else if (kind == "Contract Complete" || kind == "Contract Failed" || kind == "Contract Withdrawn" || kind == "Contract Abandoned") Of(m).Over = true;
+        }
+
+        // the newest objective still open in the tracked contract that isn't the one the telemetry already names; "" = none known
+        public static string MainGoal(string kind, string title, string current) {
+            lock (gate) {
+                Job best = null; bool bestKind = false;
+                foreach (Job j in jobs.Values) {
+                    if (j.Over) continue;
+                    bool k = !string.IsNullOrEmpty(kind) && j.Kind == kind; if (!k && (string.IsNullOrEmpty(title) || j.Title != title.Trim())) continue;
+                    if (best == null || (k && !bestKind) || (k == bestKind && j.Order > best.Order)) { best = j; bestKind = k; }
+                }
+                if (best == null) return "";
+                for (int i = best.Goals.Count - 1; i >= 0; i--) {
+                    Goal g = best.Goals[i];
+                    if (!g.Open || g.Text == "" || g.Text.IndexOf("~mission(", StringComparison.Ordinal) >= 0 || g.Text.StartsWith("OPTIONAL", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(g.Text, (current ?? "").Trim(), StringComparison.OrdinalIgnoreCase)) return g.Text;
+                }
+                return "";
+            }
+        }
+
+        // reads what the game added since last time; a new or shorter file (the game was restarted) starts over
+        public static void Poll(string path) {
+            using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) {
+                byte[] head = new byte[160]; int hn = f.Read(head, 0, head.Length); string st = Encoding.UTF8.GetString(head, 0, hn);
+                if (hn < head.Length) return;
+                if (path != file || st != stamp || f.Length < pos) { Reset(); file = path; stamp = st; pos = Math.Max(0, f.Length - MaxCatchUp); }
+                byte[] buf = null;
+                while (pos < f.Length) {
+                    int want = (int)Math.Min(MaxRead, f.Length - pos), got = 0, r; if (buf == null || buf.Length < want) buf = new byte[want];
+                    f.Position = pos; while (got < want && (r = f.Read(buf, got, want - got)) > 0) got += r;
+                    int end = got; while (end > 0 && buf[end - 1] != 10) end--;
+                    if (end == 0) { if (got == MaxRead) { pos += got; continue; } return; }   // half a line: wait for the rest
+                    foreach (string l in Encoding.UTF8.GetString(buf, 0, end).Split('\n')) Line(l.TrimEnd('\r'));
+                    pos += end; if (got < want) return;
+                }
+            }
+        }
+        internal static void Watch(Func<bool> on) {
+            string log = null; int asked = 0;
+            while (on()) {
+                try {
+                    if (SecondScreen.Watching && LiveState.Connected) {
+                        if (log == null || unchecked(Environment.TickCount - asked) > 10000) { asked = Environment.TickCount; string exe = ProcPath.Game(); log = exe == null ? null : Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(exe)), "Game.log"); }
+                        if (log != null && File.Exists(log)) Poll(log);
+                    }
+                } catch { }   // the log is a bonus: without it the panel shows what the telemetry sends
+                Thread.Sleep(1000);
+            }
+        }
+    }
+
     public static class LiveState {
         static readonly object gate = new object();
         static Dictionary<string, object> vehicle, weapons, actor, turret, perf;
@@ -394,6 +490,13 @@ namespace StarMaster {
             if (tc == null) return;
             Dictionary<string, object> det = tc.TryGetValue("details", out v) ? v as Dictionary<string, object> : null;
             if (det != null) last = det; else if (last != null) tc["details"] = last;
+        }
+
+        static Dictionary<string, object> Sub(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v as Dictionary<string, object> : null; }
+        static string Str(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v as string ?? "" : ""; }
+        internal static string ContractMain(Dictionary<string, object> a) {
+            Dictionary<string, object> det = Sub(Sub(Sub(a, "state"), "tracked_contract"), "details");
+            return det == null ? "" : ContractLog.MainGoal(Str(det, "contract_id"), Str(det, "title"), Str(Sub(det, "current_objective"), "text"));
         }
 
         public static void OnMessage(Dictionary<string, object> m) {
@@ -435,7 +538,7 @@ namespace StarMaster {
                 // a frame kind the game stops sending (e.g. the vehicle once you leave the seat) drops out after a few seconds
                 if (Fresh(tVehicle, 2500)) o["vehicle"] = vehicle;
                 if (Fresh(tWeapons, 2500)) o["weapons"] = weapons;
-                if (Fresh(tActor, 4000)) o["actor"] = actor;
+                if (Fresh(tActor, 4000)) { o["actor"] = actor; string main = ContractMain(actor); if (main != "") o["contract_main"] = main; }
                 if (turret != null && Fresh(tFrame, 3000)) o["turret"] = turret;
                 if (Fresh(tPerf, 5000)) o["perf"] = perf;
                 foreach (KeyValuePair<string, object> kv in extra) if (!o.ContainsKey(kv.Key) && Fresh(tExtra[kv.Key], 4000)) o[kv.Key] = kv.Value;
@@ -736,6 +839,7 @@ namespace StarMaster {
                 listener.Prefixes.Add("http://" + Host + ":" + Port + "/");   // "+" = all addresses; needs admin (or a URL ACL)
                 listener.Start(); run = true; Error = null;
                 Thread t = new Thread(AcceptLoop) { IsBackground = true, Name = "StarMaster second screen" }; t.Start();
+                HttpListener mine = listener; new Thread(delegate () { ContractLog.Watch(delegate { return run && listener == mine; }); }) { IsBackground = true, Name = "StarMaster contract log" }.Start();
             } catch (Exception ex) { Error = ex.Message; try { if (listener != null) listener.Close(); } catch { } listener = null; run = false; }
         }
         public static void Stop() { run = false; try { if (listener != null) listener.Close(); } catch { } listener = null; }

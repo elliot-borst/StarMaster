@@ -204,6 +204,8 @@ test('a save does not reload the page it was done on', async (p, m, t) => {
   let answer; m.slowSave = new Promise(r => answer = r); await pick('polaris'); await stays('the news of the save came before the answer'); answer(); m.slowSave = null; await stays('and then the answer');
   m.sameStamp = true; await pick('dusk'); await stays('the answer came first'); m.stamp++; await stays('and then the news'); m.sameStamp = false;
   await pick('aurora'); await pick('polaris'); await stays('two picks after each other');
+  let read; m.slowRead = new Promise(r => read = r); const reads = m.sent('/api/layouts', 'GET').length; await pick('dusk'); for (let i = 0; i < 750 && m.sent('/api/layouts', 'GET').length === reads; i++) await new Promise(r => setTimeout(r, 20));
+  await pick('polaris'); await new Promise(r => setTimeout(r, 300)); m.slowRead = null; read(); await stays('a pick while the page reads what the one before it saved'); t.eq(m.layouts._theme, 'polaris', 'the last pick counts');
   m.layouts = { ...m.layouts, _theme: 'aurora' }; m.stamp++; await follows('a theme picked on another screen', '#thGrid .cur[data-th=aurora]');
   m.layouts = { '': { pages: [{ id: 'ship', when: 'ship', view: 'shipView', land: { cols: 1, rows: [1] }, panels: [['cFuel', [1, 1, 1, 1]]] }] } }; m.stamp++; await follows('a layout saved on another screen', '#shipView > .card:only-of-type'); t.eq(await panels(p), ['cFuel'], 'that layout');
 });

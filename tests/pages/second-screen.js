@@ -198,6 +198,15 @@ test('themes', async (p, m, t) => {
   for (const bad of ['no-such-theme', 7, null]) { m.layouts = { _theme: bad }; await open(p, m, 'right'); await p.until('Orchid instead of ' + bad, () => document.querySelector('#thGrid .cur').dataset.th === 'orchid'); t.eq(await look(), orchid, 'Orchid instead of ' + bad); }
 });
 
+test('the power card shows the systems without a switch', async (p, m, t) => {
+  const seen = () => p.run(() => [...document.querySelectorAll('#pwrInfo > div')].map(e => e.innerText.replace(/\s+/g, ' ').toUpperCase() + (e.className ? ' *' : ''))), at = async (power, state) => { await show(p, m, ship({ power, quantum_travel: state && { state } })); return seen(); };
+  await open(p, m, 'left'); t.eq(await at({ coolers: true, life_support: true }, 'IDLE'), ['COOLERS ON *', 'RADAR OFF', 'LIFE SUPPORT ON *', 'QUANTUM ON *'], 'what the game leaves out is off');
+  t.eq(await at({ sensors: true }, 'OFF'), ['COOLERS OFF', 'RADAR ON *', 'LIFE SUPPORT OFF', 'QUANTUM OFF'], 'the drive is off');
+  t.eq([(await at({}, 'TRAVELING'))[3], (await at({}, 'COOLDOWN'))[3], (await at({}, 'UNSPECIFIED'))[3], (await at({}, undefined))[3]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM --', 'QUANTUM --'], 'what the drive is doing');
+  t.eq(await at(undefined, undefined), ['COOLERS --', 'RADAR --', 'LIFE SUPPORT --', 'QUANTUM --'], 'nothing sent');
+  t.eq(await p.run(() => document.querySelectorAll('#pwrInfo button').length), 0, 'they are not buttons');
+});
+
 test('a save does not reload the page it was done on', async (p, m, t) => {
   await open(p, m, ''); const stays = async what => { for (let i = 0; i < 4; i++) await show(p, m, ship()); t.ok(await p.run(() => window.old), what); }, follows = async (what, sel) => { await p.until(what, sel => !window.old && document.readyState === 'complete' && document.querySelector(sel), sel); await p.run(() => { window.old = true; }); await stays('it stays put after that'); };
   await p.run(() => { window.old = true; }); await p.click('#viewLink'); const pick = async id => { const n = m.sent('/api/layouts').length; await p.click('#thGrid button[data-th=' + id + ']'); for (let i = 0; i < 750 && m.sent('/api/layouts').length === n; i++) await new Promise(r => setTimeout(r, 20)); };

@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        shell: powershell
+        run: .\tests\unit.ps1
+      - name: App tests
+        if: ${{ !cancelled() && hashFiles('tests/app.ps1') != '' }}
+        shell: powershell
+        run: .\tests\app.ps1
+      - name: Web page tests
+        if: ${{ !cancelled() && hashFiles('tests/pages/run.js') != '' }}
+        run: node tests/pages/run.js

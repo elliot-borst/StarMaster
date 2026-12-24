@@ -82,7 +82,12 @@ async function start(coverage) {
         for (;;) { try { const v = await p.run(f, ...args); if (v) return v; last = null; } catch (e) { last = e; } if (Date.now() > end) throw new Error('waited 15 s for ' + what + (last ? ' (' + last.message + ')' : '')); await sleep(30); }
       },
       async cov() { const r = await S('Profiler.takePreciseCoverage'); for (const s of r.result) if (/^http/.test(s.url)) coverage.take(covName, s.functions); },
-      async go(url) { await p.cov(); await S('Page.navigate', { url }); await p.until(url + ' to load', u => location.href === u && document.readyState === 'complete', url); },
+      // The old page may reload itself (it saw a change) just as we leave it, and that cancels the move: then move again
+      async go(url) {
+        await p.cov(); await S('Page.navigate', { url });
+        for (let i = 0; i < 20 && await p.run(() => location.href).catch(() => '') !== url; i++) { await sleep(200); if (await p.run(() => location.href).catch(() => url) !== url) await S('Page.navigate', { url }); }
+        await p.until(url + ' to load', u => location.href === u && document.readyState === 'complete', url);
+      },
       async size(w, h) { await S('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await p.until(w + 'x' + h, (w, h) => innerWidth === w && innerHeight === h && new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))), w, h); },
       mouse(type, x, y, more) { return S('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseWheel' ? 0 : 1, ...more }); },
       // A press of the real mouse in the middle of an element, so anything lying on top of it is found out

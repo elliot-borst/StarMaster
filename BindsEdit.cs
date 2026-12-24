@@ -147,7 +147,7 @@ namespace StarMaster {
             foreach (BindAction a in g.Actions) {
                 int s = secs.IndexOf(a.Section); if (s < 0) { s = secs.Count; secs.Add(a.Section); so.Add(new[] { a.Section, g.SectionLabel(a.Section), BindRules.Places(a.Section) }); }
                 List<string> defs = new List<string>(); foreach (BindInput d in a.Defaults) defs.Add(d.Show);
-                acts.Add(new object[] { s, a.Name, a.Label ?? "", a.Desc ?? "", string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode, defs });
+                acts.Add(new object[] { s, a.Name, a.Label ?? "", a.Desc ?? "", string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode, defs, BindRules.ModeOf(a) });
             }
             List<string> modes = new List<string>(); foreach (string m in new[] { "press", "tap", "delayed_press", "double_tap" }) if (g.Modes.ContainsKey(m)) modes.Add(m);
             r["sections"] = so; r["actions"] = acts; r["modes"] = modes;

@@ -40,7 +40,8 @@ namespace StarMaster {
                 "0 actionmap name=vehicle_general", "24 action name=v_doors activationMode=press",
                 "0 actionmap name=default", "26 action name=ui_up", "27 keyboard input=up activationMode=press", "27 gamepad", "29 inputdata input=dpad_up", "26 action name=ui_back keyboard=x",
                 "19 action name=roll activationMode=press", "32 keyboard input=q activationMode=double_tap", "32 joystick activationMode=tap",   // 32
-                "5 action name=v_toggle_jump_request activationMode=tap", "0 actionmap name=spaceship_weapons", "36 action name=v_fire activationMode=press");   // 35
+                "5 action name=v_toggle_jump_request activationMode=tap", "0 actionmap name=spaceship_weapons", "36 action name=v_fire activationMode=press",   // 35
+                "0 actionmap name=spaceship_scanning", "38 action name=v_scan activationMode=press", "0 actionmap name=spaceship_quantum", "40 action name=v_quantum activationMode=press");   // 38
         }
         static string Bind(string section, string action, string input, string more) { return "<actionmap name=\"" + section + "\"><action name=\"" + action + "\"><rebind input=\"" + input + "\"" + more + "/></action></actionmap>"; }
         static string Maps(params string[] maps) { return "<ActionMaps><ActionProfiles><options type=\"joystick\" instance=\"1\" Product=\" VKB  Left   {0201-00}\"/><options type=\"joystick\" instance=\"2\"/>" + string.Join("", maps) + "</ActionProfiles></ActionMaps>"; }
@@ -64,6 +65,11 @@ namespace StarMaster {
 
             check(Clash(g, "spaceship_movement", "v_toggle_jump_request", "", "spaceship_weapons", "v_fire", "") == null, "mcp: a jump request (NAV mode) doesn't clash with firing guns");
             check(Clash(g, "spaceship_movement", "v_toggle_jump_request", "", "spaceship_movement", "v_brake", "") == "NAV", "mcp: a jump request still clashes with other flight controls, in NAV mode");
+            Func<string, string, string, string> jump = delegate (string sec, string act, string how) { return Clash(g, "spaceship_movement", "v_toggle_jump_request", how, sec, act, ""); };
+            check(jump("spaceship_quantum", "v_quantum", "") == "NAV QTM" && jump("spaceship_scanning", "v_scan", "") == "NAV SCN", "mcp: what works in all of NAV meets NAV QTM and NAV SCN");
+            check(Clash(g, "spaceship_quantum", "v_quantum", "", "spaceship_scanning", "v_scan", "") == null && Clash(g, "spaceship_weapons", "v_fire", "", "spaceship_scanning", "v_scan", "") == null, "mcp: two different modes never clash");
+
+            check(BindRules.ModeOf(g.Find("spaceship_weapons", "v_fire")) == "SCM GUN" && BindRules.ModeOf(g.Find("spaceship_movement", "v_toggle_jump_request")) == "NAV" && BindRules.ModeOf(brake) == "" && BindRules.ModeOf(g.Find("default", "ui_up")) == null, "mcp: the mode an action needs, any mode, or not known");
 
             // effective binds
             PlayerBinds none = PlayerBinds.Read(null, g);

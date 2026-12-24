@@ -95,6 +95,7 @@ namespace StarMaster {
             // restore
             File.WriteAllText(maps, "<ActionMaps>\n <mine/>\n</ActionMaps>\n"); BindBackups.Item put = new BindBackups.Item(); put.Kind = BindBackups.Binds; put.Where = "LIVE"; put.Path = Path.Combine(dir, "put.xml"); File.WriteAllText(put.Path, "<broken");
             string sc = Path.Combine(dir, "sc"); check(BindsEdit.Restore(put, sc) != null && File.ReadAllText(maps).Contains("<mine/>"), "backups: a damaged backup isn't restored");
+            File.WriteAllText(put.Path, "<Attributes/>"); check((BindsEdit.Restore(put, sc) ?? "").Contains("the backup is not a Star Citizen binding profile") && File.ReadAllText(maps).Contains("<mine/>"), "backups: another kind of file isn't restored as binds");
             File.WriteAllText(put.Path, "<ActionMaps/>"); BindsEdit.GameRunning = delegate { return true; }; check((BindsEdit.Restore(put, sc) ?? "").Contains("Close Star Citizen") && File.ReadAllText(maps).Contains("<mine/>"), "backups: no restore while the game runs"); BindsEdit.GameRunning = delegate { return false; };
             check(BindsEdit.Restore(put, sc) == null && File.ReadAllText(maps) == "<ActionMaps/>" && File.ReadAllText(BindBackups.List()[0].Path).Contains("<mine/>"), "backups: a restore backs up what it replaces");
             put.Where = "PTU"; check((BindsEdit.Restore(put, sc) ?? "").Contains("not installed"), "backups: no restore into a version that isn't there");

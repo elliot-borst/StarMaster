@@ -89,10 +89,12 @@ try {
 } finally { $zip.Dispose() }
 
 # ---- tests (dependency-free runner; a failure stops the release build) ----
-& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs TestsVoice.cs Tests.cs
+& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs BackupForm.cs TestsVoice.cs TestsFiles.cs TestsSecurity.cs TestsServer.cs Tests.cs
 if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tests\app.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'app tests failed' }
 
 # ---- the binding editor page (v201): bundle StarBinding\web into the installer ----------
 # Friends without a StarBinding checkout get the /binds/ page from {app}\web-bundle (BindsServer
@@ -133,6 +135,8 @@ if ($LASTEXITCODE -ne 0) { throw 'ISCC failed' }
 if (-not $Unsigned) {
     & $signtool verify /pa (Join-Path $PSScriptRoot 'dist\StarMaster-Setup.exe') | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'setup signature did not verify' }
+    # and the check every installed copy runs on an update must accept it, or nobody would ever get this release
+    & (Join-Path $PSScriptRoot 'tests\signature.ps1') -Checker (Join-Path $PSScriptRoot 'StarMaster.exe') -Files (Join-Path $PSScriptRoot 'StarMaster.exe'), (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe'), (Join-Path $PSScriptRoot 'dist\StarMaster-Setup.exe')
 }
 
 # NOT copied to dist for release - the installer already embeds it (v74, installer-only).

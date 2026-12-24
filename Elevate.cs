@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Security;
+using System.Security.AccessControl;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -77,7 +78,10 @@ namespace StarMaster {
         public static bool VerifyInstallerVersion(string path, int[] tag, int[] running, out string reason, out bool definite) {
             definite = true;
             try {
-                FileVersionInfo fv = FileVersionInfo.GetVersionInfo(path);
+                // Windows answers "no version info" for a file it can't open, so open it first: that throws, and the handle
+                // keeps everyone else from changing or locking the file until we have read it
+                FileVersionInfo fv;
+                using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)) fv = FileVersionInfo.GetVersionInfo(path);
                 string pv = fv.ProductMajorPart + "." + fv.ProductMinorPart + "." + fv.ProductBuildPart + "." + fv.ProductPrivatePart;
                 // Inno Setup pads its version strings with spaces to a fixed width ("StarMaster" + 50 spaces)
                 string name = fv.ProductName == null ? null : fv.ProductName.TrimEnd(' ', '\0');
@@ -166,6 +170,15 @@ namespace StarMaster {
         // helper exit codes (bit flags)
         public const int OkPawnIo = 1, OkTask = 2, ErrPawnIo = 4, ErrTask = 8, ErrOtherUser = 16;
 
+        // Seams for TestsSecurity.cs only, so no test starts a process, touches %LOCALAPPDATA%\StarMaster or depends on what
+        // this PC has installed. Internal: nothing outside this program's own code can set them.
+        internal static Func<ProcessStartInfo, Process> StartProcess = Process.Start;
+        internal static Func<bool> PawnIoCheck = PawnIoRegistered;
+        internal static string AdminRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster");
+        internal static SecurityIdentifier AdminSid = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+        internal static int SchtasksMs = 15000;
+        internal static string AppData = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster");
+
         // a process's elevation never changes, so ask Windows once (the UI asks every second)
         static int isAdmin = -1;
         public static bool IsAdmin() {
@@ -174,7 +187,8 @@ namespace StarMaster {
         }
 
         // PawnIO registers an uninstall key (LibreHardwareMonitor checks the same one) and a kernel service.
-        public static bool PawnIoInstalled() {
+        public static bool PawnIoInstalled() { return PawnIoCheck(); }
+        static bool PawnIoRegistered() {
             try {
                 object v = Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PawnIO", "DisplayVersion", null);
                 if (v != null) return true;
@@ -182,20 +196,20 @@ namespace StarMaster {
             try { return Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\PawnIO", "ImagePath", null) != null; } catch { return false; }
         }
 
-        static string Schtasks(string args, out int exit) {
-            exit = -1;
+        // Its exit code, or -1 if it couldn't run or took longer than SchtasksMs: every normal launch waits for this. Its output
+        // goes to a window nobody sees: nothing here reads it, and reading it would wait for as long as schtasks does.
+        static int Schtasks(string args) {
             try {
                 ProcessStartInfo psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args);
-                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-                using (Process p = Process.Start(psi)) {
-                    string o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(15000)) { try { p.Kill(); } catch { } return o; }
-                    exit = p.ExitCode; return o;
+                psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                using (Process p = StartProcess(psi)) {
+                    if (p.WaitForExit(SchtasksMs)) return p.ExitCode;
+                    try { p.Kill(); p.WaitForExit(1000); } catch { }
+                    return -1;
                 }
-            } catch (Exception ex) { return ex.Message; }
+            } catch { return -1; }
         }
-        public static bool TaskExists() { int e; Schtasks("/query /tn \"" + TaskName + "\"", out e); return e == 0; }
-        public static bool RunTask() { int e; Schtasks("/run /tn \"" + TaskName + "\"", out e); return e == 0; }
+        public static bool RunTask() { return Schtasks("/run /tn \"" + TaskName + "\"") == 0; }
 
         // The task definition. No <Triggers> (on demand only). Priority 4 = normal: the scheduler's default (7)
         // is BELOW normal and the 1 s monitor tick would be starved under game load. ExecutionTimeLimit PT0S =
@@ -213,14 +227,35 @@ namespace StarMaster {
                 "</Task>\r\n";
         }
 
+        // A new folder with an unpredictable name that only administrators and SYSTEM can open or change, with that access from
+        // the moment it exists. What the elevated setup reads or runs goes through one of these. Throws if it can't be made
+        // exactly like that (e.g. not elevated): the caller must then stop.
+        internal static string NewAdminFolder() {
+            if (!Path.IsPathRooted(AdminRoot)) throw new IOException("no Program Files folder");
+            Directory.CreateDirectory(AdminRoot);
+            string d = Path.Combine(AdminRoot, "setup-" + Guid.NewGuid().ToString("N"));
+            if (Directory.Exists(d) || File.Exists(d)) throw new IOException("the folder already exists");
+            const InheritanceFlags All = InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit;
+            DirectorySecurity s = new DirectorySecurity();
+            s.SetAccessRuleProtection(true, false);   // nothing taken over from the parent
+            s.SetOwner(AdminSid);
+            s.AddAccessRule(new FileSystemAccessRule(AdminSid, FileSystemRights.FullControl, All, PropagationFlags.None, AccessControlType.Allow));
+            s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl, All, PropagationFlags.None, AccessControlType.Allow));
+            // S-1-3-4 = OWNER RIGHTS: owning a file in here gives no right to change its access
+            s.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier("S-1-3-4"), FileSystemRights.ReadPermissions, All, PropagationFlags.None, AccessControlType.Allow));
+            Directory.CreateDirectory(d, s);
+            return d;
+        }
+        internal static void DropFolder(string d) { try { if (d != null) Directory.Delete(d, true); } catch { } }
+
         // must run elevated
         public static bool CreateTask(string userSid, string exePath) {
-            string xml = Path.Combine(Path.GetTempPath(), "StarMaster-task-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xml");
+            string dir = null;
             try {
+                dir = NewAdminFolder(); string xml = Path.Combine(dir, "task.xml");
                 File.WriteAllText(xml, TaskXml(userSid, exePath), Encoding.Unicode);   // schtasks wants UTF-16
-                int e; Schtasks("/create /tn \"" + TaskName + "\" /xml \"" + xml + "\" /f", out e);
-                return e == 0;
-            } catch { return false; } finally { try { File.Delete(xml); } catch { } }
+                return Schtasks("/create /tn \"" + TaskName + "\" /xml \"" + xml + "\" /f") == 0;
+            } catch { return false; } finally { DropFolder(dir); }
         }
 
         // ---- the PawnIO installer: downloaded on demand (non-elevated, before the UAC step), hash-checked ----
@@ -250,6 +285,22 @@ namespace StarMaster {
             } catch { return false; }
         }
 
+        // Runs a downloaded installer with our (elevated) rights, only if it is the pinned one: it is copied into an admin-only
+        // folder first, and that copy is what is checked and run. False = it was not run.
+        internal static bool RunVerified(string file, string sha256, string args) {
+            string dir = null;
+            try {
+                dir = NewAdminFolder();
+                string copy = Path.Combine(dir, "setup.exe");
+                using (FileStream from = File.OpenRead(file)) using (FileStream to = new FileStream(copy, FileMode.CreateNew)) from.CopyTo(to);   // the content only, no attributes
+                if (!Sha256Matches(copy, sha256)) return false;
+                ProcessStartInfo psi = new ProcessStartInfo(copy, args);
+                psi.UseShellExecute = false; psi.CreateNoWindow = true; psi.WorkingDirectory = dir;
+                using (Process p = StartProcess(psi)) p.WaitForExit(120000);
+                return true;
+            } catch { return false; } finally { DropFolder(dir); }
+        }
+
         // ---- the elevated half of the one-time setup ----
         // Non-elevated side: StarMaster.exe --elevated-setup <user SID> [<PawnIO setup path>] via runas (one UAC).
         // Also callable in-process when we're already elevated.
@@ -261,13 +312,7 @@ namespace StarMaster {
             // the wrong account and "highest privileges" for the real user is still a limited token - refuse
             if (!string.IsNullOrEmpty(userSid) && !string.Equals(me, userSid, StringComparison.OrdinalIgnoreCase)) return ErrOtherUser;
             if (!PawnIoInstalled()) {
-                if (!string.IsNullOrEmpty(pawnSetup) && File.Exists(pawnSetup) && HashOk(pawnSetup)) {
-                    try {
-                        ProcessStartInfo psi = new ProcessStartInfo(pawnSetup, "-install -silent");
-                        psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                        using (Process p = Process.Start(psi)) p.WaitForExit(120000);
-                    } catch { }
-                }
+                if (!string.IsNullOrEmpty(pawnSetup)) RunVerified(pawnSetup, PawnIoSha256, "-install -silent");
                 r |= PawnIoInstalled() ? OkPawnIo : ErrPawnIo;
             } else r |= OkPawnIo;
             r |= CreateTask(string.IsNullOrEmpty(userSid) ? me : userSid, exePath) ? OkTask : ErrTask;
@@ -280,7 +325,7 @@ namespace StarMaster {
                 string sid = WindowsIdentity.GetCurrent().User.Value;
                 ProcessStartInfo psi = new ProcessStartInfo(exePath, SetupArg + " " + sid + (pawnSetup != null ? " \"" + pawnSetup + "\"" : ""));
                 psi.UseShellExecute = true; psi.Verb = "runas"; psi.WindowStyle = ProcessWindowStyle.Hidden;
-                using (Process p = Process.Start(psi)) { p.WaitForExit(); return p.ExitCode; }
+                using (Process p = StartProcess(psi)) { p.WaitForExit(); return p.ExitCode; }
             } catch { return -1; }
         }
 
@@ -308,7 +353,7 @@ namespace StarMaster {
         public static string AppArgs(string url, string dir) { return "--user-data-dir=\"" + Path.Combine(dir, "browser") + "\" --no-first-run --no-default-browser-check --start-maximized --app=" + url; }
         public static void OpenApp(string url) {
             try {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), args = AppArgs(url, dir);
+                string args = AppArgs(url, AppData);
                 string exe = null;
                 foreach (string v in new string[] { "ProgramFiles(x86)", "ProgramFiles", "LocalAppData" })
                     foreach (string p in new string[] { @"Microsoft\Edge\Application\msedge.exe", @"Google\Chrome\Application\chrome.exe" }) {
@@ -321,9 +366,9 @@ namespace StarMaster {
         }
         // Starts a program with arguments, never as admin (see above for the shortcut)
         public static void RunAsUser(string exe, string args, string shortcut) {
-            if (!IsAdmin()) { Process.Start(exe, args); return; }
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), lnk = Path.Combine(dir, shortcut);
-            Directory.CreateDirectory(dir); WriteShortcut(lnk, exe, args); OpenUrl(lnk);
+            if (!IsAdmin()) { StartProcess(new ProcessStartInfo(exe, args)); return; }
+            string lnk = Path.Combine(AppData, shortcut);
+            Directory.CreateDirectory(AppData); WriteShortcut(lnk, exe, args); OpenUrl(lnk);
         }
         public static void WriteShortcut(string lnk, string exe, string args) {
             const System.Reflection.BindingFlags Call = System.Reflection.BindingFlags.InvokeMethod, Set = System.Reflection.BindingFlags.SetProperty;
@@ -332,8 +377,8 @@ namespace StarMaster {
         }
         public static void OpenUrl(string url) {
             try {
-                if (IsAdmin()) Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\"");
-                else Process.Start(url);
+                if (IsAdmin()) StartProcess(new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + url + "\""));
+                else StartProcess(new ProcessStartInfo(url));
             } catch { }
         }
     }

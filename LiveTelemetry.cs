@@ -38,8 +38,10 @@ namespace StarMaster {
             try { using (System.Diagnostics.Process p = System.Diagnostics.Process.GetProcessById(pid)) return p.MainModule.FileName; } catch { return null; }
         }
         // the first running StarCitizen.exe's path, or null
-        public static string Game() {
-            foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("StarCitizen")) {
+        public static string Game() { return GameHook != null ? GameHook() : Find("StarCitizen"); }
+        internal static Func<string> GameHook;   // tests: a stand-in for the running game
+        internal static string Find(string process) {
+            foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName(process)) {
                 try { string f = Of(p.Id); if (f != null) return f; } finally { p.Dispose(); }
             }
             return null;
@@ -602,7 +604,7 @@ namespace StarMaster {
     // server.game.telemetry.trigger.actions.enabled = 1 (Telemetry.TrigVar). The list of actions comes from the game
     // (ListTriggerableActions, cached for a minute); anything else falls back to pressing keys.
     public static class GameActions {
-        static readonly object gate = new object(); static HashSet<string> names; static DateTime fetched;
+        static readonly object gate = new object(); internal static HashSet<string> names; static DateTime fetched;
         public static HashSet<string> Names(string pass) {
             lock (gate) {
                 if (names != null && (DateTime.UtcNow - fetched).TotalSeconds < (names.Count > 0 ? 60 : 10)) return names;
@@ -632,14 +634,14 @@ namespace StarMaster {
         static long Var(byte[] b, ref int i) { long r = 0; int sh = 0; while (i < b.Length) { byte x = b[i++]; r |= (long)(x & 0x7F) << sh; if (x < 0x80) break; sh += 7; } return r; }
         static bool Skip(byte[] b, ref int i, int wire) {
             if (wire == 0) { Var(b, ref i); return true; } if (wire == 1) { i += 8; return true; } if (wire == 5) { i += 4; return true; }
-            if (wire == 2) { int l = (int)Var(b, ref i); i += l; return true; } return false;
+            if (wire == 2) { long l = Var(b, ref i); if (l < 0 || l > b.Length - i) return false; i += (int)l; return true; } return false;
         }
         // every length-delimited field number f in a message
         public static List<byte[]> Fields(byte[] m, int f) {
             List<byte[]> r = new List<byte[]>(); int i = 0;
             while (i < m.Length) {
                 int key = (int)Var(m, ref i);
-                if ((key & 7) == 2) { int l = (int)Var(m, ref i); if (l < 0 || i + l > m.Length) break; if ((key >> 3) == f) { byte[] x = new byte[l]; Array.Copy(m, i, x, 0, l); r.Add(x); } i += l; }
+                if ((key & 7) == 2) { long l = Var(m, ref i); if (l < 0 || l > m.Length - i) break; if ((key >> 3) == f) { byte[] x = new byte[l]; Array.Copy(m, i, x, 0, l); r.Add(x); } i += (int)l; }
                 else if (!Skip(m, ref i, key & 7)) break;
             }
             return r;
@@ -647,7 +649,7 @@ namespace StarMaster {
     }
 
     public static class GrpcStream {
-        public const string Host = "127.0.0.1"; public const int Port = 2942;
+        public const string Host = "127.0.0.1"; internal static int Port = 2942;   // tests use a free port
         const string Path = "/sc.game.telemetry.v1.GameTelemetryService/TelemetryStream";
         static Thread thread; static volatile bool run; static volatile int gen;
         public static bool Running { get { return run; } }
@@ -704,6 +706,9 @@ namespace StarMaster {
             if (code < 0) return "the game wants a passphrase - switch Game telemetry off and on in StarMaster, then restart the game";
             return "the game ended the stream (gRPC status " + code + ")";
         }
+        // the game's messages are a few KB; anything far beyond that means the stream is broken, so start over instead of buffering it
+        const int MaxMessage = 4 << 20;
+        static IOException Unreadable() { return new IOException("the game sent something StarMaster can't read"); }
         static void ReadExact(Stream s, byte[] buf, int n) { int got = 0; while (got < n) { int r = s.Read(buf, got, n - got); if (r <= 0) throw new IOException("connection closed"); got += r; } }
 
         static void RunOnce(int g) {
@@ -739,6 +744,7 @@ namespace StarMaster {
                     ReadExact(s, hdr, 9);
                     int len = (hdr[0] << 16) | (hdr[1] << 8) | hdr[2]; byte type = hdr[3], flags = hdr[4];
                     int sid = ((hdr[5] & 0x7F) << 24) | (hdr[6] << 16) | (hdr[7] << 8) | hdr[8];
+                    if (len > MaxMessage + 5) throw Unreadable();
                     if (len > payload.Length) payload = new byte[len];
                     ReadExact(s, payload, len);
                     if (type == 0 && sid == 1) {   // DATA
@@ -788,9 +794,10 @@ namespace StarMaster {
                         ReadExact(s, hdr, 9);
                         int len = (hdr[0] << 16) | (hdr[1] << 8) | hdr[2]; byte type = hdr[3], flags = hdr[4];
                         int sid = ((hdr[5] & 0x7F) << 24) | (hdr[6] << 16) | (hdr[7] << 8) | hdr[8];
+                        if (len > MaxMessage + 5) throw Unreadable();
                         if (len > payload.Length) payload = new byte[len];
                         ReadExact(s, payload, len);
-                        if (type == 0 && sid == 1) { int off = 0, n = len; if ((flags & 0x8) != 0) { off = 1; n = len - 1 - payload[0]; } data.Write(payload, off, n); if ((flags & 0x1) != 0) break; }
+                        if (type == 0 && sid == 1) { int off = 0, n = len; if ((flags & 0x8) != 0) { off = 1; n = len - 1 - payload[0]; } data.Write(payload, off, n); if (data.Length > MaxMessage + 5) return null; if ((flags & 0x1) != 0) break; }
                         else if ((type == 1 || type == 9) && sid == 1 && (flags & 0x1) != 0) break;   // trailers = the end
                         else if (type == 4 && (flags & 0x1) == 0) { Frame(s, 4, 0x1, 0, null); s.Flush(); }
                         else if (type == 7 || (type == 3 && sid == 1)) return null;
@@ -808,6 +815,7 @@ namespace StarMaster {
             byte[] b = acc.GetBuffer(); int len = (int)acc.Length, p = 0;
             while (len - p >= 5) {
                 int mlen = (b[p + 1] << 24) | (b[p + 2] << 16) | (b[p + 3] << 8) | b[p + 4];
+                if (mlen < 0 || mlen > MaxMessage) throw Unreadable();
                 if (len - p - 5 < mlen) break;
                 if (b[p] == 0) {
                     try { Dictionary<string, object> msg = TelemetrySchema.Decode(b, p + 5, p + 5 + mlen, "TelemetryStreamResponse"); LiveState.OnMessage(msg); LiveState.Connected = true; VoiceHost.OnFrame(msg); }
@@ -899,6 +907,9 @@ namespace StarMaster {
                 // the firewall rule is port-only, so the scope lives here: this PC, the home network and Tailscale
                 if (!LocalPeer(peer)) { c.Response.Abort(); return; }
                 string path = c.Request.Url.AbsolutePath;
+                c.Response.Headers["X-Frame-Options"] = "SAMEORIGIN"; c.Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";   // every answer: no other site may show our pages inside its own
+                // every request, pages and reads included: only under a name that is this PC's, so a page on another site can't use our answers
+                if (!HostOk(c.Request.UserHostName)) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
                 if (path == "/api/press") { DoPress(c); return; }
                 if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
                 // the binding editor's writes. POST has to be matched before the GET-only guard
@@ -925,6 +936,7 @@ namespace StarMaster {
                 // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
                 if (path == "/api/update") {
                     if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
+                    if (FromWebsite(c.Request)) { Send(c, 403, "application/json", "{\"error\":\"not from a website\"}"); return; }
                     Action a = UpdateRequested; if (a != null) a();
                     Send(c, 200, "application/json", "{\"checking\":true}"); return;
                 }
@@ -934,23 +946,29 @@ namespace StarMaster {
                 if (path == "/api/theme") { Func<string> tf = Theme; if (tf == null) Send(c, 404, "application/json", "{}"); else Send(c, 200, "application/json", tf()); return; }
                 if (path == "/api/enums") { Send(c, 200, "application/json", TelemetrySchema.EnumsJson()); return; }
                 if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
-                if (path == "/api/stream") { Stream(c); return; }
+                if (path == "/api/stream") { OpenStream(c); return; }
                 Send(c, 404, "text/plain", "not found");
             } catch { try { c.Response.Abort(); } catch { } }
         }
+        // a browser says where a request comes from: another site's page isn't allowed. A command line (curl, PowerShell) sends neither header.
+        static bool FromWebsite(HttpListenerRequest r) {
+            string site = r.Headers["Sec-Fetch-Site"], origin = r.Headers["Origin"];
+            if (!string.IsNullOrEmpty(site) && site != "none" && site != "same-origin") return true;
+            return !string.IsNullOrEmpty(origin) && !string.Equals(origin, "http://" + r.UserHostName, StringComparison.OrdinalIgnoreCase);
+        }
         // v119: a Controls button. Presses a key in the game, so on top of the home-network/Tailscale scope it needs
         // POST + our own header (a page on another site can't send a custom header without a CORS preflight, which we
-        // never answer) and a Host we know (an IP, a single-label name or this PC's MagicDNS name - stops DNS rebinding).
+        // never answer). The Host is checked in Handle, as for every request.
         static void DoPress(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"error\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "press" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "press") { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
             string id = c.Request.QueryString["id"] ?? "";
             Func<string, string> p = Press; string why = p == null ? "StarMaster can't press keys right now" : p(id);
             Send(c, 200, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
-        // v171: Screen Designer save - same guards as a key press (POST + our header + a Host we know), size-capped
+        // v171: Screen Designer save - same guards as a key press (POST + our header), size-capped
         static void DoSaveLayouts(HttpListenerContext c) {
-            if (c.Request.Headers["X-StarMaster"] != "layouts" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "layouts") { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
             if (c.Request.ContentLength64 > MaxLayouts) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
             string body;
             using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
@@ -970,7 +988,7 @@ namespace StarMaster {
                 if (c.Request.HttpMethod == "GET" && what == "open") json = BindsEdit.OpenJson(c.Request.QueryString["channel"], c.Request.QueryString["source"]);
                 else if (c.Request.HttpMethod == "GET" && what == "devices") json = BindsEdit.DevicesJson();
                 else if (c.Request.HttpMethod == "POST" && (what == "view" || what == "save" || what == "game" || what == "devices")) {
-                    if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", JsonMsg("refused")); return; }
+                    if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", JsonMsg("refused")); return; }
                     byte[] b = ReadBodyBytes(c, BindsEdit.MaxBody); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
                     string t = Encoding.UTF8.GetString(b); json = what == "view" ? BindsEdit.ViewJson(t) : what == "save" ? BindsEdit.SaveJson(t) : what == "game" ? BindsEdit.GameJson(t) : BindsEdit.SaveDevices(t);
                 } else { Send(c, 404, "application/json", JsonMsg("not found")); return; }
@@ -982,8 +1000,15 @@ namespace StarMaster {
         // Serves web\ out of StarMaster's bindings folder, from disk rather than as an embedded resource,
         // so editing the page needs no rebuild. Reachable from the home network and the tailnet,
         // exactly like the second screen.
+        // the part after /binds as the browser sent it, decoded exactly once (Url.AbsolutePath has already been decoded too often),
+        // so BindsServer checks the name that is really opened. null = not a /binds/ address as written.
+        internal static string RawFile(string raw) {
+            int host = raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? raw.IndexOf('/', 7) : 0; if (host < 0) return null;
+            string p = raw.Substring(host).Split('?')[0];
+            return p.StartsWith("/binds/", StringComparison.Ordinal) ? Uri.UnescapeDataString(p.Substring("/binds".Length)) : null;
+        }
         static void DoBinds(HttpListenerContext c, string path) {
-            string rel = path.Substring("/binds".Length);
+            string rel = path == "/binds" ? "" : RawFile(c.Request.RawUrl); if (rel == null) { Send(c, 404, "text/plain", "not found"); return; }
             // "/binds" with no slash would make the page's relative js/... and css/... URLs
             // resolve against the root, so send the browser to the slashed form first.
             if (rel == "" || rel == "/binds") {
@@ -997,11 +1022,10 @@ namespace StarMaster {
             byte[] body;
             // custom photos live next to the profile, not under web\ - the page asks
             // for them at /binds/photos/<file>, so they are served from their own folder here
-            if (trimmed == "photos" || trimmed.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)) {
-                body = BindsServer.ServePhoto(trimmed.Substring("photos".Length));
-            } else {
-                body = BindsServer.ServeWeb(trimmed);
-            }
+            try {
+                if (trimmed == "photos" || trimmed.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)) body = BindsServer.ServePhoto(trimmed.Substring("photos".Length));
+                else body = BindsServer.ServeWeb(trimmed);
+            } catch (Exception) { body = null; }   // not a name a file can have
             if (body == null) {
                 // The page itself is missing and there is no web root at all: the installer was
                 // built without a bundle (no StarBinding checkout beside it) and the bindings
@@ -1033,13 +1057,13 @@ namespace StarMaster {
         // Save edits back to the bindings folder - the source of truth. Deploying is a separate step.
         static void DoBindsSave(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
             if (c.Request.ContentLength64 > BindsServer.MaxSaveBytes) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
             string body;
             using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
                 char[] buf = new char[BindsServer.MaxSaveBytes + 1]; int n = 0, k;
                 while (n < buf.Length && (k = rd.Read(buf, n, buf.Length - n)) > 0) n += k;
-                if (n > buf.Length) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+                if (n > BindsServer.MaxSaveBytes) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
                 body = new string(buf, 0, n);
             }
             string why = BindsServer.SaveProfile(body);
@@ -1049,7 +1073,7 @@ namespace StarMaster {
         // bindings folder -> every channel + iCloud, backing up what it overwrites.
         static void DoBindsDeploy(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
             int code;
             string json = BindsDeployJson(out code);
             Send(c, code, "application/json", json);
@@ -1067,11 +1091,11 @@ namespace StarMaster {
             return sb.Append("]}").ToString();
         }
         // A custom photo: the raw image bytes in the request body, the device key in ?name=.
-        // Same guards as the other binds writes (POST + our header + a Host we know), and the
+        // Same guards as the other binds writes (POST + our header), and the
         // body is read as bytes, not text - it is a picture, not a profile.
         static void DoBindsPhoto(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
             byte[] bytes = ReadBodyBytes(c, BindsServer.MaxPhotoBytes);
             if (bytes == null) { Send(c, 413, "application/json", JsonMsg("photo too large")); return; }
             string saved;
@@ -1083,7 +1107,7 @@ namespace StarMaster {
         }
         static void DoBindsPhotoDelete(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds" || !AllowedHost(c.Request.UserHostName, TailscaleName())) { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
+            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
             string why = BindsServer.DeletePhoto(c.Request.QueryString["name"] ?? "");
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
@@ -1111,6 +1135,26 @@ namespace StarMaster {
             r.Close();
         }
         static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
+        // Is this Host header one of this PC's own names? The cheap answers first: finding the Tailscale name can take seconds.
+        internal static bool HostOk(string host) {
+            if (AllowedHost(host, null)) return true;
+            if (string.IsNullOrEmpty(host)) return false;
+            foreach (string own in OwnNames()) if (AllowedHost(host, own)) return true;
+            return AllowedHost(host, TailscaleName());
+        }
+        // this PC's name with the domain each network gives it, e.g. pc.fritz.box from the router; usually the Tailscale name as well
+        internal static Func<List<string>> OwnNames = delegate {
+            List<string> l = new List<string>();
+            try {
+                string pc = Dns.GetHostName();
+                foreach (System.Net.NetworkInformation.NetworkInterface ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
+                    string d = ni.GetIPProperties().DnsSuffix; if (!string.IsNullOrEmpty(d)) l.Add(pc + "." + d.Trim('.'));
+                }
+            } catch { }
+            return l;
+        };
+        // endings that only exist inside a home network: nobody can register them on the internet
+        static readonly string[] HomeNames = { ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain" };
         public static bool AllowedHost(string hostHeader, string magicDns) {
             if (string.IsNullOrEmpty(hostHeader)) return false;
             string h = hostHeader.Trim().ToLowerInvariant();
@@ -1120,14 +1164,21 @@ namespace StarMaster {
             h = h.TrimEnd('.');
             if (h.Length == 0) return false;
             if (h.IndexOf('.') < 0) return true;   // localhost / the PC's own name
+            foreach (string e in HomeNames) if (h.EndsWith(e, StringComparison.Ordinal)) return true;
             return !string.IsNullOrEmpty(magicDns) && h == magicDns.Trim().TrimEnd('.').ToLowerInvariant();
+        }
+        // Live pages: far more than anyone has, as a closed tablet's connection can linger. Each gets a small thread of its own, so
+        // open pages never hold up the shared threads that answer everything else.
+        const int MaxStreams = 32;
+        static void OpenStream(HttpListenerContext c) {
+            if (Interlocked.Increment(ref clients) > MaxStreams) { Interlocked.Decrement(ref clients); c.Response.Headers["Retry-After"] = "10"; Send(c, 503, "text/plain", "Too many screens are open. Close one and try again."); return; }
+            try { new Thread(delegate () { Stream(c); }, 256 * 1024) { IsBackground = true, Name = "StarMaster live page" }.Start(); } catch { Interlocked.Decrement(ref clients); throw; }
         }
         static void Stream(HttpListenerContext c) {
             HttpListenerResponse r = c.Response;
-            r.StatusCode = 200; r.ContentType = "text/event-stream"; r.SendChunked = true;
-            r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
-            Interlocked.Increment(ref clients);
             try {
+                r.StatusCode = 200; r.ContentType = "text/event-stream"; r.SendChunked = true;
+                r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
                 System.IO.Stream s = r.OutputStream;
                 while (run) {
                     byte[] d = Encoding.UTF8.GetBytes("data: " + LiveState.Json() + "\n\n");
@@ -1165,23 +1216,33 @@ namespace StarMaster {
             } catch { }
             return outl;
         }
-        static string tsName; static int tsAt;
-        // the machine's MagicDNS name from `tailscale status --json` (Self.DNSName), cached for a minute
+        internal static volatile string tsName; internal static volatile int tsAt;   // internal: tests fill the cache so tailscale.exe never runs
+        internal static Func<string> TsAsk = AskTailscale; static readonly object tsLock = new object(); static int tsBusy;
+        static bool TsFresh() { return tsAt != 0 && unchecked(Environment.TickCount - tsAt) < 60000; }
+        // the machine's MagicDNS name, kept for a minute. A known name stays in use while it is looked up again, so nobody waits for that.
         public static string TailscaleName() {
-            if (tsAt != 0 && unchecked(Environment.TickCount - tsAt) < 60000) return tsName;
-            tsAt = Environment.TickCount; tsName = null;
+            if (TsFresh()) return tsName;
+            string old = tsName;
+            if (old != null) {
+                if (Interlocked.Exchange(ref tsBusy, 1) == 0) ThreadPool.QueueUserWorkItem(delegate { try { string n = TsAsk(); if (n != null) tsName = n; tsAt = Environment.TickCount | 1; } catch { } finally { Interlocked.Exchange(ref tsBusy, 0); } });
+                return old;
+            }
+            lock (tsLock) { if (!TsFresh()) { tsName = TsAsk(); tsAt = Environment.TickCount | 1; } return tsName; }
+        }
+        // from `tailscale status --json` (Self.DNSName); null when it isn't there, isn't signed in or doesn't answer within 3 seconds
+        static string AskTailscale() {
             try {
                 string exe = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Tailscale\tailscale.exe");
                 if (!File.Exists(exe)) return null;
                 System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(exe, "status --json") { UseShellExecute = false, RedirectStandardOutput = true, CreateNoWindow = true };
                 using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) {
-                    string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(3000);
-                    int self = o.IndexOf("\"Self\""); if (self < 0) return null;
+                    System.Threading.Tasks.Task<string> read = p.StandardOutput.ReadToEndAsync();
+                    if (!read.Wait(3000)) { try { p.Kill(); } catch { } return null; }
+                    string o = read.Result; int self = o.IndexOf("\"Self\""); if (self < 0) return null;
                     System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(o.Substring(self), "\"DNSName\"\\s*:\\s*\"([^\"]+)\"");
-                    if (m.Success) tsName = m.Groups[1].Value.TrimEnd('.');
+                    return m.Success ? m.Groups[1].Value.TrimEnd('.') : null;
                 }
-            } catch { }
-            return tsName;
+            } catch { return null; }
         }
         // let the port through Windows Firewall from the home network and Tailscale only (needs admin)
         public static void AllowFirewall() {

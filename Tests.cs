@@ -384,17 +384,18 @@ namespace StarMaster {
                     Check(File.ReadAllText(pp) == "<a/>\n<b/>\n", "binds: writing CRLF text to an LF file restores LF");
                     Check(BindsServer.ToEol("a\r\nb\rc\n", "\n") == "a\nb\nc\n", "binds: ToEol normalises mixed endings");
                     // v198: a save keeps the version it replaces
+                    Func<string, string> P = delegate (string tag) { return "<ActionMaps>\n <" + tag + "/>\n</ActionMaps>\n"; }; File.WriteAllText(pp, P("a"));
                     string saves = Path.Combine(dir, "backups"); BindBackups.Root = delegate { return saves; };
-                    Check(BindsServer.SaveProfile("<a/>\r\n<b/>\r\n") == null && !Directory.Exists(saves), "binds: saving an unchanged profile makes no backup");
-                    Check(BindsServer.SaveProfile("<c/>\n") == null && File.ReadAllText(pp) == "<c/>\n"
-                          && Directory.GetFiles(saves).Length == 1 && File.ReadAllText(Directory.GetFiles(saves)[0]) == "<a/>\n<b/>\n", "binds: a save backs up the old profile first");
-                    BindsServer.SaveProfile("<d/>\n"); BindsServer.SaveProfile("<e/>\n");
+                    Check(BindsServer.SaveProfile(P("a").Replace("\n", "\r\n")) == null && !Directory.Exists(saves), "binds: saving an unchanged profile makes no backup");
+                    Check(BindsServer.SaveProfile(P("c")) == null && File.ReadAllText(pp) == P("c")
+                          && Directory.GetFiles(saves).Length == 1 && File.ReadAllText(Directory.GetFiles(saves)[0]) == P("a"), "binds: a save backs up the old profile first");
+                    BindsServer.SaveProfile(P("d")); BindsServer.SaveProfile(P("e"));
                     Check(Directory.GetFiles(saves).Length == 3, "binds: quick saves in a row each keep their own backup");
                     using (FileStream held = new FileStream(pp, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
-                        Check(BindsServer.SaveProfile("<x/>\n") != null, "binds: a locked profile is not saved over without a backup");
-                    Check(File.ReadAllText(pp) == "<e/>\n" && Directory.GetFiles(saves).Length == 3, "binds: the locked profile is unchanged");
+                        Check(BindsServer.SaveProfile(P("x")) != null, "binds: a locked profile is not saved over without a backup");
+                    Check(File.ReadAllText(pp) == P("e") && Directory.GetFiles(saves).Length == 3, "binds: the locked profile is unchanged");
                     Directory.Delete(saves, true); File.WriteAllText(saves, "a file where the folder should be");
-                    Check(BindsServer.SaveProfile("<f/>\n") != null && File.ReadAllText(pp) == "<e/>\n", "binds: if the backup fails, the profile is not touched");
+                    Check(BindsServer.SaveProfile(P("f")) != null && File.ReadAllText(pp) == P("e"), "binds: if the backup fails, the profile is not touched");
                     File.Delete(saves);
                     Check(BindsServer.DefaultHome().EndsWith(@"StarMaster\Bindings"), "binds: the default folder is StarMaster's own");
                     // a failed write must leave the old file alone, not half a profile
@@ -415,30 +416,30 @@ namespace StarMaster {
                     bool namesOk = tg.Count == 2;
                     foreach (string[] t in tg) { if (t[0] != "LIVE" && t[0] != "HOTFIX") namesOk = false; }
                     Check(namesOk, "binds: deploy targets are the channels that exist (" + tg.Count + ")");
-                    File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), "<profile/>");
+                    File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), P("profile"));
                     Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the profile out");
-                    Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == "<profile/>", "binds: deployed content lands in the channel");
+                    Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == P("profile"), "binds: deployed content lands in the channel");
                     Check(!Directory.Exists(saves), "binds: deploy(false) creates no backup");
                     Check(BindsServer.Deploy(true, null) == null && !Directory.Exists(saves), "binds: a copy that is already right isn't backed up again");
                     // #133: one channel failing is reported, with the ones that worked
                     string liveP = Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel), hotP = Path.Combine(dir, "sc", "HOTFIX", BindsServer.ProfileRel);
                     int depCode; string depWhy, depJson;
-                    File.WriteAllText(pp, "<v2/>");
+                    File.WriteAllText(pp, P("v2"));
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.Read))   // readable, so the backup works and the copy fails
                         depWhy = BindsServer.Deploy(true, null);
                     Check(depWhy != null && depWhy.StartsWith("HOTFIX was not updated: ") && depWhy.EndsWith(". Updated: LIVE.") && !depWhy.Contains("backed up"), "binds: deploy names the locked channel and the updated one (" + depWhy + ")");
-                    Check(File.ReadAllText(liveP) == "<v2/>" && File.ReadAllText(hotP) == "<profile/>", "binds: a locked channel doesn't stop the others");
-                    File.WriteAllText(pp, "<v3/>");
+                    Check(File.ReadAllText(liveP) == P("v2") && File.ReadAllText(hotP) == P("profile"), "binds: a locked channel doesn't stop the others");
+                    File.WriteAllText(pp, P("v3"));
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))   // unreadable, so the backup fails first
                         depJson = SecondScreen.BindsDeployJson(out depCode);
                     Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"HOTFIX was not updated: its old profile could not be backed up: ") && depJson.Contains("Updated: LIVE.\",\"log\":["), "binds: a partial deploy is an error response (" + depJson + ")");
-                    Check(File.ReadAllText(liveP) == "<v3/>" && File.ReadAllText(hotP) == "<profile/>", "binds: a channel that can't be backed up is not overwritten");
+                    Check(File.ReadAllText(liveP) == P("v3") && File.ReadAllText(hotP) == P("profile"), "binds: a channel that can't be backed up is not overwritten");
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))
                     using (FileStream held2 = new FileStream(liveP, FileMode.Open, FileAccess.Read, FileShare.None))
                         depWhy = BindsServer.Deploy(true, null);
                     Check(depWhy != null && depWhy.Contains("LIVE was not updated: ") && depWhy.Contains("HOTFIX was not updated: ") && depWhy.EndsWith("Nothing was deployed."), "binds: deploy names every channel when all fail");
                     depJson = SecondScreen.BindsDeployJson(out depCode);
-                    Check(depCode == 200 && depJson.StartsWith("{\"ok\":true,\"log\":[") && File.ReadAllText(hotP) == "<v3/>", "binds: a full deploy is ok");
+                    Check(depCode == 200 && depJson.StartsWith("{\"ok\":true,\"log\":[") && File.ReadAllText(hotP) == P("v3"), "binds: a full deploy is ok");
                     // #138: no game channel is not a success, even when iCloud was updated
                     string icDir = Path.Combine(dir, "icloud"), noSc = Path.Combine(dir, "no-sc"), emptySc = Path.Combine(dir, "empty-sc");
                     Directory.CreateDirectory(icDir); Directory.CreateDirectory(emptySc);
@@ -448,7 +449,7 @@ namespace StarMaster {
                     Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "the Star Citizen folder " + noSc + " doesn't exist", "binds: a missing Star Citizen folder is said (" + noCh + ")");
                     depJson = SecondScreen.BindsDeployJson(out depCode);
                     Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"No Star Citizen channel was found (the Star Citizen folder ") && depJson.Contains("Updated: iCloud.\""), "binds: iCloud alone is reported, not passed (" + depJson + ")");
-                    Check(File.ReadAllText(Path.Combine(icDir, BindsServer.ProfileName)) == "<v3/>", "binds: iCloud is still updated without a channel");
+                    Check(File.ReadAllText(Path.Combine(icDir, BindsServer.ProfileName)) == P("v3"), "binds: iCloud is still updated without a channel");
                     BindsServer.ScRoot = delegate { return emptySc; };
                     Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "no channel in " + emptySc + " has a controls mappings folder", "binds: a folder without channels is said (" + noCh + ")");
                     BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
@@ -635,6 +636,15 @@ namespace StarMaster {
                 Check(acts.Count == 2 && Encoding.UTF8.GetString(GameActions.Fields(acts[0], 1)[0]) == "v1" && Encoding.UTF8.GetString(GameActions.Fields(acts[1], 1)[0]) == "v2", "act: ListTriggerableActions names read");
                 Check(RemoteKeys.Find("mode").TriggerName == "v_master_mode_cycle" && RemoteKeys.Find("gear").TriggerName == "v_toggle_landing_system", "act: trigger names");
                 foreach (string[] b in Keybinds.MfdBinds) Check(RemoteKeys.Parse(b[2]) != null, "act: MFD bind " + b[2] + " can be pressed");
+                int left; string prof = "<ActionMaps version=\"1\" profileName=\"P\">\n <actionmap name=\"vehicle_mfd\">\n  <action name=\"v_mfd_soft_select_mfd_1_short\"><rebind input=\"js1_button9\"/></action>\n  <action name=\"v_mfd_soft_select_mfd_2_short\"><rebind input=\"js1_ \"/></action>\n </actionmap>\n</ActionMaps>";
+                Check(Keybinds.Missing(prof, Keybinds.MfdBinds).Count == 11, "mfd keys: in a profile any bind counts, a blank one doesn't");
+                string full = Keybinds.AddMissing(prof, Keybinds.MfdBinds, "<ActionMaps><ActionProfiles><actionmap name=\"vehicle_mfd\"><action name=\"v_mfd_soft_select_mfd_3_short\"><rebind input=\"kb1_f9\"/></action></actionmap></ActionProfiles></ActionMaps>", out left);
+                Check(left == 0 && Keybinds.Missing(full, Keybinds.MfdBinds).Count == 0 && full.Contains("js1_button9") && full.Contains("kb1_f9") && !full.Contains("rctrl+f5") && !full.Contains("rctrl+f7"), "mfd keys: the profile keeps its own binds and takes a key chosen in the game");
+                Check(Keybinds.AddMissing(full, Keybinds.MfdBinds, null, out left) == full && left == 0, "mfd keys: nothing to add changes nothing");
+                Check(!full.Contains("\" />") && Keybinds.SetKb(prof.Replace("\"/>", "\" />"), "vehicle_mfd", "x", "f9").Contains("js1_button9\" />"), "mfd keys: the rest of the file keeps its own spacing");
+                string game = "<ActionMaps><ActionProfiles><actionmap name=\"other\"><action name=\"x\"><rebind input=\"kb1_F5+RCtrl\"/></action></actionmap><actionmap name=\"vehicle_mfd\"><action name=\"v_mfd_soft_select_mfd_2_short\"><rebind input=\"js1_button3\"/></action></actionmap></ActionProfiles></ActionMaps>";
+                string put = Keybinds.AddMissing(game, Keybinds.MfdBinds, null, out left);
+                Check(left == 1 && Keybinds.GetKb(put, "vehicle_mfd", "v_mfd_soft_select_mfd_1_short") == null && Keybinds.GetKb(put, "vehicle_mfd", "v_mfd_soft_select_mfd_2_short") == "rctrl+f6" && put.Contains("js1_button3"), "mfd keys: a key used for something else isn't taken, whichever way it is written");
                 string np = Telemetry.NewPass();
                 Check(np.Length == 24 && Telemetry.ValidPass(np) && np != Telemetry.NewPass(), "tel: NewPass makes a valid random passphrase");
                 Check(!Telemetry.ValidPass("") && !Telemetry.ValidPass("has space") && !Telemetry.ValidPass(new string((char)97, 129)) && Telemetry.ValidPass(new string((char)97, 128)) && !Telemetry.ValidPass("caf\u00e9"), "tel: ValidPass = 1-128 printable ASCII, no spaces");
@@ -803,6 +813,7 @@ namespace StarMaster {
             EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
             VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)
+            FilesTests.Run(Check); SecurityTests.Run(Check); ServerTests.Run(Check);
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

@@ -20,6 +20,7 @@ namespace StarMaster {
         readonly Dictionary<string, float[]> clips = new Dictionary<string, float[]>(StringComparer.OrdinalIgnoreCase);
         float[] beep;
         float[] loopClip; int loopPos; float[] voiceClip; int voicePos; double testGain = -1;
+        internal bool Silent;   // tests: never open the sound device
         Thread thread; volatile bool run;
         public volatile string LastError;
         readonly HashSet<string> missing = new HashSet<string>();
@@ -132,7 +133,7 @@ namespace StarMaster {
         }
 
         // ---- the mixing (sound.py MixerPlayer.render)
-        bool Render(short[] outBuf) {
+        internal bool Render(short[] outBuf) {
             float[] mix = new float[outBuf.Length]; bool any = false;
             lock (gate) {
                 if (loopClip != null && loopClip.Length > 0) {
@@ -165,7 +166,7 @@ namespace StarMaster {
 
         void Wake() {
             lock (gate) {
-                if (run) return;
+                if (run || Silent) return;
                 run = true;
                 thread = new Thread(Pump) { IsBackground = true, Name = "StarMaster voice", Priority = ThreadPriority.AboveNormal };
                 thread.Start();

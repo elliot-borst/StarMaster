@@ -149,6 +149,7 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .weapon .st::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); }
 .weapon .st.ready { color: var(--good); } .weapon .st.ready::before { background: var(--good); }
 .weapon .st.pw { color: var(--warn); }
+.weapons .big { grid-column: 1 / -1; }
 .weapon .am { font: 600 .75rem var(--mono); color: var(--faint); border: 1px dashed var(--line2); border-radius: .35rem; padding: 0 .3rem; }
 .weapons.two .st { font-size: 0; gap: 0; } .weapons.two .weapon { grid-template-columns: 2.2rem minmax(0, 1fr) auto auto; gap: .4rem; } .weapon .st.pw::before { background: var(--warn); }
 .cm { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
@@ -512,6 +513,75 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
 :root { --minfs: 11px; } html.scr-left, html.scr-right, html.scr-center, html.scr-mfd { --minfs: 13px; }
 :is(.card h2, .fl span, .fl em, .wstats span, .wtop .chip, .weapons:not(.two) .weapon .st, .controls button em, .controls button kbd, .mnote, .boost em,
   #cLamps .lamp em, .psys em, #shipChips b, .shgrid em, .sgrid em, .note) { font-size: max(.72rem, var(--minfs)) !important; }
+/* Text that would be cut off (fit() marks it, everything else keeps its look): words closer together, then without their second detail; titles
+   without their icon; low tiles without spare room; no processor names when there is no line for them */
+em i { font-style: normal; }
+em[data-fit] { letter-spacing: 0 !important; gap: .2rem !important; } em[data-fit]::before { width: .45rem !important; height: .45rem !important; } em[data-fit="2"] i { display: none; } em[data-fit="2"] { letter-spacing: -.04em !important; } .pgrid b[data-fit="2"] small { display: none; }
+.fl span[data-fit] { letter-spacing: 0; }
+h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-fit]) .ic { display: none; } .controls button[data-act]:has(b[data-fit]) { padding-inline: .1rem; column-gap: .2rem; }
+.fl[data-fit] > div { padding-block: .05rem; gap: 0; } .fl[data-fit] :is(span, em) { line-height: 1.1; }
+#shipChips[data-fit] { gap: .15rem !important; } #shipChips[data-fit] > div { padding-block: 0 !important; gap: 0 !important; } #shipChips[data-fit] :is(b, em) { line-height: 1.05; }
+.shgrid[data-fit] > div { padding-block: 0; gap: 0; } .shgrid[data-fit] .shmid > span { display: none; }
+#cContract[data-fit] .ct { padding-block: .15rem; gap: .1rem; }
+.pgrid[data-fit] > div { padding-block: .1rem; row-gap: 0; } :is(.pgrid[data-fit] .phd small, .phd small[data-fit]) { display: none; } .pgrid[data-fit] .phd .ic { font-size: 1.2rem; }
+.sgrid > div:has(> [data-fit]), .pgrid > div:has(> b[data-fit]), .pgrid > .phd { padding-inline: .15rem; } .pgrid > .phd small { max-height: 2.5em; }
+:is(.psys, .sgrid, .shgrid, .controls button) em, .lamp em, .wstats span, .fl span, .sgrid b, .pgrid b { max-width: 100%; min-width: 0; }
+:is(.psys b, .controls button b, .phd small, .sgrid b, .ct b) { padding-bottom: .16em; margin-bottom: -.16em; }   /* room for the tails of g, p and y */
+.ct p.count { display: flex; align-items: baseline; } .ct p.count span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ct p.count strong { flex: none; }   /* the count stays in view beside a long objective */
+#shipChips b { flex: none; }
+@media (orientation: portrait) and (max-width: 430px) {   /* a phone: two figures under each other, page buttons too, and less room beside the words */
+  #footView :is(#fTempCard, #fStatusCard) .sgrid { grid-template-columns: minmax(0, 1fr) !important; } #footView :is(#fTempCard, #fStatusCard) .sgrid > div { padding-block: .1rem; }
+  html:not(.scr-all) .card { padding-inline: .4rem; } #cLamps .lamp { padding-inline: 0; }
+  #footView .sgrid { gap: .25rem; } #leftView .sgrid { gap: .25rem; } #footView #fEnvCard .sgrid b { font-size: 1.3rem; }
+  .sgrid > div, #lamps > div, .shgrid > div, #leftView #shipChips > div { padding-inline: .1rem !important; } #leftView .fl > div { padding-inline: .2rem; } .fl span[data-fit] { letter-spacing: -.03em; }
+  #mMfd .mfdcol .pages { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: .2rem; } #mMfd .mfdcol .pages button:last-child { grid-column: auto; } #mMfd .mfdcol { padding: .2rem; } }
+/* All-in-one: eleven cards share the page, so the cards that get too small for their text rearrange it (by the card's own size,
+   so a saved layout with a bigger card gets the full version). Left / Centre / Right / MFD are not touched. */
+.scr-all #cFlight { container-type: size; }
+/* Flight: the readouts on top, the ship tiles underneath, three beside each other (Mode is the wide one), each with its name and its state */
+.scr-all .flwrap { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: .3rem; }
+.scr-all .fl { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: .3rem; }
+.scr-all .fl > div { padding: .1rem .35rem; gap: 0; } .scr-all .fl :is(span, em) { letter-spacing: 0; line-height: 1.2; } .scr-all .fl .bar { flex: none; height: .35rem; margin: .1rem 0; } .scr-all #gMax { display: none; }
+.scr-all #shipChips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); grid-auto-flow: dense; gap: .2rem; } .scr-all #shipChips .wide { grid-column: span 2; }
+.scr-all #shipChips > div { padding: 0 .1rem; gap: 0; } .scr-all #shipChips b { font-size: var(--minfs); line-height: 1.15; white-space: nowrap; } .scr-all #shipChips em { letter-spacing: 0; line-height: 1.15; gap: .2rem; }
+@container (max-height: 205px) { .scr-all .fl :is(em, .bar) { display: none; } }
+@container (min-width: 420px) { .scr-all #shipChips { grid-template-columns: repeat(4, minmax(0, 1fr)); } .scr-all #shipChips .wide { grid-column: auto; } }
+@container (min-width: 420px) and (max-height: 140px) { .scr-all .fl { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); } }
+@container (max-width: 419px) and (max-height: 140px) { .scr-all #shipChips { grid-template-columns: repeat(4, minmax(0, 1fr)); } .scr-all #shipChips .wide { grid-column: auto; } .scr-all #shipChips i { display: none; }
+  .scr-all .fl > div { flex-direction: row; align-items: center; justify-content: space-between; gap: .2rem; padding: 0 .3rem; border-radius: .35rem; } .scr-all .fl :is(b, .fhero b) { font-size: max(1.2rem, var(--minfs)); } .scr-all .fl .fhero p { gap: .1rem; } .scr-all .fl .fhero i { font-size: var(--minfs); } }
+/* Power and Flight assists: a small card gets one line per system that flows over the lines there are; assists the ship doesn't have are left out,
+   and when even that is too much (.tight, set by render) the light alone says on or off */
+.scr-all :is(#cPower, #cAssist, #cWeapons, #cShields, #cControls, #cFuel, #cPilot, #cLamps, #cPerf) { container-type: size; }
+@container (max-height: 155px) { .scr-all .psys.fill { gap: .25rem; } .scr-all .psys.fill > div { padding: 0 .2rem; gap: .05rem; } .scr-all .psys.fill b { font-size: max(.95rem, var(--minfs)); line-height: 1.15; } .scr-all .psys.fill em { line-height: 1.1; } .scr-all #power > div:first-child b { font-size: 1.3rem; } }
+@container (max-height: 118px) and (max-width: 250px) {
+  .scr-all .psys.fill { display: flex; flex-wrap: wrap; } .scr-all .psys.fill > div { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: .35rem; padding: 0 .35rem; border-radius: .4rem; }
+  .scr-all .psys.fill > div b { font-size: var(--minfs) !important; white-space: nowrap; } .scr-all .psys.fill em { letter-spacing: 0; gap: .2rem; } .scr-all .psys.fill em::before { width: .5rem; height: .5rem; }
+  .scr-all .psys.fill > .na { display: none; }
+  .scr-all :is(#power, #assists).tight em { font-size: 0 !important; gap: 0; order: 0; } }
+/* Status: one line each - name, value, state - and the place with its law under it */
+@container (max-height: 160px) {
+  .scr-all #cEvents .sgrid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); gap: 0; } .scr-all #cEvents .sgrid > div { display: flex; align-items: center; gap: .5rem; padding: 0; border: 0; background: none; border-radius: 0; }
+  .scr-all #cEvents .sgrid > div + div { border-top: 1px solid var(--line); } .scr-all #cEvents .sgrid :is(span, b) { font-size: var(--minfs); line-height: 1.1; } .scr-all #cEvents .sgrid span .ic { display: none; } .scr-all #cEvents .sgrid em { margin-left: auto; font-size: var(--minfs); line-height: 1.1; letter-spacing: 0; }
+  .scr-all #cEvents .sgrid .loc { grid-row: span 2; display: grid; grid-template-rows: 1fr 1fr; gap: 0; justify-items: start; align-items: center; } .scr-all #cEvents .loc span { display: none; } .scr-all #cEvents .sgrid .loc em { margin: 0; } }
+/* Weapons: the counters two beside each other, name and number on one line */
+@container (max-width: 250px) and (max-height: 155px) {
+  .scr-all .wstats { display: grid; grid-template-columns: 1fr 1fr; gap: .2rem; } .scr-all .wstats > div { flex-direction: row; justify-content: space-between; align-items: center; padding: 0 .4rem; border-radius: .4rem; } .scr-all .wstats .wf { grid-column: 1 / -1; }
+  .scr-all .wstats :is(.ic, .none) { display: none; } .scr-all .wstats :is(b, .wf b) { font-size: max(1rem, var(--minfs)); line-height: 1.3; } .scr-all .wstats .wf b { font-size: var(--minfs); }
+  .scr-all .weapon.kind { display: flex; gap: .2rem; padding: 0 .4rem; } .scr-all .weapon.kind .n { flex: 1; font-size: var(--minfs); line-height: 1.2; } .scr-all #weapons .weapon.kind .st { flex: none; font-size: 0 !important; gap: 0; }
+  .scr-all .weapons .big > div { flex-direction: row; justify-content: center; align-items: baseline; gap: .3rem; padding: 0 .2rem; } .scr-all .weapons .big :is(b, span) { font-size: var(--minfs); overflow: visible; } }
+/* Fuel and Health: name and number on one line over the bar */
+@container (max-height: 105px) { .scr-all .fuel { gap: .2rem; } .scr-all .fuel .boost { padding: 0 .4rem; border-radius: .4rem; grid-template-columns: minmax(0, 1fr); } .scr-all .fuel .fic { display: none; } .scr-all .fuel .fb { gap: 0; } .scr-all .fuel .gl :is(span, b) { font-size: var(--minfs); line-height: 1.1; } .scr-all .fuel .bar.tall { height: .45rem; }
+  .scr-all .vgrid { gap: .25rem; } .scr-all .vt { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: .05rem .15rem; padding: 0 .25rem; border-radius: .4rem; } .scr-all .vt :is(p, b) { font-size: var(--minfs); line-height: 1.1; } .scr-all .vt p { gap: .15rem; } .scr-all .vt .ic { width: 1em; height: 1em; } .scr-all .vt .bar { grid-column: 1 / -1; height: .4rem; } }
+/* Warning lamps: name and state close together */
+@container (max-height: 105px) { .scr-all #cLamps .lamp { gap: 0; line-height: 1.1; } .scr-all #cLamps .lamp em { letter-spacing: 0; gap: .15rem; } }
+/* Performance: a list - FPS, memory, then usage, temperature and power of the CPU and the GPU - in letters you can read */
+@container (max-height: 155px) and (max-width: 330px) { .scr-all #cPerf .pgrid { grid-template-columns: auto repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 0 .3rem; } .scr-all #cPerf .pgrid > div { padding: 0; border: 0; border-radius: 0; background: none; display: flex; justify-content: flex-end; align-items: center; }
+  .scr-all #cPerf .pgrid :is(b, span, small, .phd b, .pfps b) { font-size: var(--minfs); line-height: 1.1; margin: 0; } .scr-all #cPerf .pgrid :is(.bar, .ic, .phd small) { display: none; } .scr-all #cPerf .pgrid > div:nth-child(-n + 3) { grid-column: 1 / -1; justify-content: space-between; border-bottom: 1px solid var(--line); } .scr-all #cPerf .pgrid > div:nth-child(n + 4):not(.phd) span { display: none; } }
+/* Shields: no bars and no second "Shields" in the middle when the tiles are only two lines high */
+@container (max-height: 155px) { .scr-all .shgrid { gap: .2rem; } .scr-all .shgrid > div { padding: 0 .1rem; gap: 0; } .scr-all .shgrid :is(.bar, .shmid span) { display: none; } .scr-all .shgrid :is(span, b) { font-size: var(--minfs) !important; line-height: 1.1; } .scr-all .shgrid em { letter-spacing: 0; line-height: 1.1; gap: .2rem; } }
+/* Controls on a phone: the doors' two states get a wide button */
+@container (min-width: 300px) and (max-height: 170px) { .scr-all #cControls button b { font-size: var(--minfs); line-height: 1.1; } .scr-all #cControls button em { line-height: 1.1; letter-spacing: 0; } .scr-all #cControls button { padding: 0 .2rem; row-gap: 0; }
+  .scr-all #cControls .controls { grid-auto-flow: dense; } .scr-all #cControls button:is([data-act="doors"], [data-act="decoy"]) { grid-column: span 2; } }
 </style>
 </head>
 <body>
@@ -708,7 +778,7 @@ const scrStore = { get() { try { return localStorage.getItem("sm_screen") || "";
 const scrUrl = (location.search.match(/[?&](mfd|left|right|center|centre)(?=[&=]|$)/) || [])[1];
 let scr = scrUrl === "centre" ? "center" : scrUrl || scrStore.get(); if (!(scr in SCREENS)) scr = "";
 document.getElementById("viewLink").textContent = SCREENS[scr];
-if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.classList.add("scr-" + scr); document.title = "StarMaster " + SCREENS[scr]; }
+if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.classList.add("scr-" + scr); document.title = "StarMaster " + SCREENS[scr]; } else document.body.classList.add("scr-all");
 // v169: screens are DATA. A layout = pages (ship / foot / always); a page = a grid (columns + row weights per orientation:
 // land, port, and phone = portrait up to 600 px wide, falling back to port) and panels placed on it as [x, y, w, h] in grid
 // cells (1-based). Panels are the cards in the markup, by id; a card not on the shown page waits in a hidden stash so
@@ -721,7 +791,7 @@ const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(15, 1, 1
   ["fEnvCard", [6, 2, 5, 1], [6, 2, 5, 1], [1, 3, 3, 1]], ["fStatusCard", [11, 2, 5, 1], [11, 2, 5, 1], [4, 3, 3, 1]],
   ["fPerfCard", [1, 3, 10, 1], [1, 3, 15, 1], [1, 4, 6, 1]], ["fCtlCard", [11, 3, 5, 1], [1, 4, 15, 1], [1, 5, 6, 1]] ] };
 const LAYOUTS = {
-  "": { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, .78, 1.22), port: L(3, 1, 1, 1, 1), phone: L(2, ...ones(7)), panels: [
+  "": { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, .78, 1.22), port: L(3, 1, 1, 1, 1), phone: L(2, 1.18, .94, .87, 1.17, 1.18, 1.12, 1.13), panels: [
     ["cFuel", [1, 1, 1, 1], [2, 1, 1, 1], [1, 2, 1, 1]], ["cFlight", [2, 1, 1, 1], [1, 1, 1, 1], [1, 1, 2, 1]],
     ["cEvents", [3, 1, 1, 1], [2, 4, 1, 1], [2, 6, 1, 1]], ["cPilot", [4, 1, 1, 1], [3, 1, 1, 1], [2, 2, 1, 1]],
     ["cPower", [1, 2, 1, 1], [3, 2, 1, 1], [1, 4, 1, 1]], ["cLamps", [2, 2, 2, 1], [1, 2, 2, 1], [1, 3, 2, 1]],
@@ -738,9 +808,10 @@ const LAYOUTS = {
   right: { pages: [{ id: "main", when: "always", view: "rightView", land: L(6, 1.3, 1), port: L(2, 1.1, .5, .7, 1.7), panels: [
     ["cWeapons", [1, 1, 4, 1], [1, 1, 2, 1]], ["rCm", [5, 1, 2, 1], [1, 2, 2, 1]], ["cLamps", [1, 2, 3, 1], [1, 3, 2, 1]],
     ["mMfd", [4, 2, 3, 1], [1, 4, 2, 1]] ] }] },
-  mfd: { pages: [{ id: "main", when: "always", view: "mfdView", land: L(3, 1.3, 1), port: L(2, 1.35, 1, .8), panels: [
+  mfd: { pages: [{ id: "main", when: "always", view: "mfdView", land: L(3, 1.3, 1), port: L(2, 1.35, 1, .8), phone: L(2, .95, .75, 1.3), panels: [
     ["mPips", [1, 1, 2, 1], [1, 1, 2, 1]], ["mPower", [3, 1, 1, 1], [1, 2, 1, 1]], ["mShields", [1, 2, 1, 1], [2, 2, 1, 1]],
     ["mMfd", [2, 2, 2, 1], [1, 3, 2, 1]] ] }] } };
+const LOW_ROWS = [1.15, .87, 1.1];   // the default All-in-one on a low screen (a small tablet on its side): the cards with the most tiles get more of it
 const VIEWS = ["shipView", "footView", "mfdView", "leftView", "rightView"];
 const stash = document.createElement("div"); stash.id = "stash"; stash.hidden = true; document.body.appendChild(stash);
 let layout = LAYOUTS[scr] || LAYOUTS[""], designPage = null;   // v171: designPage = the page the Screen Designer shows
@@ -749,11 +820,11 @@ const layoutBucket = () => innerWidth > innerHeight ? "land" : innerWidth <= 600
 function applyLayout(onFoot) {
   layoutFoot = !!onFoot;
   const page = designPage || layout.pages.find(p => p.when === (onFoot ? "foot" : "ship")) || layout.pages.find(p => p.when === "always") || layout.pages[0];
-  const b = layoutBucket(), key = page.id + "/" + b; if (key === layoutKey) return; layoutKey = key;
+  const b = layoutBucket(), low = b === "land" && innerHeight < 700 && layout === LAYOUTS[""] && !designPage && page.when === "ship", key = page.id + "/" + b + low; if (key === layoutKey) return; layoutKey = key;
   const gi = { land: 0, port: 1, phone: 2 }[b], grid = page[b] || page.port || page.land, view = document.getElementById(page.view);
   VIEWS.forEach(v => { const el = document.getElementById(v); [...el.children].forEach(c => { if (c.classList.contains("card")) stash.appendChild(c); }); el.classList.toggle("hidden", v !== page.view); });
   view.style.gridTemplateColumns = "repeat(" + grid.cols + ", minmax(0, 1fr))";
-  view.style.gridTemplateRows = grid.rows.map(f => "minmax(0, " + f + "fr)").join(" ");
+  view.style.gridTemplateRows = (low ? LOW_ROWS : grid.rows).map(f => "minmax(0, " + f + "fr)").join(" ");
   page.panels.forEach(p => { const el = document.getElementById(p[0]); if (!el) return; const c = p[1 + gi] || p[2] || p[1];
     el.style.gridArea = c[1] + " / " + c[0] + " / span " + c[3] + " / span " + c[2]; view.appendChild(el); });
 }
@@ -798,14 +869,30 @@ const validLayout = o => !!o && Array.isArray(o.pages) && o.pages.length >= 1 &&
   && Array.isArray(p.panels) && p.panels.every(e => Array.isArray(e) && e.length >= 2 && e.length <= 4 && typeof e[0] === "string" && e.slice(1).every(okRect)));
 const designUrl = on => "./" + ((on || scr || demo) ? "?" + [demo ? "demo" : "", scr, on ? "design" : ""].filter(Boolean).join("&") : "");
 if (designing) { document.body.classList.add("designing"); document.documentElement.classList.add("designing"); }
-(location.protocol.startsWith("http") ? fetch("api/layouts", { cache: "no-store" }) : Promise.reject()).then(r => r.ok ? r.json() : {}).then(o => {
-  savedLayouts = o && typeof o === "object" && !Array.isArray(o) ? o : {};
+const readLayouts = () => fetch("api/layouts", { cache: "no-store" }).then(r => { if (!r.ok) throw new Error("no layouts"); return r.json(); }).then(o => o && typeof o === "object" && !Array.isArray(o) ? o : {});
+// something was saved: load it, unless it is what this page saved itself (its own save may show up in the stream before or after its answer)
+let saving = 0, comparing = false;
+function saveTheme(id) {
+  savedLayouts = Object.assign(clone(savedLayouts), { _theme: id }); saving++;
+  fetch("api/layouts", { method: "POST", headers: { "Content-Type": "application/json", "X-StarMaster": "layouts" }, body: JSON.stringify(savedLayouts) }).catch(() => {}).then(() => { saving--; });
+}
+function layoutsChanged(stamp) {
+  if (saving || comparing || !layoutsRead) return; comparing = true;
+  readLayouts().then(o => { if (saving) return; if (JSON.stringify(o) === JSON.stringify(savedLayouts)) layoutsStamp = stamp; else location.reload(); })
+    .then(() => { comparing = false; }, () => { setTimeout(() => { comparing = false; }, 2000); });
+}
+// a read that fails is tried again after 1 s, then 2, 4 ... at most every 30 s. Nothing is saved before the layouts are read: it would wipe them
+let layoutsRead = false, picked = null;   // picked: a theme chosen while still waiting
+const untilRead = wait => readLayouts().catch(() => { if (designing && !$("dzBar")) { const b = document.createElement("div"); b.id = "dzBar"; b.textContent = "Waiting for the saved layouts…"; document.body.appendChild(b); }
+  return new Promise(r => setTimeout(r, wait)).then(() => untilRead(Math.min(wait * 2, 30000))); });
+(location.protocol.startsWith("http") ? untilRead(1000) : Promise.reject()).then(o => {
+  savedLayouts = o; layoutsRead = true;
   const ip = savedLayouts._panels; vpPanels = {};
   if (ip && typeof ip === "object") Object.keys(ip).forEach(k => { const p = ip[k]; if (p && Array.isArray(p.widgets) && vpId(k) === k) vpPanels[k] = p; });
   vpBuild();
   if (validLayout(savedLayouts[scr])) { layout = savedLayouts[scr]; layoutKey = ""; applyLayout(layoutFoot); }
-  applyTheme(typeof savedLayouts._theme === "string" ? savedLayouts._theme : "orchid");
-}).catch(() => {}).then(() => { if (designing) startDesign(); });
+  if (picked) saveTheme(picked); else applyTheme(typeof savedLayouts._theme === "string" ? savedLayouts._theme : "orchid");
+}).catch(() => {}).then(() => { if (!designing) return; const b = $("dzBar"); if (b) b.remove(); startDesign(); });
 
 // v174: imported VerseMFD panels. Screen Designer > Add panel > Import a .vmfd file reads the panels in a VerseMFD panel
 // pack (a zip holding panels/<id>/panel.json, or a single panel.json) and keeps them in StarMaster (screens.json, "_panels"),
@@ -1175,9 +1262,7 @@ function startDesign() {
     Object.keys(THEMES).forEach(id => { const x = THEMES[id], b = document.createElement("button"); b.type = "button"; b.dataset.th = id; b.title = x[0];
       const dots = document.createElement("i"); [x[1], x[2] && x[2].length > 7 ? x[3] || x[1] : x[2], x[9], x[11]].forEach(c => { const d = document.createElement("b"); d.style.background = c; dots.appendChild(d); });
       b.appendChild(dots); b.append(x[0]); b.classList.toggle("cur", id === curTheme);
-      b.addEventListener("click", () => { applyTheme(id); const all = clone(savedLayouts); all._theme = id; savedLayouts = all;
-        if (location.protocol.startsWith("http")) fetch("api/layouts", { method: "POST", headers: { "Content-Type": "application/json", "X-StarMaster": "layouts" }, body: JSON.stringify(all) })
-          .then(r => { if (r.ok) layoutsStamp = null; }).catch(() => {}); });
+      b.addEventListener("click", () => { applyTheme(id); if (layoutsRead) saveTheme(id); else picked = id; });
       g.appendChild(b); }); }
   document.getElementById("viewLink").addEventListener("click", () => menu.classList.remove("hidden"));
   menu.addEventListener("click", ev => { if (ev.target === menu) menu.classList.add("hidden"); }); }
@@ -1340,6 +1425,22 @@ function showKeys(k) { if (demo) k = Object.assign({}, MFD_DEMO, k); document.qu
 function loadKeys() { if (/demo/.test(location.search)) { showKeys({ gear: { k: "N", ok: true }, vtol: { k: "K", ok: true }, lights: { k: "L", ok: true }, doors: { k: "Insert", ok: true }, ahud: { k: "Delete", ok: true }, mode: { k: "B", ok: true }, lamp: { k: "R Alt + L", ok: true }, visor: { k: "Left", ok: true }, decoy: { k: "H", ok: true }, noise: { k: "J", ok: true }, flashlight: { k: "T", ok: true }, helmet: { k: "R Alt + H", ok: true } }); return; }
   fetch("/api/keys").then(r => r.json()).then(showKeys).catch(() => {}); }
 loadKeys(); setInterval(loadKeys, 30000);
+// a state with a second detail, which goes first when there is no room for both
+const stateWords = (e, main, more, before) => { const s = document.createElement("span"), i = document.createElement("i"); i.textContent = more; s.append(...(before ? [i, main] : [main, i])); e.replaceChildren(s); };
+// Text that doesn't fit its place: states, labels and titles are marked for the stylesheet, figures get smaller (not below the smallest text size).
+// Only what has changed is measured, and what fits is left alone.
+const FIT_BOXES = ".fl, #shipChips, .shgrid, .pgrid", FIT_WORDS = "h2, em, .wstats span, .fl span", FIT_BIG = ".sgrid b, .fl b, .vt b, .hero b, .wstats b, .pgrid b, .controls button b";
+function fit() {
+  const at = " " + innerWidth + "x" + innerHeight + layoutKey, least = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--minfs")) || 11, cards = "main:not(.hidden) > .card";
+  const fresh = sel => [...document.querySelectorAll(sel)].filter(e => e.fitKey !== e.textContent + at).map(e => { delete e.dataset.fit; e.style.fontSize = ""; return e; }).filter(e => e.clientWidth && (e.fitKey = e.textContent + at));
+  const wide = e => e.scrollWidth > e.clientWidth + 1, high = e => e.scrollHeight > e.clientHeight + 1, low = e => high(e) || [...e.children].some(high), mark = (l, v) => l.forEach(e => { e.dataset.fit = v; });
+  const boxes = fresh(cards + " :is(" + FIT_BOXES + "), #cContract"), words = fresh(cards + " :is(" + FIT_WORDS + ")"), big = fresh(cards + " :is(" + FIT_BIG + ")");
+  mark(boxes.filter(e => low(e.id === "cContract" ? $("ctBox") : e)), 1); mark(words.filter(wide), 1); mark(words.filter(wide), 2);
+  const small = big.filter(wide); mark(small, 1);
+  small.filter(wide).map(e => [e, parseFloat(getComputedStyle(e).fontSize) * e.clientWidth / e.scrollWidth * .98]).forEach(([e, f]) => { e.style.fontSize = Math.max(least, f) + "px"; });
+  mark(small.filter(wide), 2); mark(fresh(cards + " .phd small").filter(high), 1);
+  boxes.filter(e => e.matches(".pgrid")).forEach(g => [...g.children].filter(high).forEach(e => { const b = e.querySelector("b"); b.style.fontSize = Math.max(least, parseFloat(getComputedStyle(b).fontSize) - 1.5 * (e.scrollHeight - e.clientHeight)) + "px"; }));
+}
 function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }
 
@@ -1357,7 +1458,8 @@ $("connPill").addEventListener("click", () => {
 });
 // v173: the telemetry fields this page was built for (StarMaster's built-in layouts). Anything else the game sends -
 // a newer build, e.g. 5.0 - is listed in the New game data panel (StarMaster now reads the layouts from the game itself).
-const SHOWN_V5 = ["vehicle.state.shields.level", "vehicle.state.shields.faces", "vehicle.state.health", "vehicle.state.master_mode.mode", "vehicle.state.master_mode.spooled", "vehicle.state.quantum_travel.spool_ratio", "vehicle.state.quantum_travel.calibration_ratio"];
+const SHOWN_V5 = ["vehicle.state.shields.level", "vehicle.state.shields.faces", "vehicle.state.health", "vehicle.state.master_mode.mode", "vehicle.state.master_mode.spooled", "vehicle.state.quantum_travel.spool_ratio", "vehicle.state.quantum_travel.calibration_ratio",
+  "actor.state.location.hierarchy", "actor.state.location.jurisdiction", "actor.state.location.armistice_zone", "actor.state.crime_stat", "game.state"];
 const KNOWN = new Set(SHOWN_V5.concat(["actor.state.tracked_contract","vehicle.state.name","vehicle.state.class_name","vehicle.state.manufacturer","vehicle.state.type","vehicle.state.lights_enabled","vehicle.state.doors.open_state","vehicle.state.doors.lock_state","vehicle.state.annunciators.pwr","vehicle.state.annunciators.wpn","vehicle.state.annunciators.thr","vehicle.state.annunciators.shld","vehicle.state.annunciators.cool","vehicle.state.annunciators.qdrv","vehicle.state.annunciators.radr","vehicle.state.annunciators.prox","vehicle.state.annunciators.hit","vehicle.state.annunciators.misl","vehicle.state.flight.state.is_landed","vehicle.state.flight.state.gear","vehicle.state.flight.state.vtol","vehicle.state.flight.state.transformation","vehicle.state.flight.settings.ifcs_coupled.enabled","vehicle.state.flight.settings.ifcs_coupled.active","vehicle.state.flight.settings.ifcs_esp.enabled","vehicle.state.flight.settings.ifcs_esp.active","vehicle.state.flight.settings.ifcs_gravity_compensation.enabled","vehicle.state.flight.settings.ifcs_gravity_compensation.active","vehicle.state.flight.settings.ifcs_g_safe.enabled","vehicle.state.flight.settings.ifcs_g_safe.active","vehicle.state.flight.settings.ifcs_cruise_mode.enabled","vehicle.state.flight.settings.ifcs_cruise_mode.active","vehicle.state.flight.settings.ifcs_spacebreak_enables_boost","vehicle.state.flight.settings.ifcs_speed_limiter.enabled","vehicle.state.flight.settings.ifcs_speed_limiter.active","vehicle.state.flight.settings.ifcs_proximity_assist.enabled","vehicle.state.flight.settings.ifcs_proximity_assist.active","vehicle.state.flight.settings.ifcs_proximity_assist_landing.enabled","vehicle.state.flight.settings.ifcs_proximity_assist_landing.active","vehicle.state.flight.settings.ifcs_stability.enabled","vehicle.state.flight.settings.ifcs_stability.active","vehicle.state.flight.settings.ifcs_core.enabled","vehicle.state.flight.settings.ifcs_core.active","vehicle.state.flight.settings.advanced_hud_enabled_scm","vehicle.state.flight.settings.advanced_hud_enabled_nav","vehicle.state.flight.settings.advanced_hud_labels","vehicle.state.flight.settings.course_prediction","vehicle.state.flight.settings.ifcs_wind_compensation.enabled","vehicle.state.flight.settings.ifcs_wind_compensation.active","vehicle.state.flight.settings.ifcs_g_safe_disabled_by_boost","vehicle.state.flight.settings.ifcs_command_behaviour.enabled","vehicle.state.flight.settings.ifcs_command_behaviour.active","vehicle.state.flight.settings.flight_light_amplification","vehicle.state.flight.instruments.speed","vehicle.state.flight.instruments.hydrogen_fuel","vehicle.state.flight.instruments.quantum_fuel","vehicle.state.flight.instruments.g_meter.current","vehicle.state.flight.instruments.g_meter.max","vehicle.state.flight.instruments.boost.engaged","vehicle.state.flight.instruments.boost.output","vehicle.state.flight.instruments.boost.reserves","vehicle.state.flight.instruments.boost.critical","vehicle.state.flight.instruments.altitude","vehicle.state.flight.instruments.radar_altitude","vehicle.state.flight.instruments.vertical_speed_indicator","vehicle.state.flight.instruments.atmospheric_density","vehicle.state.flight.instruments.heading","vehicle.state.power.powerplants","vehicle.state.power.engines","vehicle.state.power.weapons","vehicle.state.power.coolers","vehicle.state.power.life_support","vehicle.state.power.gravity_generators","vehicle.state.power.sensors","vehicle.state.power.shield_generators","vehicle.state.power.shield_emitters","weapons.settings.fallback_convergence_distance","weapons.settings.magnified_ui","weapons.settings.precision_lines","weapons.settings.staggered_fire","weapons.settings.use_lag_pips","weapons.settings.use_single_pips","weapons.settings.use_fading_pips","weapons.settings.gimbals_locked","weapons.preset_index","weapons.preset_name","weapons.weapons","weapons.countermeasures","events.events","actor.vitals.health.current","actor.vitals.health.max","actor.vitals.oxygen.current","actor.vitals.oxygen.max","actor.vitals.hunger.current","actor.vitals.hunger.max","actor.vitals.thirst.current","actor.vitals.thirst.max","actor.vitals.body_temperature.current","actor.vitals.body_temperature.max","actor.vitals.heart_rate","actor.vitals.gravity","actor.vitals.pressure","actor.vitals.intoxication_level","actor.state.locomotion","actor.state.crew_role","actor.state.seat_name","actor.state.uec_balance","actor.environment.external_temperature","actor.environment.ambient_radiation_rate","actor.environment.breathable_atmosphere","turret.light_amplification"]));
 const NOT_FRAMES = new Set(["connected", "status", "events", "perf", "time", "version", "layouts", "schema", "contract_main", "contract_hostiles"]);
 function newFields(d) {
@@ -1386,11 +1488,12 @@ function renderContract(d, word) {
   const st = (d.actor && d.actor.state) || {}, tc = st.tracked_contract, c = tc && tc.details, box = $("ctBox"); box.classList.toggle("idle", !c);
   $("ctGiver").textContent = c && c.giver_name || "";
   $("ctMain").textContent = c && d.contract_main || "";   // v224: from the game's log
-  if (!c) { $("ctTitle").textContent = !d.actor ? "--" : tc ? "Waiting for the contract's details" : "No contract tracked"; $("ctObj").textContent = d.actor && !tc ? "Track one in your mobiGlas and it shows here." : ""; return; }
+  if (!c) { $("ctTitle").textContent = !d.actor ? "--" : tc ? "Waiting for the contract's details" : "No contract tracked"; $("ctObj").classList.remove("count"); $("ctObj").textContent = d.actor && !tc ? "Track one in your mobiGlas and it shows here." : ""; return; }
   const done = Number(c.objectives_completed) || 0, all = Number(c.objectives_total) || 0, end = Number(c.ends_at_unix_ms) || 0, left = end - Date.now();
   $("ctTitle").textContent = c.title || "Contract"; $("ctObj").textContent = c.current_objective && c.current_objective.text || "";
   const ho = d.contract_hostiles;   // v225: counted from the game's log; how many are left is only known once the game marks them
-  if (ho) { const n = document.createElement("strong"); n.textContent = ho.left != null ? ho.left + " left" : ho.down + " killed"; $("ctObj").append(" ", n); }
+  if (ho) { const n = document.createElement("strong"); n.textContent = ho.left != null ? ho.left + " left" : ho.down + " killed"; const s = document.createElement("span"); s.textContent = $("ctObj").textContent + " "; $("ctObj").replaceChildren(s, n); }
+  $("ctObj").classList.toggle("count", !!ho);
   setBar("ctBar", all ? done / all : 0); word("ctDone", all && done >= all ? "good" : "", all ? done + " of " + all + " steps done" : "");
   word("ctTime", !end ? "" : left < 300000 ? "bad" : left < 900000 ? "warn" : "good", !end ? "" : left <= 0 ? "Time is up" : leftText(left));
 }
@@ -1400,7 +1503,7 @@ function render(d) {
   // StarMaster was updated while this page stayed open: load the new page (layout changes arrive without a manual reload)
   if (!demo && d.version && PAGE_VERSION.indexOf("__") !== 0 && d.version !== PAGE_VERSION) { location.reload(); return; }
   // v171: a layout was saved (on any device): load it - unless this page is the one designing
-  if (!designing && d.layouts != null) { if (layoutsStamp == null) layoutsStamp = d.layouts; else if (d.layouts !== layoutsStamp) { location.reload(); return; } }
+  if (!designing && d.layouts != null) { if (layoutsStamp == null) layoutsStamp = d.layouts; else if (d.layouts !== layoutsStamp) layoutsChanged(d.layouts); }
   const connected = !!d.connected;
   $("connDot").className = "dot " + (connected ? "on" : "bad");   // v167: red when the game is offline
   // v157: one word in the header; tap the pill to read the full reason
@@ -1424,12 +1527,13 @@ function render(d) {
     $("altLabel").textContent = ins.altitude != null ? "Altitude" : ins.radar_altitude != null ? "Above ground" : "Altitude";
     if (altV == null) { $("alt").textContent = "--"; $("altUnit").textContent = ""; $("altNote").textContent = "in space"; }
     else if (Math.abs(altV) >= 10000) { $("alt").textContent = num(altV / 1000, 1); $("altUnit").textContent = "km"; $("altNote").textContent = num(altV, 0) + " m"; }
-    else { $("alt").textContent = num(altV, 0); $("altUnit").textContent = "m"; $("altNote").textContent = ins.radar_altitude != null && ins.altitude != null ? num(ins.radar_altitude, 0) + " m above ground" : ""; }
+    else { $("alt").textContent = num(altV, 0); $("altUnit").textContent = "m"; $("altNote").textContent = ins.radar_altitude != null && ins.altitude != null ? num(ins.radar_altitude, 0) + " m AGL" : ""; }
+    $("altNote").title = "AGL: above ground level";
     const hdg = ((ins.heading || 0) % 360 + 360) % 360;
     $("heading").textContent = num(hdg, 0) + "°"; $("compass").textContent = ["N","NE","E","SE","S","SW","W","NW"][Math.round(hdg / 45) % 8];
     const vs = ins.vertical_speed_indicator;
     $("vsi").textContent = vs == null ? "--" : num(Math.abs(vs) < 0.05 ? 0 : vs, 1);
-    $("vsiDir").textContent = vs == null ? "m/s" : "m/s · " + (vs > 0.5 ? "▲ climbing" : vs < -0.5 ? "▼ descending" : "level");
+    $("vsiDir").textContent = vs == null ? "m/s" : "m/s " + (vs > 0.5 ? "▲ up" : vs < -0.5 ? "▼ down" : "level");
     const gc = g(ins, "g_meter.current") || 0, gmx = g(ins, "g_meter.max");
     $("gmeter").textContent = num(gc, 1); $("gMax").textContent = gmx ? "limit " + num(gmx, 1) + " G" : "limit --";
     const gf = gmx ? Math.abs(gc) / gmx : 0; setBar("gBar", gf); $("gBar").className = "bar" + (gf >= 0.9 ? " bad" : gf >= 0.7 ? " warn" : "");
@@ -1459,7 +1563,7 @@ function render(d) {
     const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
     $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
     $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");
-    $("nB").textContent = bo.engaged ? "engaged" + (bo.output ? " \u00b7 output " + pct(bo.output) : "") : bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
+    if (bo.engaged) stateWords($("nB"), "engaged", bo.output ? " \u00b7 output " + pct(bo.output) : ""); else $("nB").textContent = bo.critical ? "depleted" : br >= 0.995 ? "ready" : "recharging";
     const an = st.annunciators || {}, lamps = $("lamps"); lamps.textContent = "";
     { // v141: Shields card state - power (generators or emitters) + the SHLD lamp level (v197: only a major warning, 5-6; the minor 3-4 stayed on at 100 % shields)
       const pwS = st.power || null, onS = pwS ? powerOn(pwS, ["shield_generators", "shield_emitters"]) : null, lv = an.shld || 0, e = $("shState");
@@ -1487,7 +1591,7 @@ function render(d) {
       const m = document.createElement("em"); m.textContent = state ? cap(state) : ""; e.appendChild(b); e.appendChild(m); return e; };
     sc.appendChild(pill("Ship", fs.is_landed ? "Landed" : "Airborne", fs.is_landed ? "on" : "ready"));
     { const mm = st.master_mode; if (mm && mm.mode != null) { const m = String(mm.mode).toUpperCase(), w = /QUANT/.test(m) ? "Quantum" : /NAV/.test(m) ? "NAV" : /SCM/.test(m) ? "SCM" : String(mm.mode);   // v173: 5.0 master mode
-        sc.appendChild(pill("Mode", w + (mm.spooled ? " \u00b7 Spooled" : ""), /NAV|QUANT/.test(m) ? "on" : "ready")); } }
+        const e = pill("Mode", w, (/NAV|QUANT/.test(m) ? "on" : "ready") + " wide"); if (mm.spooled) stateWords(e.lastChild, w, " \u00b7 Spooled"); sc.appendChild(e); } }
     // v117: landing gear down (or coming down) while airborne -> red, flashing
     if (fs.gear) sc.appendChild(pill("Landing Gear", DEPLOY[fs.gear], !fs.is_landed && (fs.gear === 2 || fs.gear === 3) ? "alert" : fs.gear === 3 ? "on" : "ready"));
     // v152: some ships (e.g. the RSI Galaxy) report VTOL DEPLOYED (3) whatever its real state, and there is no other
@@ -1516,6 +1620,7 @@ function render(d) {
     ASSISTS.forEach(([k, l]) => { const a = se[k] || {}, e = document.createElement("div"); const avail = a.enabled || assistSeen[k]; e.className = a.active ? "on" : avail ? "" : "na";
       const m = document.createElement("em"); m.textContent = a.active ? "ON" : avail ? "OFF" : "N/A"; const b = document.createElement("b"); b.textContent = l;
       e.title = a.active ? "on" : avail ? "available, off" : "not available on this ship"; e.appendChild(m); e.appendChild(b); as.appendChild(e); });
+    ["power", "assists"].forEach(id => { const e = $(id); e.classList.remove("tight"); e.classList.toggle("tight", e.scrollHeight > e.clientHeight + 1); });
     const aOn = ASSISTS.filter(([k]) => (se[k] || {}).active).length, aAv = ASSISTS.filter(([k]) => (se[k] || {}).enabled || (se[k] || {}).active || assistSeen[k]).length;
     $("assistSub").textContent = g(st, "flight.settings") ? aOn + " of " + aAv + " on" : "";
   } else {
@@ -1538,7 +1643,7 @@ function render(d) {
   const isMsl = x => /missile|torpedo|\bmsl\b|^misl/i.test(nice(x.name || "") + " " + (realName(x.name) || ""));
   const wsAll = (w.weapons || []).filter(x => !isMsl(x)), msl = (w.weapons || []).filter(isMsl), nReady = wsAll.filter(x => x.ready_to_fire).length;
   $("wFire").textContent = d.weapons ? ((w.settings || {}).staggered_fire ? "Staggered" : "Linked") : "--";
-  $("wMisl").textContent = msl.length ? msl.filter(x => x.ready_to_fire).length + "/" + msl.length : "--";   // v141: always shown (placeholder until the game sends missiles)
+  $("wMisl").textContent = msl.length ? msl.filter(x => x.ready_to_fire).length + "/" + msl.length : "--"; $("wMislBox").classList.toggle("none", !msl.length);   // v141: always shown (placeholder until the game sends missiles)
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize), rowsFit = Math.max(1, Math.floor((wl.clientHeight + 0.35 * rem) / (1.8 * rem)));
   const cols = wsAll.length > rowsFit ? 2 : 1; wl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))"; wl.classList.toggle("two", cols === 2);
   wsAll.forEach(x => { const r = document.createElement("div"); r.className = "weapon";
@@ -1549,7 +1654,11 @@ function render(d) {
     const am = document.createElement("span"); am.className = "am"; am.textContent = "--"; am.title = "Ammo - not sent by the game yet"; r.appendChild(am);   // v141 placeholder
     const st = document.createElement("span"); st.className = "st " + (x.ready_to_fire ? "ready" : x.is_powered ? "pw" : ""); st.textContent = x.ready_to_fire ? "ready" : x.is_powered ? "powered" : "off"; r.appendChild(st);
     wl.appendChild(r); });
-  const groups = { length: Math.ceil(wsAll.length / cols) };   // rows needed, for the fit check below
+  // a phone has room for a few lines: one per type of gun, with a light for each gun
+  const kinds = new Map(), phoneList = wsAll.length > 1 && wl.clientWidth > 0 && wl.clientWidth < 220;
+  if (phoneList) { [...wl.children].forEach(r => { const n = r.querySelector(".n").textContent, k = kinds.get(n); if (k) k.append(r.querySelector(".st")); else { kinds.set(n, r); r.className = "weapon kind"; r.querySelector(".am").remove(); r.querySelector(".sz").remove(); } });
+    wl.replaceChildren(...kinds.values()); wl.style.gridTemplateColumns = ""; }
+  const groups = { length: phoneList ? kinds.size : Math.ceil(wsAll.length / cols) };   // rows needed, for the fit check below
   if (!wsAll.length) { const e = document.createElement("div"); e.className = "empty"; e.textContent = "No weapons reported."; wl.appendChild(e); }
   else if (groups.length * 1.6 * rem > wl.clientHeight + 1) {   // no room for every type's row: show a count instead (the page never scrolls)
     const ws = wsAll, ready = nReady; wl.textContent = "";
@@ -1564,7 +1673,8 @@ function render(d) {
     const camp = !!(g(cs, "flight.settings.flight_light_amplification") || g(d, "turret.light_amplification"));
     ctlState("gear", has && cf.gear ? DEPLOY[cf.gear] : "", !cf.is_landed && (cf.gear === 2 || cf.gear === 3) ? "alert" : cf.gear === 3 ? "on" : "");
     ctlState("lights", has ? (cs.lights_enabled ? "on" : "off") : "", cs.lights_enabled ? "on" : "");
-    ctlState("doors", has && (cd.open_state || cd.lock_state) ? [cd.open_state ? (cd.open_state === 1 ? "open" : "closed") : "", cd.lock_state ? (cd.lock_state === 2 ? "locked" : "unlocked") : ""].filter(Boolean).join(" \u00b7 ") : "", "");
+    { const open = has && cd.open_state ? (cd.open_state === 1 ? "open" : "closed") : "", lock = has && cd.lock_state ? (cd.lock_state === 2 ? "locked" : "unlocked") : "";
+      ctlState("doors", open || lock, ""); if (open && lock) document.querySelectorAll('.controls button[data-act="doors"] em').forEach(e => open === "closed" && lock === "locked" ? stateWords(e, lock, "closed \u00b7 ", true) : stateWords(e, open, " \u00b7 " + lock)); }   // a locked door is closed: that is the word to keep
     ctlState("lamp", has ? (camp ? "on" : "off") : "", camp ? "on" : "");
     ctlState("decoy", has && dec !== "--" ? dec + " left" : "", has && dec === 0 ? "alert" : "");
     ctlState("noise", has && noi !== "--" ? noi + " left" : "", has && noi === 0 ? "alert" : ""); }
@@ -1667,6 +1777,7 @@ function render(d) {
     word("fwLoco", dead || downed ? "bad" : as2.locomotion === 2 ? "warn" : "good", dead ? "respawn" : downed ? "need help" : as2.locomotion === 2 ? "in space" : as2.locomotion ? "walking" : "");
     $("fUec").textContent = as2.uec_balance != null ? Number(as2.uec_balance).toLocaleString() : "--";
   }
+  fit();
 }
 
 // v112: keep trying forever. While StarMaster reinstalls itself the server is gone for a few seconds; some browsers

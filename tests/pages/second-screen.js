@@ -200,10 +200,10 @@ test('themes', async (p, m, t) => {
 
 test('the power card shows the systems without a switch', async (p, m, t) => {
   const seen = () => p.run(() => [...document.querySelectorAll('#pwrInfo > div')].map(e => e.innerText.replace(/\s+/g, ' ').toUpperCase() + (e.className ? ' *' : ''))), at = async (power, state) => { await show(p, m, ship({ power, quantum_travel: state && { state } })); return seen(); };
-  await open(p, m, 'left'); t.eq(await at({ coolers: true, life_support: true }, 'IDLE'), ['COOLERS ON *', 'RADAR OFF', 'LIFE SUPPORT ON *', 'QUANTUM ON *'], 'what the game leaves out is off');
-  t.eq(await at({ sensors: true }, 'OFF'), ['COOLERS OFF', 'RADAR ON *', 'LIFE SUPPORT OFF', 'QUANTUM OFF'], 'the drive is off');
-  t.eq([(await at({}, 'TRAVELING'))[3], (await at({}, 'COOLDOWN'))[3], (await at({}, 'UNSPECIFIED'))[3], (await at({}, undefined))[3]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM --', 'QUANTUM --'], 'what the drive is doing');
-  t.eq(await at(undefined, undefined), ['COOLERS --', 'RADAR --', 'LIFE SUPPORT --', 'QUANTUM --'], 'nothing sent');
+  await open(p, m, 'left'); t.eq(await at({ coolers: true, life_support: true }, 'IDLE'), ['QUANTUM ON *', 'RADAR OFF', 'LIFE SUPPORT ON *', 'COOLERS ON *'], 'what the game leaves out is off');
+  t.eq(await at({ sensors: true }, 'OFF'), ['QUANTUM OFF', 'RADAR ON *', 'LIFE SUPPORT OFF', 'COOLERS OFF'], 'the drive is off');
+  t.eq([(await at({}, 'TRAVELING'))[0], (await at({}, 'COOLDOWN'))[0], (await at({}, 'UNSPECIFIED'))[0], (await at({}, undefined))[0]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM --', 'QUANTUM --'], 'what the drive is doing');
+  t.eq(await at(undefined, undefined), ['QUANTUM --', 'RADAR --', 'LIFE SUPPORT --', 'COOLERS --'], 'nothing sent');
   t.eq(await p.run(() => document.querySelectorAll('#pwrInfo button').length), 0, 'they are not buttons');
 });
 

@@ -382,12 +382,18 @@ namespace StarMaster {
     public static class ContractLog {
         sealed class Goal { public string Id, Text; public bool Open; }
         sealed class Job { public string Title = "", Kind = ""; public bool Over; public int Order; public List<Goal> Goals = new List<Goal>(); }
+        // v225: how many hostiles are down / left. The game never sends the number (its HUD only shows a percentage), but the log has one
+        // update per kill, and one marker per hostile once the game marks the last few.
+        sealed class Tally { public string Mission = "", Text = "", Flags = ""; public bool Whole, Over; public int Down, Order; public HashSet<string> Marks = new HashSet<string>(); public bool Marked; }
+        static readonly Dictionary<string, Tally> tallies = new Dictionary<string, Tally>();
+        static Tally TallyOf(string goal) { Tally t; if (!tallies.TryGetValue(goal, out t)) tallies[goal] = t = new Tally { Order = ++order }; return t; }
+        static bool Has(string flags, string f) { return ("|" + flags).IndexOf("|" + f + "|", StringComparison.Ordinal) >= 0; }
         const int MaxCatchUp = 64 * 1024 * 1024, MaxRead = 8 * 1024 * 1024;   // some logs grow to gigabytes
         static readonly object gate = new object();
         static readonly Dictionary<string, Job> jobs = new Dictionary<string, Job>();
         static int order, pendingLines; static string pending, file, stamp; static long pos;
 
-        public static void Reset() { lock (gate) { jobs.Clear(); order = 0; pending = null; pendingLines = 0; } }
+        public static void Reset() { lock (gate) { jobs.Clear(); tallies.Clear(); order = 0; pending = null; pendingLines = 0; } }
 
         static Job Of(string mission) { Job j; if (!jobs.TryGetValue(mission, out j)) jobs[mission] = j = new Job { Order = ++order }; return j; }
         static string Between(string s, string a, string b) {
@@ -406,6 +412,17 @@ namespace StarMaster {
                 if (s.IndexOf("<ObjectiveUpserted>", StringComparison.Ordinal) >= 0) {
                     string m = Between(s, "mission_id ", " "), o = Between(s, "objective_id ", " "), st = Between(s, " state ", " ");
                     if (m != "" && st != "" && st != "MISSION_OBJECTIVE_STATE_INPROGRESS") Close(m, o);
+                    if (m != "" && o != "" && st != "") {
+                        Tally t = TallyOf(o); string fl = Between(s, "flags=", " "); t.Mission = m; t.Over = st != "MISSION_OBJECTIVE_STATE_INPROGRESS";
+                        if (s.IndexOf(" created 1 ", StringComparison.Ordinal) >= 0) { t.Whole = true; t.Down = 0; }
+                        else if (Has(fl, "ShowProgress") && fl == t.Flags) t.Down++;   // the first one, and one that changes the flags, only sets it up
+                        t.Flags = fl;
+                    }
+                } else if (s.IndexOf("::UpdateActiveObjective>", StringComparison.Ordinal) >= 0) {
+                    string o = Between(s, " id=", ","); if (o != "") TallyOf(o).Text = Plain(Between(s, "[Text=", "]"));
+                } else if (s.IndexOf("ToPlayerDataBank>", StringComparison.Ordinal) >= 0 || s.IndexOf("FromPlayerDataBank>", StringComparison.Ordinal) >= 0) {
+                    string o = Between(s, "objectiveId[", "]"), k = Between(s, "MissionObjectiveMarker_", "["); if (o == "" || k == "") return;
+                    Tally t = TallyOf(o); if (s.IndexOf("::AddTo", StringComparison.Ordinal) >= 0) { t.Marks.Add(k); t.Marked = true; } else t.Marks.Remove(k);
                 } else if (s.IndexOf("contractDefinitionId[", StringComparison.Ordinal) >= 0) {
                     string m = Between(s, "missionId [", "]"), k = Between(s, "contractDefinitionId[", "]"); if (m != "" && k != "") Of(m).Kind = k;
                 }
@@ -422,16 +439,35 @@ namespace StarMaster {
             else if (kind == "Contract Complete" || kind == "Contract Failed" || kind == "Contract Withdrawn" || kind == "Contract Abandoned") Of(m).Over = true;
         }
 
+        static Job Pick(string kind, string title) {
+            Job best = null; bool bestKind = false;
+            foreach (Job j in jobs.Values) {
+                if (j.Over) continue;
+                bool k = !string.IsNullOrEmpty(kind) && j.Kind == kind; if (!k && (string.IsNullOrEmpty(title) || j.Title != title.Trim())) continue;
+                if (best == null || (k && !bestKind) || (k == bestKind && j.Order > best.Order)) { best = j; bestKind = k; }
+            }
+            return best;
+        }
+        // hostiles for the objective the telemetry names: down = killed so far (-1 = its start isn't in what we read),
+        // left = still alive (-1 = not known until the game marks them). False = nothing to show.
+        public static bool Hostiles(string kind, string title, string current, out int down, out int left) {
+            down = left = -1; current = (current ?? "").Trim(); if (current.IndexOf("hostile", StringComparison.OrdinalIgnoreCase) < 0) return false;
+            lock (gate) {
+                Job job = Pick(kind, title); if (job == null) return false; Tally best = null;
+                foreach (Tally t in tallies.Values) {
+                    Job j; if (t.Over || Has(t.Flags, "HiddenInUI") || !Has(t.Flags, "ShowProgress") || !string.Equals(t.Text, current, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (jobs.TryGetValue(t.Mission, out j) && j == job && (best == null || t.Order > best.Order)) best = t;
+                }
+                if (best == null) return false;
+                if (best.Whole) down = best.Down; if (best.Marked) left = best.Marks.Count;
+                return down >= 0 || left >= 0;
+            }
+        }
+
         // the newest objective still open in the tracked contract that isn't the one the telemetry already names; "" = none known
         public static string MainGoal(string kind, string title, string current) {
             lock (gate) {
-                Job best = null; bool bestKind = false;
-                foreach (Job j in jobs.Values) {
-                    if (j.Over) continue;
-                    bool k = !string.IsNullOrEmpty(kind) && j.Kind == kind; if (!k && (string.IsNullOrEmpty(title) || j.Title != title.Trim())) continue;
-                    if (best == null || (k && !bestKind) || (k == bestKind && j.Order > best.Order)) { best = j; bestKind = k; }
-                }
-                if (best == null) return "";
+                Job best = Pick(kind, title); if (best == null) return "";
                 for (int i = best.Goals.Count - 1; i >= 0; i--) {
                     Goal g = best.Goals[i];
                     if (!g.Open || g.Text == "" || g.Text.IndexOf("~mission(", StringComparison.Ordinal) >= 0 || g.Text.StartsWith("OPTIONAL", StringComparison.OrdinalIgnoreCase)) continue;
@@ -499,6 +535,12 @@ namespace StarMaster {
             return det == null ? "" : ContractLog.MainGoal(Str(det, "contract_id"), Str(det, "title"), Str(Sub(det, "current_objective"), "text"));
         }
 
+        internal static Dictionary<string, object> ContractHostiles(Dictionary<string, object> a) {
+            Dictionary<string, object> det = Sub(Sub(Sub(a, "state"), "tracked_contract"), "details"); int down, left;
+            if (det == null || !ContractLog.Hostiles(Str(det, "contract_id"), Str(det, "title"), Str(Sub(det, "current_objective"), "text"), out down, out left)) return null;
+            Dictionary<string, object> r = new Dictionary<string, object>(); if (down >= 0) r["down"] = (long)down; if (left >= 0) r["left"] = (long)left; return r;
+        }
+
         public static void OnMessage(Dictionary<string, object> m) {
             int now = Environment.TickCount;
             lock (gate) {
@@ -538,7 +580,7 @@ namespace StarMaster {
                 // a frame kind the game stops sending (e.g. the vehicle once you leave the seat) drops out after a few seconds
                 if (Fresh(tVehicle, 2500)) o["vehicle"] = vehicle;
                 if (Fresh(tWeapons, 2500)) o["weapons"] = weapons;
-                if (Fresh(tActor, 4000)) { o["actor"] = actor; string main = ContractMain(actor); if (main != "") o["contract_main"] = main; }
+                if (Fresh(tActor, 4000)) { o["actor"] = actor; string main = ContractMain(actor); if (main != "") o["contract_main"] = main; Dictionary<string, object> hc = ContractHostiles(actor); if (hc != null) o["contract_hostiles"] = hc; }
                 if (turret != null && Fresh(tFrame, 3000)) o["turret"] = turret;
                 if (Fresh(tPerf, 5000)) o["perf"] = perf;
                 foreach (KeyValuePair<string, object> kv in extra) if (!o.ContainsKey(kv.Key) && Fresh(tExtra[kv.Key], 4000)) o[kv.Key] = kv.Value;

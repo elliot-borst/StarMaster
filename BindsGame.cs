@@ -183,9 +183,12 @@ namespace StarMaster {
         public static string Places(string section) { string x; return Where.TryGetValue(section, out x) ? x.Split(':')[0] : ""; }
         public static bool Judged(string section) { return Where.ContainsKey(section); }
 
+        // The jump request sits with the flight controls, but only does something in NAV mode
+        static string Listens(BindAction a) { string x; return a.Name == "v_toggle_jump_request" ? "S:NAV" : Where.TryGetValue(a.Section, out x) ? x : null; }
+
         // null = never active together; "" = whenever they are; else the operator mode it takes
-        public static string Together(string a, string b) {
-            string x, y; if (!Where.TryGetValue(a, out x) || !Where.TryGetValue(b, out y)) return null;
+        static string Together(BindAction a, BindAction b) {
+            string x = Listens(a), y = Listens(b); if (x == null || y == null) return null;
             string[] p = (x + ":").Split(':'), q = (y + ":").Split(':');
             if (p[0].IndexOfAny(q[0].ToCharArray()) < 0 || (p[1].Length > 0 && q[1].Length > 0 && p[1] != q[1])) return null;
             return p[1].Length > 0 ? p[1] : q[1];
@@ -209,7 +212,7 @@ namespace StarMaster {
         // null = no clash; otherwise the operator mode it needs ("" = always)
         public static string Clash(BindGame g, LiveBind a, LiveBind b) {
             if (a.In.Key != b.In.Key || a.Action.Name == b.Action.Name) return null;   // the same action in two sections is not two things
-            string mode = Together(a.Action.Section, b.Action.Section); if (mode == null) return null;
+            string mode = Together(a.Action, b.Action); if (mode == null) return null;
             BindMode x = Timing(g, a), y = Timing(g, b);
             if (x.Taps != y.Taps || IsTap(x) && y.Long >= x.Short || IsTap(y) && x.Long >= y.Short) return null;   // never from the same press
             if (Named(a, "tap") && Named(b, "hold") || Named(a, "hold") && Named(b, "tap")) return null;

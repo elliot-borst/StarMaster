@@ -92,7 +92,7 @@ namespace StarMaster {
         static string Title(BindAction a) { return string.IsNullOrEmpty(a.Label) ? a.Name : a.Label; }
         static string Id(BindAction a) { return a.Section + ":" + a.Name; }
         static string Way(BindGame g, LiveBind b) { return b.In.Show + " [" + BindRules.How(g, b) + (b.IsDefault ? ", game default" : "") + "]"; }
-        static string Line(BindGame g, LiveBind b) { return Way(g, b) + " " + Title(b.Action) + " (" + g.SectionLabel(b.Action.Section) + ") - " + Id(b.Action); }
+        static string Line(BindGame g, LiveBind b) { string m = BindRules.ModeOf(b.Action); return Way(g, b) + " " + Title(b.Action) + " (" + g.SectionLabel(b.Action.Section) + (string.IsNullOrEmpty(m) ? "" : ", only in " + m + " mode") + ") - " + Id(b.Action); }
         static string Head(BindGame g, PlayerBinds p) {
             return "Star Citizen " + g.Channel + (g.Version == null ? "" : " " + g.Version.Major + "." + g.Version.Minor) + (p.HasFile ? "" : ". The player has no saved binds here yet, so these are the game's defaults") + ".\n";
         }

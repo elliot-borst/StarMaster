@@ -100,6 +100,9 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
 #info h2{margin:0;font-size:17px;line-height:1.3}
 #info .pad{padding:14px}
 #info .sub{color:var(--faint);font-size:13px;margin-top:2px}
+#info .how{display:inline-block;border:1px solid var(--line2);border-radius:6px;padding:0 6px;margin-right:7px;color:var(--text);font-size:12px}
+#info h3.mode{margin:18px 0 0;font-size:13px;font-weight:600;color:var(--accent)}#info h3.mode+.bind{margin-top:6px}
+#top select.set{border-color:var(--accent);color:var(--accent)}
 #info p{overflow-wrap:anywhere;margin:10px 0;color:var(--dim)}
 .bind{border:1px solid var(--line);border-radius:10px;padding:9px 11px;margin-top:9px;background:var(--card2)}
 .bind.bad{border-color:var(--warn)}
@@ -169,10 +172,13 @@ const store = { get(k, d) { try { return JSON.parse(localStorage.getItem('sm_ed_
 
 // ---- what we know -----------------------------------------------------------------------------
 const PLACES = [['', 'Everything'], ['S', 'Ship'], ['T', 'Turret'], ['G', 'Ground'], ['F', 'On foot'], ['E', 'EVA']];
-const HOW = { press: 'Press', tap: 'Tap', delayed_press: 'Hold', double_tap: 'Double tap' };
+// The modes a player can be in, and the names for what an action needs: "NAV" is any of the NAV ones, "SCN" is scanning in either
+const MODES = ['NAV QTM', 'NAV FLT', 'NAV SCN', 'SCM GUN', 'SCM MSL', 'SCM SCN', 'mining', 'salvage'], NEEDS = ['NAV', 'NAV QTM', 'SCM GUN', 'SCM MSL', 'SCN', 'mining', 'salvage', 'tractor beam'];
+const modeName = m => m === 'SCN' ? 'NAV SCN and SCM SCN' : m.replace(/^[a-z]/, c => c.toUpperCase());
+const HOW = { hold: 'Hold', 'double tap': 'Double tap', press: 'Press', tap: 'Tap', delayed_press: 'Hold', double_tap: 'Double tap' };
 const G = { ready: false }, V = { binds: [], clashes: [], dead: [] };
 let changes = [], undo = [], redo = [], sel = null, cap = null, devs = {}, busy = 0, arrange = false, dragging = false;
-let place = store.get('place', 'S'), tab = store.get('view', 'sticks'), query = '', onlyFree = false; const open = new Set();
+let place = store.get('place', 'S'), mode = store.get('mode', ''), tab = store.get('view', 'sticks'), query = '', onlyFree = false; const open = new Set();
 
 async function api(path, body) {
   let r, j;
@@ -187,7 +193,7 @@ const load = (channel, source) => turn(async () => { $('main').inert = true; try
 async function open1(channel, source) {
   const q = new URLSearchParams(); if (channel) q.set('channel', channel); if (source) q.set('source', source);
   const j = await api('/api/editor/open?' + q); busy++; Object.assign(G, j, { ready: true, stale: false });
-  G.act = j.actions.map(([s, name, label, desc, mode, defs], i) => ({ i, s, sec: j.sections[s], section: j.sections[s][0], name, label: label || name, named: !!label, desc, mode, defs, text: (label + ' ' + name.replace(/_/g, ' ') + ' ' + name).toLowerCase(), all: (desc + ' ' + j.sections[s][1]).toLowerCase() }));
+  G.act = j.actions.map(([s, name, label, desc, mode, defs, needs], i) => ({ i, s, needs, sec: j.sections[s], section: j.sections[s][0], name, label: label || name, named: !!label, desc, mode, defs, text: (label + ' ' + name.replace(/_/g, ' ') + ' ' + name).toLowerCase(), all: (desc + ' ' + j.sections[s][1]).toLowerCase() }));
   G.byId = new Map(G.act.map(a => [a.section + ':' + a.name, a]));
   changes = []; undo = []; redo = []; sel = null; store.set('channel', G.channel); store.set('source', G.source); view(j); draw(true);
   const d = store.get('draft'); if (d && d.channel === G.channel && d.source === G.source && d.hash === G.hash) { changes = d.changes; if (await refresh()) toast('Your unsaved changes are back.'); else { changes = []; draft(); } }
@@ -202,7 +208,10 @@ function view(j) {
 }
 // the same physical input, however it is written: mouse and keyboard are one group, order in a combination doesn't matter
 const norm = s => { const m = /^(\w\w)(\d+)_(.*)$/.exec(s) || ['', '', '', s]; return (m[1] === 'mo' ? 'kb' : m[1]) + m[2] + '_' + m[3].toLowerCase().split('+').map(x => x.trim()).sort().join('+'); };
-const inPlace = a => !place || !a.sec[2] || a.sec[2].includes(place) || place === 'E' && a.sec[2].includes('Z');   // Z = holding on to a surface in zero g: part of EVA to a player
+const hasModes = () => place === 'S' || place === 'T';
+const inMode = a => !mode || !hasModes() || place === 'T' && /^NAV (QTM|FLT)$/.test(mode) || !a.needs || a.needs === mode || a.needs === 'NAV' && mode.startsWith('NAV') || a.needs === 'SCN' && mode.endsWith(' SCN');   // what works in every mode is always shown
+const everywhere = () => { place = ''; mode = ''; store.set('mode', ''); };
+const inPlace = a => inMode(a) && (!place || !a.sec[2] || a.sec[2].includes(place) || place === 'E' && a.sec[2].includes('Z'));   // Z = holding on to a surface in zero g: part of EVA to a player
 
 // ---- changing binds ------------------------------------------------------------------------------
 const slot = d => d === 'mo' ? 'kb' : d;
@@ -355,7 +364,8 @@ function drawTop() {
   const n = changes.length, prof = G.source === 'profile', off = G.running && !(prof && n), todo = n || prof && V.pending;
   const pickCh = h('select', { 'aria-label': 'Game version', onchange: e => { const v = e.target.value; leave(() => load(v, G.source), () => e.target.value = G.channel); } }, G.channels.map(([c, v]) => h('option', { value: c, selected: c === G.channel }, c + (v ? ' ' + v : ''))));
   const src = G.hasProfile && h('select', { 'aria-label': 'What to edit', onchange: e => { const v = e.target.value; leave(() => load(G.channel, v), () => e.target.value = G.source); } }, [['profile', 'My profile'], ['game', 'In the game now']].map(([v, t]) => h('option', { value: v, selected: v === G.source }, t)));
-  $('top').replaceChildren(h('h1', {}, 'Bindings'), pickCh, src || '', seg(PLACES, place, k => { place = k; store.set('place', k); draw(); }, 'Where'), h('div', { cls: 'gap' }),
+  $('top').replaceChildren(h('h1', {}, 'Bindings'), pickCh, src || '', seg(PLACES, place, k => { place = k; store.set('place', k); draw(); }, 'Where'),
+    hasModes() ? h('select', { 'aria-label': 'Mode', title: 'Show what works in one mode', cls: mode ? 'set' : '', onchange: e => { mode = e.target.value; store.set('mode', mode); draw(); } }, [['', 'All modes'], ...(place === 'T' ? MODES.filter(m => !/^NAV (QTM|FLT)$/.test(m)) : MODES).map(m => [m, modeName(m)])].map(([v, t]) => h('option', { value: v, selected: v === mode }, t))) : '', h('div', { cls: 'gap' }),
     h('button', { cls: V.clashes.length ? '' : 'plain', style: V.clashes.length ? 'color:var(--warn)' : '', onclick: () => { sel = { clashes: 1 }; phone('info'); draw(); } }, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'),
     h('button', { cls: 'plain', title: 'Undo (Ctrl+Z)', 'aria-label': 'Undo', disabled: !undo.length, onclick: () => step(true) }, '\u21b6'), h('button', { cls: 'plain', title: 'Redo (Ctrl+Y)', 'aria-label': 'Redo', disabled: !redo.length, onclick: () => step(false) }, '\u21b7'),
     h('button', { cls: todo && !off ? 'go' : '', disabled: !todo || off, title: !todo ? V.cantReach || G.channel + ' has all of this.' : off ? 'Star Citizen writes its binds file when it exits, so it has to be closed first.' : G.running ? 'Star Citizen is open, so this only goes to your profile for now.' : n ? count(n, 'change', 'changes') : count(V.pending, 'bind', 'binds') + ' in ' + G.channel + ' not up to date with your profile yet', onclick: () => save() },
@@ -382,7 +392,7 @@ function drawList() {
     if (o) for (const a of l) { if (++shown > 200) break; out.push(h('button', { cls: 'act' + (sel && sel.act === a ? ' on' : ''), onclick: () => { sel = { act: a }; phone('info'); draw(); } }, a.label, h('div', { cls: 'chips' }, (V.byAct.get(a) || []).map(chip)))); }
   }
   if (shown > 200) out.push(h('div', { cls: 'note' }, 'More match. Type another word to narrow it.'));
-  const top = $('list').scrollTop; $('list').replaceChildren(...(out.length ? out : [h('div', { cls: 'note' }, 'Nothing matches here.' + (place ? ' Try \u201cEverything\u201d at the top.' : ''))])); $('list').scrollTop = top;
+  const top = $('list').scrollTop; $('list').replaceChildren(...(out.length ? out : [h('div', { cls: 'note' }, 'Nothing matches here.' + (mode && hasModes() ? ' Try \u201cAll modes\u201d at the top.' : place ? ' Try \u201cEverything\u201d at the top.' : ''))])); $('list').scrollTop = top;
 }
 
 // ---- the middle: sticks, or a keyboard / gamepad list
@@ -404,11 +414,11 @@ function drawMid(fit) {
 }
 function labels(key) {   // what one input does, in the chosen place
   const l = (V.byKey.get(key) || []).filter(b => inPlace(b.a)), named = [...new Set(l.filter(b => b.a.named || l.length === 1).map(b => b.a.label))];
-  return { l, text: named.join(' \u00b7 ') || (l.length ? count(l.length, 'internal action', 'internal actions') : '') };
+  return { l, text: named.join(' \u00b7 ') || (l.length ? count(l.length, 'internal action', 'internal actions') : ''), tip: l.filter(b => b.a.named || l.length === 1).map(b => (b.a.needs ? modeName(b.a.needs) + ', ' : '') + HOW[b.how].toLowerCase() + ': ' + b.a.label).join('\n') };
 }
 function keyRow(s, g, [input, t]) {
-  const key = norm('js' + s[0] + '_' + input), { l, text } = labels(key), m = /^button(\d+)$/.exec(input);
-  return h('button', { cls: 'key' + (l.some(x => x.bad.length) ? ' bad' : '') + (sel && sel.key === key ? ' on' : ''), 'data-key': key, title: text, onclick: () => pick(key, 'js' + s[0] + '_' + input) },
+  const key = norm('js' + s[0] + '_' + input), { l, text, tip } = labels(key), m = /^button(\d+)$/.exec(input);
+  return h('button', { cls: 'key' + (l.some(x => x.bad.length) ? ' bad' : '') + (sel && sel.key === key ? ' on' : ''), 'data-key': key, title: tip || text, onclick: () => pick(key, 'js' + s[0] + '_' + input) },
     h('b', {}, { up: '\u25b2', down: '\u25bc', left: '\u25c0', right: '\u25b6' }[t] || (m ? m[1] : { x: 'X', y: 'Y', z: 'Z', rotx: t ? '\u2194\ufe0e' : 'RX', roty: t ? '\u2195\ufe0e' : 'RY', rotz: '\u21bb' }[input] || input)), h('span', { cls: !text ? 'none' : l.every(x => x.def) ? 'def' : '' }, text || (t ? t : '\u2013')));
 }
 function drawStick(s) {
@@ -433,7 +443,7 @@ function drawStick(s) {
     pic.querySelectorAll('.ctl').forEach(e => {
       const list = e.dataset.i.split(' '), keys = list.map(x => norm('js' + s[0] + '_' + x)), acts = keys.map(k => labels(k)); e.dataset.keys = keys.join(' ');
       e.classList.toggle('on', !!sel && keys.includes(sel.key)); e.classList.toggle('bad', acts.some(a => a.l.some(x => x.bad.length))); e.classList.toggle('free', !acts.some(a => a.text));
-      const ti = document.createElementNS(e.namespaceURI, 'title'); ti.textContent = list.map((x, n) => pretty('js' + s[0] + '_' + x) + ': ' + (acts[n].text || 'nothing')).join('\n'); e.append(ti);
+      const ti = document.createElementNS(e.namespaceURI, 'title'); ti.textContent = list.map((x, n) => pretty('js' + s[0] + '_' + x) + (acts[n].tip ? '\n' + acts[n].tip : ': ' + (acts[n].text || 'nothing'))).join('\n'); e.append(ti);
       e.addEventListener('click', () => { const n = (keys.indexOf(sel && sel.key) + 1) % keys.length; pick(keys[n], 'js' + s[0] + '_' + list[n]); });
     });
   }
@@ -513,17 +523,24 @@ function bindCard(b, byInput) {
   const cur = b.mode || '', opts = [['', 'As the game does it (' + b.a.mode.replace(/_/g, ' ') + ')'], ...G.modes.map(m => [m, HOW[m]])]; if (cur && !opts.some(o => o[0] === cur)) opts.push([cur, cur.replace(/_/g, ' ')]);
   return h('div', { cls: 'bind' + (b.bad.length ? ' bad' : '') },
     h('div', { cls: 't' }, h('button', { cls: 'name', onclick: () => { sel = byInput ? { act: b.a } : { key: b.key, input: b.input }; draw(); } }, byInput ? b.a.label : pretty(b.input)), h('button', { cls: 'plain', title: 'Remove this bind', 'aria-label': 'Remove ' + b.a.label + ' from ' + pretty(b.input), onclick: () => remove(b) }, '\u2715')),
-    h('div', { cls: 'sub' }, (byInput ? b.a.sec[1] : bare(b.input.slice(4), b.dev)) + (b.def ? ' \u00b7 game default' : '')),
+    h('div', { cls: 'sub' }, h('span', { cls: 'how' }, HOW[b.how]), !byInput && b.a.needs ? modeName(b.a.needs) + ' \u00b7 ' : '', (byInput ? b.a.sec[1] : bare(b.input.slice(4), b.dev)) + (b.def ? ' \u00b7 game default' : '')),
     h('div', { cls: 'r' }, h('select', { 'aria-label': 'How to press', onchange: e => change([edit(b.a, b.dev, b.input, e.target.value)]) }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)))),
     b.bad.map(([o, m]) => h('div', { cls: 'warn' }, 'The same press also does \u201c' + o.a.label + '\u201d' + (m ? ' in ' + m + ' mode' : '') + '.')));
+}
+// One input's binds under the mode they work in
+function byMode(l) {
+  const groups = new Map();
+  for (const b of l) { const w = b.a.sec[2], n = b.a.needs ? modeName(b.a.needs) : b.a.needs == null ? 'Not known when' : /[ST]/.test(w) ? 'Any mode' : { G: 'Ground', F: 'On foot' }[w] || 'EVA'; (groups.get(n) || groups.set(n, []).get(n)).push(b); }
+  const order = [...NEEDS.map(modeName), 'Any mode'], at = n => order.includes(n) ? order.indexOf(n) : 99;
+  return [...groups].sort((a, b) => at(a[0]) - at(b[0])).map(([n, x]) => [h('h3', { cls: 'mode' }, n), x.map(b => bindCard(b, true))]);
 }
 function drawInfo() {
   document.body.classList.toggle('picked', !!sel);
   const out = []; const p = $('detail');
   if (sel && sel.key) {
     const all = V.byKey.get(sel.key) || [], here = all.filter(b => inPlace(b.a)), rest = all.length - here.length, _ = here.sort((a, b) => b.a.named - a.a.named), m = /^js(\d+)_(.+)$/.exec(sel.input), s = m && G.sticks.find(x => x[0] == m[1]), g = s && spotOf(s, m[2]);
-    out.push(shut(), h('h2', {}, pretty(sel.input)), h('div', { cls: 'sub mono' }, sel.input), here.length ? here.map(b => bindCard(b, true)) : h('p', {}, 'Nothing is on this' + (place ? ' here' : '') + '.'));
-    if (rest) out.push(h('button', { cls: 'plain big', onclick: () => { place = ''; draw(); } }, count(rest, 'more thing', 'more things') + ' elsewhere. Show everything'));
+    out.push(shut(), h('h2', {}, pretty(sel.input)), h('div', { cls: 'sub mono' }, sel.input), here.length ? byMode(here) : h('p', {}, 'Nothing is on this' + (mode && hasModes() ? ' in ' + modeName(mode) : place ? ' here' : '') + '.'));
+    if (rest) out.push(h('button', { cls: 'plain big', onclick: () => { everywhere(); draw(); } }, count(rest, 'more thing', 'more things') + ' elsewhere. Show ' + (rest === 1 ? 'it' : 'them')));
     out.push(h('button', { cls: 'go big', onclick: () => chooseAction(sel.input) }, 'Add an action here'));
     if (g && g.id === 'a1') out.push(h('p', {}, 'This mini stick has two modes, and clicking it in switches between them. As arrows it works like four buttons. As a smooth stick (\u2194\ufe0e and \u2195\ufe0e) it matters how far you push, and a small light on the stick turns red. That is VKB\u2019s standard setup: the click only switches modes, so the game never sees it and nothing can be bound to it.'));
     if (g) out.push(h('button', { cls: 'plain big', onclick: () => rename(s, g) }, 'Rename this control'));
@@ -536,10 +553,10 @@ function drawInfo() {
     out.push(h('div', { cls: 'sub mono', style: 'margin-top:14px;word-break:break-all' }, a.section + ':' + a.name));
   } else if (sel && sel.clashes) {
     out.push(shut(), h('h2', {}, V.clashes.length ? count(V.clashes.length, 'clash', 'clashes') : 'No clashes'), h('p', {}, V.clashes.length ? 'One press does two different things at the same time. To fix one, move or remove either action, or make one a tap and the other a hold. Some you may want to keep.' : 'No press does two different things at once.'),
-      V.clashes.map(c => h('div', { cls: 'bind bad' }, h('div', { cls: 't' }, h('button', { cls: 'name', onclick: () => { sel = { key: c.a.key, input: c.a.input }; if (!inPlace(c.a.a) || !inPlace(c.b.a)) place = ''; draw(); } }, pretty(c.a.input))), h('div', { cls: 'sub' }, c.a.a.label + ' (' + c.a.how + ')'), h('div', { cls: 'sub' }, c.b.a.label + ' (' + c.b.how + ')'), c.mode ? h('div', { cls: 'sub' }, 'Only in ' + c.mode + ' mode') : '')));
+      V.clashes.map(c => h('div', { cls: 'bind bad' }, h('div', { cls: 't' }, h('button', { cls: 'name', onclick: () => { sel = { key: c.a.key, input: c.a.input }; if (!inPlace(c.a.a) || !inPlace(c.b.a)) everywhere(); draw(); } }, pretty(c.a.input))), h('div', { cls: 'sub' }, c.a.a.label + ' (' + c.a.how + ')'), h('div', { cls: 'sub' }, c.b.a.label + ' (' + c.b.how + ')'), c.mode ? h('div', { cls: 'sub' }, 'Only in ' + c.mode + ' mode') : '')));
   } else out.push(h('h2', {}, 'Your binds'), h('p', {}, 'Press a button on your stick, or click one, to see what it does. Or find an action on the left and bind it.'), h('p', {}, G.source === 'profile' ? 'You are editing your profile. Save to game keeps it, puts it in ' + G.channel + ', and backs up what was there. Star Citizen has to be closed.' : 'You are editing the game\u2019s own binds. Saving needs the game closed, and keeps a backup.'));
   if (!sel && V.dead.length) out.push(...deadBinds());
-  const same = p.dataset.sel === JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]), t = p.scrollTop; p.dataset.sel = JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]); p.replaceChildren(h('div', { cls: 'pad' }, out.flat().filter(Boolean))); p.scrollTop = same ? t : 0;
+  const same = p.dataset.sel === JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]), t = p.scrollTop; p.dataset.sel = JSON.stringify([sel && sel.key, sel && sel.act && sel.act.i]); p.replaceChildren(h('div', { cls: 'pad' }, out.flat(3).filter(Boolean))); p.scrollTop = same ? t : 0;
 }
 // Binds for actions this version of the game doesn't have where the file has them: usually left from before a patch moved them
 function deadBinds() {

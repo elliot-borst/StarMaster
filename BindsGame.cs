@@ -171,12 +171,12 @@ namespace StarMaster {
     // Which binds really clash: one press doing two different things at the same time
     public static class BindRules {
         // Where a section listens (S ship, T turret, G ground vehicle, F on foot, E EVA, Z holding on in zero g) and, after ":", the operator mode
-        // it needs. Sections that aren't here (menus, map, emotes, cameras ...) are never judged, and the tools say so.
+        // it needs, by the game's names: NAV has QTM, FLT and SCN, SCM has GUN, MSL and SCN ("SCN" = either, "NAV" = all three). Sections that aren't here (menus, map, emotes, cameras ...) are never judged, and the tools say so.
         static readonly Dictionary<string, string> Where = new Dictionary<string, string> {
             { "seat_general", "STG" }, { "vehicle_mfd", "STG" }, { "spaceship_general", "S" }, { "spaceship_view", "S" }, { "spaceship_movement", "S" },
-            { "spaceship_docking", "S" }, { "spaceship_quantum", "S:NAV" }, { "spaceship_targeting", "ST" }, { "spaceship_targeting_advanced", "ST" },
+            { "spaceship_docking", "S" }, { "spaceship_quantum", "S:NAV QTM" }, { "spaceship_targeting", "ST" }, { "spaceship_targeting_advanced", "ST" },
             { "spaceship_target_hailing", "S" }, { "spaceship_radar", "ST" }, { "spaceship_defensive", "S" }, { "spaceship_power", "S" }, { "spaceship_hud", "S" },
-            { "spaceship_weapons", "ST:guns" }, { "spaceship_missiles", "ST:missile" }, { "spaceship_scanning", "ST:scanning" }, { "spaceship_mining", "ST:mining" },
+            { "spaceship_weapons", "ST:SCM GUN" }, { "spaceship_missiles", "ST:SCM MSL" }, { "spaceship_scanning", "ST:SCN" }, { "spaceship_mining", "ST:mining" },
             { "spaceship_salvage", "ST:salvage" }, { "turret_movement", "T" }, { "turret_advanced", "T" }, { "vehicle_general", "G" }, { "vehicle_driver", "G" },
             { "player", "F" }, { "prone", "F" }, { "tractor_beam", "F:tractor beam" }, { "zero_gravity_eva", "E" }, { "zero_gravity_traversal", "Z" } };
 
@@ -186,12 +186,20 @@ namespace StarMaster {
         // The jump request sits with the flight controls, but only does something in NAV mode
         static string Listens(BindAction a) { string x; return a.Name == "v_toggle_jump_request" ? "S:NAV" : Where.TryGetValue(a.Section, out x) ? x : null; }
 
+        // The mode an action needs, "" = any, null = not known
+        public static string ModeOf(BindAction a) { string x = Listens(a); return x == null ? null : (x + ":").Split(':')[1]; }
+
         // null = never active together; "" = whenever they are; else the operator mode it takes
         static string Together(BindAction a, BindAction b) {
             string x = Listens(a), y = Listens(b); if (x == null || y == null) return null;
             string[] p = (x + ":").Split(':'), q = (y + ":").Split(':');
-            if (p[0].IndexOfAny(q[0].ToCharArray()) < 0 || (p[1].Length > 0 && q[1].Length > 0 && p[1] != q[1])) return null;
-            return p[1].Length > 0 ? p[1] : q[1];
+            if (p[0].IndexOfAny(q[0].ToCharArray()) < 0) return null;
+            return Meet(p[1], q[1]);
+        }
+        static string Meet(string a, string b) {
+            if (a.Length == 0 || a == b) return b; if (b.Length == 0) return a;
+            if (b == "NAV") { string t = a; a = b; b = t; }
+            return a != "NAV" ? null : b == "SCN" ? "NAV SCN" : b.StartsWith("NAV ", StringComparison.Ordinal) ? b : null;
         }
 
         static BindMode Timing(BindGame g, LiveBind b) { return Timing(g, b.Action, b.In); }

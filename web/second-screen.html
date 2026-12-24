@@ -461,7 +461,7 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 .vpidle { position: absolute; left: 0; right: 0; top: 45%; text-align: center; padding: .4rem; background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--dim); letter-spacing: .12em; font-weight: 700; }
 #dzAdd .dzImp { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; border-top: 1px solid var(--line); padding-top: .7rem; }
 #dzAdd .dzImp .x { min-width: 0; padding: .3rem .6rem; }
-#scrMenu .scrBox, #dzAdd .scrBox, #dzBar { background: linear-gradient(var(--card), var(--card)), var(--bg); }   /* v172: opaque even when a theme has see-through panels */
+#scrMenu .scrBox, #dzAdd .scrBox, #dzBar { background: linear-gradient(var(--card), var(--card)), var(--bg); }
 /* v164 (owner): Centre = Shields (big, room for shield HP when the game sends it) + Fuel, Health, Flight assists, Performance,
    Controls. Flight and Status moved to the Left screen; lamps / power / weapons are on Left / Right. */
 body.scr-center #cControls .controls { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
@@ -536,7 +536,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
   <div class="scrRow"><a id="designLink">Design this screen<small>move, resize, add and remove panels</small></a></div>
   <p class="scrH">Theme - every screen</p>
   <div class="thGrid" id="thGrid"></div>
-  <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address. Themes other than Orchid are from VerseMFD by VerseGuide (MIT).</p>
+  <p class="note">Remembered on this device. A kiosk can open it directly: add ?left, ?center or ?right to the address.</p>
 </div></div>
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
@@ -764,55 +764,25 @@ applyLayout(false);
 // Edits apply to the shape the device is held in (landscape / portrait / phone). Save stores it in StarMaster
 // (screens.json), so every device showing this screen gets it; Reset goes back to the built-in default.
 const designing = /[?&]design(?=[&=]|$)/.test(location.search);
-/* v172: colour themes. Orchid is StarMaster's own; the rest are the colour sets of VerseMFD's themes (dark variant of the
-   light ones - the screens shouldn't light up a dark room), mapped onto the page's colours. Fields: name, screen, panel,
-   card, line, edge, text, label, dim, accent, lit, ok, warning, danger, ink, backdrop from, backdrop to.
-   VerseMFD themes (https://gitlab.com/verseguide/VerseMFD, themes/ and marketplace/amber):
-   MIT License
-   
-   Copyright (c) 2026 LordSkippy
-   
-   Permission is hereby granted, free of charge, to any person obtaining a copy
-   of this software and associated documentation files (the "Software"), to deal
-   in the Software without restriction, including without limitation the rights
-   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-   copies of the Software, and to permit persons to whom the Software is
-   furnished to do so, subject to the following conditions:
-   
-   The above copyright notice and this permission notice shall be included in all
-   copies or substantial portions of the Software.
-   
-   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-   SOFTWARE.
-*/
+/* v172: colour themes, StarMaster's own since v226: the app's eight themes (Ui.Themes in StarMaster.cs) with brighter greys for
+   the tablets, as Orchid has here. Fields: name, screen, panel, card, line, edge, text, label, dim, accent, lit, ok, warning,
+   danger, ink, backdrop from, backdrop to. */
 const THEMES = {
   "orchid": ["Orchid", "#0d0a10", "#19141c", "#211a25", "#3a2f40", "#4d4057", "#f6eef7", "#bcaec4", "#918599", "#e47ad0", "#9b7bff", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1c0f1b", "#0d0a10", "#0d0a10"],
-"default": ["Default","#08111d","#0e1a2b","#12213a","#1c3150","#22395a","#ffffff","#7d92ad","#5d7190","#4db3e3","#4db3e3","#3ddc84","#ffc107","#ff5c8d","#04111f","#0c1828","#060d17"],
-  "bridge": ["Bridge","#000000","#000000","#000000","#ff9966","#664466","#ffcc99","#9999ff","#7a7aaa","#ff9900","#99ccff","#99ccff","#ffcc33","#dd6644","#000000","#000000","#000000"],
-  "cockpit": ["Cockpit","#030c0e","#0a262bd9",null,"#4fd6d0","#4fd6d0","#dcfff2","#4fd6d0bf","#3a7276","#dcfff2","#dcfff2","#8dffb5","#ece8a0","#ff6e4a","#062022","#030c0e","#030c0e"],
-  "frost": ["Frost","#191c3a","#14163a66","#ffffff12","#ffffff4d","#ffffff00","#ffffff","#ffffffc7","#ffffff73","#7df2c6","#7df2c6","#7df2c6","#ffd36b","#ff7a95","#15172e","#1a1446","#0b2747"],
-  "holo": ["Holo","#010409","#03141fb8",null,"#36e8ff","#36e8ff","#e6fdff","#40d4f0b0","#2b7488","#6ff2ff","#6ff2ff","#6dffb0","#ff9a2e","#ff4a6a","#00121a","#010409","#010409"],
-  "neon": ["Neon","#020309","#060c1f66","#2a9dff12","#2a9dff","#2a9dff59","#eaf4ff","#55aaffc8","#34508f","#ff4fc8","#3ab4ff","#3dffd0","#ff4fc8","#ff2a5f","#01030c","#020309","#020309"],
-  "stealth": ["Stealth","#040706","#0d1513","#0a1110","#7df5c4","#7df5c459","#e8fff5","#6fd8b0","#3d5c52","#ff6b5a","#8ff5c8","#8ff5c8","#ffd23a","#ff5f4f","#04100c","#040706","#040706"],
-  "steam": ["Steam","#0e0f10","#25282b","#1b1d20","#ecebe4","#00000000","#f2f1ea","#d6d5cd","#64676b","#ffb000","#7dff6a","#56f06a","#ffb000","#ff3b2f","#101112","#0e0f10","#0e0f10"],
-  "vector": ["Vector","#010701","#3cff6e10","#00000000","#3cff6e","#3cff6e52","#c8ffd4","#2fd45c","#226a34","#8dffaa","#3cff6e","#3cff6e","#e6ff5a","#ff7a4a","#010701","#010701","#010701"],
-  "amber": ["Amber","#070400","#1a0e02b8",null,"#ffb000","#ffb000","#fff1d6","#f0a830b0","#88622b","#ffc23d","#ffc23d","#6dffb0","#ff9a2e","#ff4a6a","#1a0e00","#070400","#070400"],
-  "kawaii": ["Kawaii","#1f1633","#2c2048","#3a2a5c","#ff8cc6","#ff8cc666","#fff0fa","#d4a5d6","#7d6596","#ff7eb9","#ff7eb9","#5be0b0","#ffc35c","#ff6b85","#2b1030","#2a1b47","#140e27"],
-  "mono": ["Mono","#000000","#141414","#101010","#232323","#262626","#f2f2f2","#8c8c8c","#5e5e5e","#ff6a2b","#f2f2f2","#f2f2f2","#d97800","#ff3b30","#000000","#000000","#000000"],
-  "neumorph": ["Neumorph","#2b2f37","#2b2f37","#2b2f37","#3a404b","#00000000","#e6ebf3","#8f99ab","#5a6272","#7b97ff","#7b97ff","#3cc79a","#f0a640","#ff6b7d","#12151a","#2b2f37","#2b2f37"] };
+  "ultraviolet": ["Ultraviolet", "#0b0911", "#16131f", "#1e1a29", "#3a344f", "#4c4564", "#ece8f6", "#b3adc3", "#8a849b", "#a98bff", "#7f5cff", "#6fdc8c", "#ffd34d", "#ff5d5d", "#120d22", "#0e0c17", "#0b0911"],
+  "hot-magenta": ["Hot Magenta", "#0b0b0d", "#17171a", "#1f1f23", "#3a3a3f", "#4c4c53", "#f1edf0", "#b3aeb5", "#8b878e", "#ff3d8b", "#d81f6a", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1a0a12", "#0f0f11", "#0b0b0d"],
+  "rose-steel": ["Rose Steel", "#0d0e10", "#181a1e", "#202227", "#393c42", "#4c4e56", "#e9e8ec", "#aeadb2", "#89888e", "#f2779a", "#b79ccf", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1c0e13", "#111215", "#0d0e10"],
+  "dusk": ["Dusk", "#0f0a0f", "#1c131c", "#241926", "#423448", "#56445b", "#f3e8ef", "#bcacb7", "#948591", "#ff8fb0", "#ff9b7a", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1f0f15", "#140d14", "#0f0a0f"],
+  "quantum-amber": ["Quantum Amber", "#0b0b0d", "#16181b", "#1d2024", "#3a3e41", "#4d5156", "#ece6da", "#b0a99c", "#868177", "#ffb547", "#f08a24", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1a1206", "#0e0f11", "#0b0b0d"],
+  "polaris": ["Polaris", "#080c12", "#111a26", "#172232", "#324054", "#41546f", "#e4eef7", "#a3b2c2", "#7e8c9c", "#7cc8f0", "#4f9fe0", "#6fdc8c", "#ffd34d", "#ff5d5d", "#06121c", "#0a1018", "#080c12"],
+  "aurora": ["Aurora", "#080b11", "#141a2b", "#171d33", "#333a54", "#444e6e", "#e6ecfb", "#adb7d3", "#8892b0", "#79b0ff", "#a855f7", "#6fdc8c", "#ffd34d", "#ff5d5d", "#0a1228", "#0b0e16", "#080b11"] };
 const THEME_VARS = ["--bg", "--card", "--card2", "--inset", "--line", "--line2", "--text", "--dim", "--faint", "--accent", "--accent2", "--good", "--warn", "--bad", "--ink", "--bgimg"];
 let curTheme = "orchid";
 function applyTheme(id) {
   if (!THEMES[id]) id = "orchid"; curTheme = id; const st = document.documentElement.style, x = THEMES[id];
   if (id === "orchid") THEME_VARS.forEach(k => st.removeProperty(k));   // the stylesheet's own values
-  else { const clear = v => /^#[0-9a-f]{6}00$/i.test(v || "");   // a fully transparent edge would hide the tile borders
-    [x[1], x[2], x[3] || x[2], x[1], x[4], clear(x[5]) ? x[4] : x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13], x[14], "linear-gradient(180deg, " + x[15] + ", " + x[16] + ")"]
-      .forEach((v, i) => st.setProperty(THEME_VARS[i], v)); }
+  else [x[1], x[2], x[3], x[1], x[4], x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13], x[14], "linear-gradient(180deg, " + x[15] + ", " + x[16] + ")"]
+      .forEach((v, i) => st.setProperty(THEME_VARS[i], v));
   const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = id === "orchid" ? "#110d13" : x[1];
   try { localStorage.setItem("sm_theme", id); } catch (e) {}
   document.querySelectorAll("#thGrid button").forEach(b => b.classList.toggle("cur", b.dataset.th === id));

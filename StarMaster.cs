@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("224.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("224.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("225.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("225.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "224";
+        public const string Version = "225";
         public const string VersionDate = "2026-12-24";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;

@@ -231,6 +231,25 @@ namespace StarMaster {
                         File.WriteAllText(lf, "two " + pad + pad + pad + pad + pad + "\n"); ContractLog.Poll(lf); Check(ContractLog.MainGoal("", "Job A", "") == "", "contract log: a new game session starts over");
                     } finally { File.Delete(lf); ContractLog.Reset(); }
                 }
+                {   // v225: hostiles down / left from Game.log
+                    string mis = "7b2b", goalId = "484f", knd = "k1"; int dn, lf2;
+                    Action<string, string, string> up = (o, st, fl) => ContractLog.Line("<x> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id " + mis + " - objective_id " + o + " - state MISSION_OBJECTIVE_STATE_" + st + " - flags=" + fl + " [Team_GameServices][Missions]");
+                    Action<string> text = o => ContractLog.Line("<x> [Notice] <CMissionLogEntry::UpdateActiveObjective> Objective updated id=" + o + ", flags=x|, hidden=0, uiDisplay[Priority=1][Text=Hostiles Remaining] [Team_MissionFeatures][Missions]");
+                    Action<string, string> mark = (verb, id) => ContractLog.Line("<x> [Notice] <CObjectiveMarkerComponent::" + verb + "PlayerDataBank> MissionObjectiveMarker_" + id + "[" + id + "] - DataBank of Player: P[2], missionId[" + mis + "], objectiveId[" + goalId + "] [Team_MissionFeatures][Missions]");
+                    Func<string> h = () => ContractLog.Hostiles(knd, "", "Hostiles Remaining", out dn, out lf2) ? dn + "/" + lf2 : "none";
+                    ContractLog.Reset(); ContractLog.Line("<x> missionId [" + mis + "], contractDefinitionId[" + knd + "], objectiveId [o0]"); Check(h() == "none", "hostiles: nothing known, nothing shown");
+                    string flg = "SilentUpdates|ShowProgress|", dmk = "SilentUpdates|DisplayMarkerDistance|AutoAddNewPlayers|ShowProgress|";
+                    up(goalId, "INPROGRESS - created 1", "SilentUpdates|"); text(goalId); up(goalId, "INPROGRESS - created 0", flg); Check(h() == "0/-1", "hostiles: the setup update is not a kill");
+                    up(goalId, "INPROGRESS - created 0", "MarkerHidden|" + flg); up(goalId, "INPROGRESS - created 0", flg); Check(h() == "0/-1", "hostiles: a flag change is not a kill");
+                    for (int i = 0; i < 8; i++) up(goalId, "INPROGRESS - created 0", flg); Check(h() == "8/-1", "hostiles: one update per kill");
+                    Check(!ContractLog.Hostiles(knd, "", "Collect the cargo", out dn, out lf2), "hostiles: only for a hostiles objective");
+                    Check(!ContractLog.Hostiles("k9", "Other", "Hostiles Remaining", out dn, out lf2), "hostiles: another contract's stay out");
+                    up(goalId, "INPROGRESS - created 0", dmk); foreach (string id in new[] { "28", "30", "30", "28", "29" }) mark("AddTo", id); Check(h() == "8/3", "hostiles: marked ones are counted once each");
+                    mark("RemoveFrom", "29"); up(goalId, "INPROGRESS - created 0", dmk); Check(h() == "9/2", "hostiles: a kill takes one off");
+                    up(goalId, "COMPLETED - created 0", dmk); Check(h() == "none", "hostiles: gone when the objective is done");
+                    up("p2", "INPROGRESS - created 0", flg); text("p2"); up("p2", "INPROGRESS - created 0", flg); Check(h() == "none", "hostiles: no count when the start wasn't read");
+                    up("p3", "INPROGRESS - created 1", "HiddenInUI|" + flg); text("p3"); Check(h() == "none", "hostiles: a hidden objective is not shown"); ContractLog.Reset();
+                }
                 {   // v223: contract details arrive once per change and are kept for the frames after it
                     Func<string, Dictionary<string, object>> actorWith = title => {
                         Dictionary<string, object> tc = new Dictionary<string, object>(); tc["revision"] = 7L;

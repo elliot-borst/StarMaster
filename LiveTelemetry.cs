@@ -385,6 +385,17 @@ namespace StarMaster {
         public static volatile string Status = "Not connected";
         public static volatile bool Connected;
 
+        // v223: the game sends the tracked contract's details once per change, then only a revision number, so the last
+        // details are kept and put back into every frame that still tracks a contract (a page can connect at any time)
+        static Dictionary<string, object> contract;
+        internal static void KeepContract(Dictionary<string, object> a, ref Dictionary<string, object> last) {
+            object v; Dictionary<string, object> state = a.TryGetValue("state", out v) ? v as Dictionary<string, object> : null;
+            Dictionary<string, object> tc = state != null && state.TryGetValue("tracked_contract", out v) ? v as Dictionary<string, object> : null;
+            if (tc == null) return;
+            Dictionary<string, object> det = tc.TryGetValue("details", out v) ? v as Dictionary<string, object> : null;
+            if (det != null) last = det; else if (last != null) tc["details"] = last;
+        }
+
         public static void OnMessage(Dictionary<string, object> m) {
             int now = Environment.TickCount;
             lock (gate) {
@@ -392,7 +403,7 @@ namespace StarMaster {
                 tFrame = now;
                 if (m.TryGetValue("vehicle", out v)) { vehicle = (Dictionary<string, object>)v; tVehicle = now; }
                 if (m.TryGetValue("weapons", out v)) { weapons = (Dictionary<string, object>)v; tWeapons = now; }
-                if (m.TryGetValue("actor", out v)) { actor = (Dictionary<string, object>)v; tActor = now; }
+                if (m.TryGetValue("actor", out v)) { actor = (Dictionary<string, object>)v; KeepContract(actor, ref contract); tActor = now; }
                 if (m.TryGetValue("turret", out v)) turret = (Dictionary<string, object>)v;
                 // v173: frame kinds a newer game sends that we don't know yet - kept by name, passed to the page as they are
                 foreach (KeyValuePair<string, object> kv in m) {

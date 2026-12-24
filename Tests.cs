@@ -203,6 +203,19 @@ namespace StarMaster {
                     Check((double)st5["dist"] == 1234.5, "live: a double field decodes");
                     TelemetrySchema.ResetBuiltIn();
                 }
+                {   // v223: contract details arrive once per change and are kept for the frames after it
+                    Func<string, Dictionary<string, object>> actorWith = title => {
+                        Dictionary<string, object> tc = new Dictionary<string, object>(); tc["revision"] = 7L;
+                        if (title != null) { Dictionary<string, object> de = new Dictionary<string, object>(); de["title"] = title; de["ends_at_unix_ms"] = 1798080000000L; tc["details"] = de; }
+                        Dictionary<string, object> s7 = new Dictionary<string, object>(); s7["tracked_contract"] = tc; Dictionary<string, object> a7 = new Dictionary<string, object>(); a7["state"] = s7; return a7; };
+                    Func<Dictionary<string, object>, string> json7 = a7 => { StringBuilder b7 = new StringBuilder(); TelemetrySchema.Json(b7, a7); return b7.ToString(); };
+                    Dictionary<string, object> kept = null;
+                    Dictionary<string, object> f1 = actorWith(null); LiveState.KeepContract(f1, ref kept); Check(kept == null && json7(f1).IndexOf("details") < 0, "live: no contract details until the game sends them");
+                    LiveState.KeepContract(actorWith("Haul A"), ref kept); Dictionary<string, object> f2 = actorWith(null); LiveState.KeepContract(f2, ref kept);
+                    Check(json7(f2).IndexOf("\"title\":\"Haul A\"") > 0 && json7(f2).IndexOf("1798080000000") > 0, "live: later frames keep the contract's details and end time");
+                    LiveState.KeepContract(actorWith("Haul B"), ref kept); Dictionary<string, object> f3 = actorWith(null); LiveState.KeepContract(f3, ref kept); Check(json7(f3).IndexOf("Haul B") > 0, "live: a new contract replaces the old one");
+                    Dictionary<string, object> f4 = new Dictionary<string, object>(); f4["state"] = new Dictionary<string, object>(); LiveState.KeepContract(f4, ref kept); Check(json7(f4) == "{\"state\":{}}", "live: nothing is shown when no contract is tracked");
+                }
                 StringBuilder js = new StringBuilder(); Dictionary<string, object> jo = new Dictionary<string, object>(); jo["a"] = "x\"<"; jo["n"] = 1.5; jo["big"] = 3.4e38; jo["b"] = true;
                 TelemetrySchema.Json(js, jo);
                 Check(js.ToString() == "{\"a\":\"x\\\"\\u003c\",\"n\":1.5,\"big\":null,\"b\":true}", "live: JSON escapes quotes/<, writes huge floats as null");

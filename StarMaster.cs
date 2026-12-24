@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("219.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("219.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("220.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("220.0.0.0")]
 
 namespace StarMaster {
 
@@ -717,7 +717,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "219";
+        public const string Version = "220";
         public const string VersionDate = "2026-12-24";   // bump alongside Version at release time
         const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
         string cfgPath; int[] CurrentVer;
@@ -2582,6 +2582,25 @@ namespace StarMaster {
     }
 
     // custom dark dropdown
+    // The options of one setting: equal widths while they fit, so rows line up; in a small window each gets the room its word needs
+    public class SegPanel : Panel {
+        const double Roomy = 88;
+        double widest, total;
+        protected override Size MeasureOverride(Size avail) {
+            double h = 0; widest = Roomy; total = 0;
+            foreach (UIElement c in InternalChildren) { c.Measure(new Size(double.PositiveInfinity, avail.Height)); widest = Math.Max(widest, c.DesiredSize.Width); total += c.DesiredSize.Width; h = Math.Max(h, c.DesiredSize.Height); }
+            return new Size(Math.Min(widest * InternalChildren.Count, avail.Width), h);
+        }
+        protected override Size ArrangeOverride(Size s) {
+            int n = InternalChildren.Count; double x = 0; bool equal = s.Width + 0.5 >= widest * n;
+            foreach (UIElement c in InternalChildren) {
+                double w = equal ? s.Width / n : total <= s.Width ? c.DesiredSize.Width + (s.Width - total) / n : c.DesiredSize.Width * s.Width / total;
+                c.Arrange(new Rect(x, 0, w, s.Height)); x += w;
+            }
+            return s;
+        }
+    }
+
     public class Dropdown : Border {
         Popup popup; StackPanel list; TextBlock label; public string Value;
         public Action<string> OnChange;   // fired when the user picks an item (optional; most call sites just read Value on demand)

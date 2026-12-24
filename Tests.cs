@@ -203,6 +203,34 @@ namespace StarMaster {
                     Check((double)st5["dist"] == 1234.5, "live: a double field decodes");
                     TelemetrySchema.ResetBuiltIn();
                 }
+                {   // v224: the main objective from Game.log (lines as the game writes them)
+                    string A = "MissionId: [m1], ObjectiveId: [", T = "<2026-12-24T02:35:35.121Z> [Notice] <SHUDEvent_OnNotification> Added notification \"", Z = "] [Team_CoreGameplayFeatures][Missions][Comms]";
+                    ContractLog.Reset(); Check(ContractLog.MainGoal("k1", "End Hostile Takeover [100 Rep]", "Hostiles Remaining") == "", "contract log: nothing known, nothing shown");
+                    ContractLog.Line("<x> [Notice] <CLocalMissionPhaseMarker::CreateMarker> Creating objective marker: missionId [m1], generator name [E], contract [C], contractDefinitionId[k1], objectiveId [o0]");
+                    ContractLog.Line(T + "Contract Accepted:  End Hostile Takeover <EM4>[100 Rep]</EM4>: \" [4] to queue. New queue size: 2, " + A + Z);
+                    ContractLog.Line(T + "New Objective: Go to Site FWO-717: \" [10] to queue. New queue size: 2, " + A + "o1" + Z);
+                    ContractLog.Line(T + "New Objective: Eliminate Hostiles at Center PAS-429: \" [11] to queue. New queue size: 3, " + A + "o2" + Z);
+                    Check(ContractLog.MainGoal("k1", "", "Hostiles Remaining") == "Eliminate Hostiles at Center PAS-429", "contract log: the newest open objective");
+                    Check(ContractLog.MainGoal("", "End Hostile Takeover [100 Rep]", "Hostiles Remaining") == "Eliminate Hostiles at Center PAS-429", "contract log: matched by title without an id");
+                    Check(ContractLog.MainGoal("k1", "", "eliminate hostiles at center pas-429") == "Go to Site FWO-717", "contract log: never repeats the current objective");
+                    Check(ContractLog.MainGoal("k9", "Another Contract", "") == "", "contract log: another contract's objectives stay out");
+                    ContractLog.Line("<x> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id m1 - objective_id o2 - state MISSION_OBJECTIVE_STATE_INPROGRESS - created 0 - flags=ShowInLog|");
+                    Check(ContractLog.MainGoal("k1", "", "") == "Eliminate Hostiles at Center PAS-429", "contract log: an update leaves it open");
+                    ContractLog.Line("<x> [Notice] <ObjectiveUpserted> Received ObjectiveUpserted push message for: mission_id m1 - objective_id o2 - state MISSION_OBJECTIVE_STATE_COMPLETED - created 0 - flags=ShowInLog|");
+                    Check(ContractLog.MainGoal("k1", "", "") == "Go to Site FWO-717", "contract log: a finished objective drops out");
+                    ContractLog.Line(T + "Objective Complete: Go to Site FWO-717"); ContractLog.Line("<2026-12-24T02:55:45.502Z> : \" [15] to queue. New queue size: 1, " + A + "o1" + Z);
+                    Check(ContractLog.MainGoal("k1", "", "") == "", "contract log: a two-line completion counts");
+                    ContractLog.Line(T + "New Objective: OPTIONAL: Investigate Ace Pilot: \" [18] to queue. New queue size: 1, " + A + "o4" + Z); Check(ContractLog.MainGoal("k1", "", "") == "", "contract log: optional objectives are not the main one");
+                    ContractLog.Line(T + "New Objective: Go to Belding's Mill: \" [19] to queue. New queue size: 1, " + A + "o5" + Z); Check(ContractLog.MainGoal("k1", "", "") == "Go to Belding's Mill", "contract log: the next objective");
+                    ContractLog.Line(T + "Contract Failed: End Hostile Takeover <EM4>[100 Rep]</EM4>: \" [20] to queue. New queue size: 1, " + A + Z); Check(ContractLog.MainGoal("k1", "", "") == "", "contract log: a finished contract shows nothing");
+                    string lf = Path.Combine(Path.GetTempPath(), "sm-contractlog-" + Guid.NewGuid().ToString("N") + ".log"), pad = new string('=', 200) + "\n";
+                    try {
+                        File.WriteAllText(lf, "one " + pad + T + "Contract Accepted:  Job A: \" [1] to queue. " + A + Z + "\n" + T + "New Objective: First: \" [2] to queue. " + A + "o1" + Z + "\n" + T + "New Objective: Sec");
+                        ContractLog.Poll(lf); Check(ContractLog.MainGoal("", "Job A", "") == "First", "contract log: a half-written line waits");
+                        File.AppendAllText(lf, "ond: \" [3] to queue. " + A + "o2" + Z + "\n"); ContractLog.Poll(lf); Check(ContractLog.MainGoal("", "Job A", "") == "Second", "contract log: and is read once complete");
+                        File.WriteAllText(lf, "two " + pad + pad + pad + pad + pad + "\n"); ContractLog.Poll(lf); Check(ContractLog.MainGoal("", "Job A", "") == "", "contract log: a new game session starts over");
+                    } finally { File.Delete(lf); ContractLog.Reset(); }
+                }
                 {   // v223: contract details arrive once per change and are kept for the frames after it
                     Func<string, Dictionary<string, object>> actorWith = title => {
                         Dictionary<string, object> tc = new Dictionary<string, object>(); tc["revision"] = 7L;

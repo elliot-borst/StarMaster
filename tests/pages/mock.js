@@ -97,6 +97,7 @@ async function mock() {
     if (m.refuse[P]) return no(400, m.refuse[P]);
     if (P === '/api/press') { if (q.method !== 'POST') return json(405, { error: 'POST only' }); if (head !== 'press') return json(403, { error: 'refused' }); const why = m.press(rec.id); return why == null ? json(200, { ok: true }) : no(200, why); }
     if (P === '/api/layouts' && q.method === 'POST') { if (head !== 'layouts') return json(403, { error: 'refused' }); try { m.layouts = JSON.parse(body); } catch { return no(400, 'not a layout'); } if (!m.sameStamp) m.stamp++; if (m.slowSave) { push(); await m.slowSave; } return json(200, { ok: true }); }   // slowSave: the new stamp is out before the answer
+    if (P === '/api/layouts' && m.slowRead) { const was = JSON.stringify(m.layouts); await m.slowRead; return send(200, 'application/json', was); }   // slowRead: the answer is old news when it arrives
     if (P.startsWith('/api/editor/')) {
       const what = P.slice(12);
       try {

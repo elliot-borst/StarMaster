@@ -39,7 +39,8 @@ namespace StarMaster {
                 "0 actionmap name=seat_general", "22 action name=v_doors activationMode=press",
                 "0 actionmap name=vehicle_general", "24 action name=v_doors activationMode=press",
                 "0 actionmap name=default", "26 action name=ui_up", "27 keyboard input=up activationMode=press", "27 gamepad", "29 inputdata input=dpad_up", "26 action name=ui_back keyboard=x",
-                "19 action name=roll activationMode=press", "32 keyboard input=q activationMode=double_tap", "32 joystick activationMode=tap");   // 32
+                "19 action name=roll activationMode=press", "32 keyboard input=q activationMode=double_tap", "32 joystick activationMode=tap",   // 32
+                "5 action name=v_toggle_jump_request activationMode=tap", "0 actionmap name=spaceship_weapons", "36 action name=v_fire activationMode=press");   // 35
         }
         static string Bind(string section, string action, string input, string more) { return "<actionmap name=\"" + section + "\"><action name=\"" + action + "\"><rebind input=\"" + input + "\"" + more + "/></action></actionmap>"; }
         static string Maps(params string[] maps) { return "<ActionMaps><ActionProfiles><options type=\"joystick\" instance=\"1\" Product=\" VKB  Left   {0201-00}\"/><options type=\"joystick\" instance=\"2\"/>" + string.Join("", maps) + "</ActionProfiles></ActionMaps>"; }
@@ -60,6 +61,9 @@ namespace StarMaster {
             check(g.SectionLabel("player") == "player" && g.Find("spaceship_movement", "v_gear").Label == "", "mcp: a missing name falls back to the id");
             check(g.Find("default", "ui_up").Defaults.Count == 2 && g.Find("default", "ui_up").Defaults[1].Show == "gp1_dpad_up", "mcp: default inputs written as child elements are read");
             bool threw = false; try { new BindGame().ReadProfile(Cry("-1 profile")); } catch (InvalidDataException) { threw = true; } check(threw, "mcp: an action list without flight controls is refused");
+
+            check(Clash(g, "spaceship_movement", "v_toggle_jump_request", "", "spaceship_weapons", "v_fire", "") == null, "mcp: a jump request (NAV mode) doesn't clash with firing guns");
+            check(Clash(g, "spaceship_movement", "v_toggle_jump_request", "", "spaceship_movement", "v_brake", "") == "NAV", "mcp: a jump request still clashes with other flight controls, in NAV mode");
 
             // effective binds
             PlayerBinds none = PlayerBinds.Read(null, g);

@@ -12,17 +12,19 @@ namespace StarMaster {
         public enum State { No, Yes, Off, Unknown }
         public const string Exe = "StarMasterMcp.exe";
 
+        internal static Func<Environment.SpecialFolder, string> Folder = Environment.GetFolderPath;   // the tests point it at a temp folder
+
         public static State Desktop() { return Desktop(DataDirs()); }
         public static State Code() {
             string home = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR");
-            if (string.IsNullOrEmpty(home)) home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrEmpty(home)) home = Folder(Environment.SpecialFolder.UserProfile);
             return Code(Path.Combine(home, ".claude.json"));
         }
 
         // The Store build's files can sit in its package folder instead of %APPDATA%
         static List<string> DataDirs() {
-            List<string> d = new List<string>(); d.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Claude"));
-            try { foreach (string p in Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages"), "Claude_*")) d.Add(Path.Combine(p, @"LocalCache\Roaming\Claude")); } catch { }
+            List<string> d = new List<string>(); d.Add(Path.Combine(Folder(Environment.SpecialFolder.ApplicationData), "Claude"));
+            try { foreach (string p in Directory.GetDirectories(Path.Combine(Folder(Environment.SpecialFolder.LocalApplicationData), "Packages"), "Claude_*")) d.Add(Path.Combine(p, @"LocalCache\Roaming\Claude")); } catch { }
             return d;
         }
         public static State Desktop(IEnumerable<string> dataDirs) {
@@ -58,7 +60,7 @@ namespace StarMaster {
 
         // The desktop app itself; null when it isn't installed (or is too old to have the alias)
         public static string DesktopExe() {
-            string l = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string l = Folder(Environment.SpecialFolder.LocalApplicationData);
             foreach (string f in new[] { Path.Combine(l, @"Microsoft\WindowsApps\claude-desktop.exe"), Path.Combine(l, @"AnthropicClaude\claude.exe") })
                 try { File.GetAttributes(f); return f; } catch { }   // File.Exists says no to a Store alias on some builds
             return null;

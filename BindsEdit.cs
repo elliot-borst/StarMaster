@@ -410,7 +410,9 @@ namespace StarMaster {
                     if (GameRunning()) return "Close Star Citizen first: it writes this file when it exits and would undo this.";
                     string rel = i.Kind == BindBackups.Binds ? BindsServer.ActionMapsRel : Path.Combine(Path.GetDirectoryName(BindsServer.ActionMapsRel), "attributes.xml"), dir = Path.Combine(scRoot, i.Where), path = Path.Combine(dir, rel);
                     if (!Directory.Exists(Path.GetDirectoryName(path))) return i.Where + " is not installed here.";
-                    byte[] bytes = File.ReadAllBytes(i.Path); BindsCheck.Load(System.Text.Encoding.UTF8.GetString(bytes));   // never put a damaged file in the game
+                    byte[] bytes = File.ReadAllBytes(i.Path); string t = System.Text.Encoding.UTF8.GetString(bytes), bad = i.Kind == BindBackups.Binds ? BindsServer.NotAProfile(t) : null;   // never put a damaged file in the game
+                    if (bad != null) return "Nothing was restored: " + bad.Replace("the profile", "the backup") + ".";
+                    BindsCheck.Load(t);
                     if (i.Kind == BindBackups.Binds) BindLog.Note(i.Where, BindLog.InGame);
                     if (File.Exists(path)) BindBackups.Add(path, i.Kind, i.Where);
                     string tmp = path + ".tmp"; File.WriteAllBytes(tmp, bytes); if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);

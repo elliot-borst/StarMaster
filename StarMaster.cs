@@ -26,10 +26,26 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("226.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("226.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("227.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("227.0.0.0")]
 
 namespace StarMaster {
+
+    // ===== test switch =====
+    // TestsApp.cs builds the whole window without showing it. Headless keeps that away from the player's PC: no tray icon, keyboard
+    // hook, servers, downloads, other programs or real folders. Nothing in the app sets it, and nothing in config.txt, on the command
+    // line or in the environment can. An update's signature is checked the same way either way (Updater.DownloadInstaller).
+    static class Seam {
+        internal static bool Headless = false;
+        // read only while Headless
+        internal static string Dir = "", Title = "", Process = "", Folder = null;   // Dir = instead of the app's own, update and backup folders; Folder = picked in Explorer
+        internal static bool GameRunning = false, Installed = false, TelemetryEnv, Stream, Overlay;   // Stream / Overlay: what the window asked for
+        internal static string RunKey = null;
+        internal static Func<string, string> Get = null;            // address -> text
+        internal static Action<string, string> Download = null;     // address, file
+        internal static Action<byte[], byte> Press = null;
+        internal static Action<string> Open = delegate { };
+    }
 
     // ===== reused logic (UI-agnostic) =====
     static class Native {
@@ -47,13 +63,14 @@ namespace StarMaster {
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromWindow(IntPtr hWnd, uint flags);
         [DllImport("user32.dll")] public static extern bool GetMonitorInfo(IntPtr hMon, ref MONITORINFO mi);
         const uint KEYUP = 0x2, SCANCODE = 0x8, EXTENDED = 0x1;
-        public static string ActiveTitle() { StringBuilder sb = new StringBuilder(256); GetWindowText(GetForegroundWindow(), sb, 256); return sb.ToString(); }
+        public static string ActiveTitle() { if (Seam.Headless) return Seam.Title; StringBuilder sb = new StringBuilder(256); GetWindowText(GetForegroundWindow(), sb, 256); return sb.ToString(); }
         // process name (no extension) of the foreground window's owner - precise SC detection (title text can contain "Star Citizen" by coincidence, e.g. a terminal editing this app)
         public static string ActiveProcessName() {
+            if (Seam.Headless) return Seam.Process;
             try { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); if (pid <= 0) return ""; return System.Diagnostics.Process.GetProcessById(pid).ProcessName; }
             catch { return ""; }
         }
-        public static int ActivePid() { try { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; } catch { return 0; } }
+        public static int ActivePid() { if (Seam.Headless) return 0; try { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; } catch { return 0; } }
         static void Key(byte vk, bool up) {
             uint sc = MapVirtualKey(vk, 0);
             uint flags = SCANCODE | (up ? KEYUP : 0);
@@ -62,6 +79,7 @@ namespace StarMaster {
         }
         public static void Press(byte[] mods, byte key) { Press(mods, key, 40); }
         public static void Press(byte[] mods, byte key, int holdMs) {
+            if (Seam.Headless) { if (Seam.Press != null) Seam.Press(mods, key); return; }
             foreach (byte m in mods) Key(m, false);
             Key(key, false); System.Threading.Thread.Sleep(holdMs); Key(key, true);
             for (int i = mods.Length - 1; i >= 0; i--) Key(mods[i], true);
@@ -156,7 +174,7 @@ namespace StarMaster {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ApiUrl);
                 req.UserAgent = "StarMaster-Updater"; req.Accept = "application/vnd.github+json"; req.Timeout = 8000;
-                string json; using (WebResponse resp = req.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream())) json = sr.ReadToEnd();
+                string json; if (Seam.Headless) json = Seam.Get(req.RequestUri.AbsoluteUri); else using (WebResponse resp = req.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream())) json = sr.ReadToEnd();
                 Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"([^\"]+)\""); if (!tag.Success) { LastError = "Check failed"; return null; }
                 Info info = new Info(); info.Tag = tag.Groups[1].Value; info.Version = WholeVersion.Parse(info.Tag);
                 Match page = Regex.Match(json, "\"html_url\"\\s*:\\s*\"([^\"]+)\""); info.PageUrl = page.Success ? page.Groups[1].Value : ReleasesPage;
@@ -168,7 +186,7 @@ namespace StarMaster {
         // turn a WebException into a short, user-facing reason
         static string ClassifyWebError(WebException wex) {
             HttpWebResponse hr = wex.Response as HttpWebResponse;
-            if (hr != null && (int)hr.StatusCode == 403) return "Rate-limited - try later";   // GitHub anon cap is 60/hour per IP
+            if (hr != null && ((int)hr.StatusCode == 403 || (int)hr.StatusCode == 429)) return "Rate-limited - try later";   // GitHub anon cap is 60/hour per IP
             if (wex.Status == WebExceptionStatus.NameResolutionFailure || wex.Status == WebExceptionStatus.ConnectFailure
                 || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.SendFailure) return "No connection";
             return "Check failed";
@@ -176,6 +194,7 @@ namespace StarMaster {
         // Elevated, the installer runs as admin, so it is downloaded to (and run from) an admin-only folder: no
         // user-level process can swap it between the signature check and the run. Not elevated: %TEMP%, as before.
         public static string UpdateDir() {
+            if (Seam.Headless) return Seam.Dir;
             return Elevate.IsAdmin()
                 ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster", "updates")
                 : Path.GetTempPath();
@@ -193,7 +212,8 @@ namespace StarMaster {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 string dir = UpdateDir(); Directory.CreateDirectory(dir);
                 tmp = Path.Combine(dir, "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
-                using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
+                if (Seam.Headless) Seam.Download(url, tmp);
+                else using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
             } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
             string why; bool definite;
             if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) {
@@ -213,7 +233,7 @@ namespace StarMaster {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 HttpWebRequest req = (HttpWebRequest)WebRequest.Create(ApiLatest);
                 req.UserAgent = "StarMaster"; req.Accept = "application/vnd.github+json"; req.Timeout = 8000;
-                string json; using (WebResponse resp = req.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream())) json = sr.ReadToEnd();
+                string json; if (Seam.Headless) json = Seam.Get(req.RequestUri.AbsoluteUri); else using (WebResponse resp = req.GetResponse()) using (StreamReader sr = new StreamReader(resp.GetResponseStream())) json = sr.ReadToEnd();
                 Info i = new Info();
                 Match name = Regex.Match(json, "\"name\"\\s*:\\s*\"([^\"]+)\""); Match pub = Regex.Match(json, "\"published_at\"\\s*:\\s*\"([^\"]+)\"");
                 i.Build = name.Success ? name.Groups[1].Value : (pub.Success ? pub.Groups[1].Value : "latest");
@@ -227,7 +247,8 @@ namespace StarMaster {
                 if (!Directory.Exists(channelRoot)) { msg = "channel folder not found: " + channelRoot; return false; }
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
                 tmpZip = Path.Combine(Path.GetTempPath(), "StarStrings-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".zip");
-                using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(zipUrl, tmpZip); }
+                if (Seam.Headless) Seam.Download(zipUrl, tmpZip);
+                else using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(zipUrl, tmpZip); }
                 tmpDir = Path.Combine(Path.GetTempPath(), "StarStrings-" + Guid.NewGuid().ToString("N").Substring(0, 8));
                 ZipFile.ExtractToDirectory(tmpZip, tmpDir);
                 string dataSrc = FindDir(tmpDir, "Data"); if (dataSrc == null) { msg = "no Data folder in the downloaded zip"; return false; }
@@ -239,7 +260,7 @@ namespace StarMaster {
         }
         static string FindDir(string root, string name) { try { string d = Path.Combine(root, name); if (Directory.Exists(d)) return d; foreach (string s in Directory.GetDirectories(root, name, SearchOption.AllDirectories)) return s; } catch { } return null; }
         static int CopyTree(string src, string dst) { Directory.CreateDirectory(dst); int c = 0; foreach (string f in Directory.GetFiles(src)) { File.Copy(f, Path.Combine(dst, Path.GetFileName(f)), true); c++; } foreach (string s in Directory.GetDirectories(src)) c += CopyTree(s, Path.Combine(dst, Path.GetFileName(s))); return c; }
-        static void EnsureLanguageLine(string p) { try { const string line = "g_language = english"; if (File.Exists(p)) { string t = File.ReadAllText(p); if (t.IndexOf("g_language", StringComparison.OrdinalIgnoreCase) < 0) { if (t.Length > 0 && !t.EndsWith("\n")) t += Environment.NewLine; File.WriteAllText(p, t + line + Environment.NewLine); } } else File.WriteAllText(p, line + Environment.NewLine); } catch { } }
+        static void EnsureLanguageLine(string p) { try { const string line = "g_language = english"; if (File.Exists(p)) { string t = File.ReadAllText(p); if (CVars.ReadStr(t, "g_language") == null) { if (t.Length > 0 && !t.EndsWith("\n")) t += Environment.NewLine; File.WriteAllText(p, t + line + Environment.NewLine); } } else File.WriteAllText(p, line + Environment.NewLine); } catch { } }
     }
 
     // ===== hardware sampling (driver-free, no game injection): CPU via NtQuerySystemInformation, RAM via GlobalMemoryStatusEx, GPU via NVIDIA NVML =====
@@ -497,6 +518,7 @@ namespace StarMaster {
         // v76: captures EVERY process (it used to pass --process_name StarCitizen.exe, so no other game ever showed
         // an FPS) and the reader reports whichever one is in the foreground - so it works for any game.
         public static void Start() {
+            if (Seam.Headless) return;
             KillProc();        // kill any orphaned PresentMon so only ours runs
             CleanOldCsvs();    // drop stale capture files
             // failed (offline, bad copy): restart the 15 s self-heal clock so MonTick retries at most every 15 s
@@ -519,7 +541,7 @@ namespace StarMaster {
             } catch (Exception ex) { Status = "FPS start failed: " + ex.Message; running = false; }
         }
 
-        public static void Stop() { running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); }
+        public static void Stop() { if (Seam.Headless) return; running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); }
         // Killing PresentMon leaves its ETW session running, and orphaned sessions eat the graphics providers'
         // limited session slots - enough of them and NO capture (ours or another tool's) gets frames. So end it.
         static void EndSession() {
@@ -717,9 +739,9 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "226";
+        public const string Version = "227";
         public const string VersionDate = "2026-12-25";   // bump alongside Version at release time
-        const string DefaultScRoot = @"C:\Program Files\Roberts Space Industries\StarCitizen";
+        static string DefaultScRoot { get { return Seam.Headless ? Path.Combine(Seam.Dir, "sc") : @"C:\Program Files\Roberts Space Industries\StarCitizen"; } }
         string cfgPath; int[] CurrentVer;
 
         // keep-alive
@@ -781,10 +803,11 @@ namespace StarMaster {
         Grid overlayHost; Border overlayCard;
 
         public MainWindow() {
-            cfgPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.txt");
+            cfgPath = Path.Combine(DataDir(), "config.txt");
             CurrentVer = WholeVersion.Parse(Version);
             bool firstRun = !File.Exists(cfgPath);   // decided before anything can write it
             LoadConfig();
+            BindBackups.Root = delegate { return bindBackupDir; };   // before the screens are built: the Bindings tab shows this folder
             // v214: a new install starts with everything on; an existing config.txt is never changed. Only for the installed copy,
             // so a loose or test copy can't add itself to Windows' start-up or write to the game's folder.
             if (firstRun && RunningFromInstallDir()) { startMinimized = true; SetStartWithWindows(true); telAuto = true; Loaded += delegate { SaveConfig(); }; }
@@ -836,11 +859,11 @@ namespace StarMaster {
             Deactivated += delegate { if (titleText != null) titleText.Foreground = Ui.Faint; };
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += Tick;
-            System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); if (Elevate.IsAdmin()) InitCpuSensors(); });   // NVML init is slow - do it off the UI thread (LibreHardwareMonitor only reads when elevated)
+            if (!Seam.Headless) System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); if (Elevate.IsAdmin()) InitCpuSensors(); });   // NVML init is slow - do it off the UI thread (LibreHardwareMonitor only reads when elevated)
             // Normal priority, NOT DispatcherTimer's Background default (v73): a Background tick is only
             // delivered once nothing else is queued, so the overlay skipped seconds and looked frozen exactly
             // when it needed to be right - the machine flat out under a game.
-            monTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) }; monTimer.Tick += MonTick; monTimer.Start();
+            monTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromSeconds(1) }; monTimer.Tick += MonTick; if (!Seam.Headless) monTimer.Start();
             // Re-check for updates hourly while we're running (v74). The launch check alone wasn't enough:
             // StarMaster starts with Windows and then sits in the tray for as long as the machine is up, so
             // on a PC that isn't rebooted it would never look again. CheckUpdate(true) already carries the
@@ -848,18 +871,18 @@ namespace StarMaster {
             // Normal priority for the same reason as monTimer - a Background tick can be starved for hours
             // under sustained load, which is exactly the machine that would be left un-updated.
             updCheckTimer = new DispatcherTimer(DispatcherPriority.Normal) { Interval = TimeSpan.FromMinutes(15) };   // v112: was hourly (owner: get updates sooner); 4 checks/hour is well inside GitHub's 60/hour anonymous limit
-            updCheckTimer.Tick += delegate { CheckUpdate(true); }; updCheckTimer.Start();
+            updCheckTimer.Tick += delegate { CheckUpdate(true); }; if (!Seam.Headless) updCheckTimer.Start();
             // v112: a request from this PC (http://127.0.0.1:8420/api/update) checks for an update right away - used after a release
             SecondScreen.UpdateRequested = delegate { Dispatcher.BeginInvoke(new Action(delegate { CheckUpdate(false); })); };
-            SecondScreen.InitLayouts(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "screens.json"));   // v171: Screen Designer layouts
+            SecondScreen.InitLayouts(Path.Combine(DataDir(), "screens.json"));   // v171: Screen Designer layouts
             SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames; SecondScreen.Theme = delegate { return Ui.Current.Json(); };   // v119: the second screen's Controls buttons
             // The binding editor at /binds. It reads the shared SC-folder field live rather than
             // caching it, so changing the field in the UI changes where the editor deploys to.
             // HomeRoot/ICloudRoot are left unset: the profile and page live in StarMaster's own
             // Documents\StarMaster\Bindings (v198), and iCloud uses BindsServer's default path.
-            BindsServer.ScRoot = delegate { return scRootNow; }; BindTools.ScRoot = BindsServer.ScRoot; BindBackups.Root = delegate { return bindBackupDir; };   // asked for on the web server's threads, which can't read a TextBox
+            BindsServer.ScRoot = delegate { return scRootNow; }; BindTools.ScRoot = BindsServer.ScRoot;   // asked for on the web server's threads, which can't read a TextBox
             // listen for a second launch wanting to bring us forward (e.g. user re-runs while we're in the tray)
-            try {
+            if (!Seam.Headless) try {
                 singleInstanceEvent = new System.Threading.EventWaitHandle(false, System.Threading.EventResetMode.AutoReset, App.ActivateEvent);
                 System.Threading.ThreadPool.RegisterWaitForSingleObject(singleInstanceEvent, delegate { Dispatcher.BeginInvoke(new Action(delegate {
                     // Ignore activation pokes fired in the first few seconds after our own launch. At boot a
@@ -870,7 +893,7 @@ namespace StarMaster {
                     Restore();
                 })); }, null, -1, false);
             } catch { }
-            BuildTray();
+            if (!Seam.Headless) BuildTray();
             RefreshAppIcons();   // themed taskbar + tray icons (v91)
             Closing += OnClosing;
             Loaded += delegate { CheckUpdate(true); SSCheck(false); if (overrides.Count > 0) RunOverrides(null); };   // re-assert name overrides (no write if the file already has them)
@@ -932,6 +955,7 @@ namespace StarMaster {
         // Edge / Chrome give an app window the page's 32-pixel icon, which the taskbar blows up. So put a sharp one on the window
         // ourselves, again whenever the browser has put its own back (a reload).
         static void DressEditor() {
+            if (Seam.Headless) return;
             IntPtr w = IntPtr.Zero, was; const uint WM_GETICON = 0x7F, WM_SETICON = 0x80, ABORTIFHUNG = 2;
             while ((w = FindWindowEx(IntPtr.Zero, w, "Chrome_WidgetWin_1", "StarMaster bindings")) != IntPtr.Zero) {
                 if (edBig == IntPtr.Zero) { edBig = HIcon(EditorMark(), 96); edSmall = HIcon(EditorMark(), Math.Max(16, (int)Math.Round(16 * MonitorScale(false)))); }
@@ -1300,8 +1324,7 @@ namespace StarMaster {
         }
         // called each visible tick: disable the SC-writing actions (Clear shader cache, StarStrings install) while the game is running, and refresh the cache-size readout (throttled, off-thread)
         void UpdateShaderCard() {
-            bool running = false;
-            try { running = System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; } catch { }
+            bool running = ScRunning();
             if (shaderClrBtn != null) {
                 SetShaderBtnEnabled(!running);
                 SetCvBtnEnabled(!running);   // Apply writes user.cfg in the SC folder - gated like the other SC-writing actions
@@ -1330,6 +1353,7 @@ namespace StarMaster {
             if (set > 0 && Math.Abs(set - gb) >= 1) { pageFileTxt.Text += " \u00b7 " + set + " GB after restart"; pageFileTxt.Foreground = Ui.Warn; }
         }
         static string[] ReadPagingFiles() {
+            if (Seam.Headless) return null;
             try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key)) { return k == null ? null : k.GetValue(PageFileCfg.Value) as string[]; } }
             catch { return null; }
         }
@@ -1369,7 +1393,7 @@ namespace StarMaster {
             if (shaderSizing) return;
             shaderSizing = true;
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Star Citizen");
+                string dir = Renderer.CacheDir();
                 string txt; try { txt = Directory.Exists(dir) ? "Cache size: " + FmtSize(DirSize(dir)) : "Cache size: no cache folder yet"; }
                 catch { txt = "Cache size: n/a"; }
                 Dispatcher.BeginInvoke(new Action(delegate { if (shaderSizeTxt != null) shaderSizeTxt.Text = txt; shaderSizing = false; }));
@@ -1592,12 +1616,13 @@ namespace StarMaster {
             bool want = monOverlayOn && (monActiveOnly
                 ? string.Equals(Native.ActiveProcessName(), "StarCitizen", StringComparison.OrdinalIgnoreCase)   // foreground-gated
                 : (IsVisible || ScRunning()));   // always-on while the window's up; in the tray, only while the game runs
+            if (Seam.Headless) { Seam.Overlay = want; return; }
             if (want) {
                 if (monWin == null) { monWin = new MonWindow(); monWin.Left = monOvX; monWin.Top = monOvY; monWin.Closed += delegate { if (monWin != null) { monOvX = monWin.Left; monOvY = monWin.Top; } monWin = null; }; }
                 if (monWin.Visibility != Visibility.Visible) { monWin.Show(); monWin.SetLocked(monLocked); monWin.SetStyle(monOvAlpha, monOvColor, monTextAlpha); monWin.SetColors(monColors); }
             } else if (monWin != null && monWin.Visibility == Visibility.Visible) { monOvX = monWin.Left; monOvY = monWin.Top; monWin.Hide(); }
         }
-        static bool ScRunning() { try { return System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; } catch { return false; } }
+        static bool ScRunning() { if (Seam.Headless) return Seam.GameRunning; try { return System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; } catch { return false; } }
         // ----- overlay show/hide global hotkey (RegisterHotKey; delivered as WM_HOTKEY to our HWND even while the game has focus and we're in the tray) -----
         protected override void OnSourceInitialized(EventArgs e) {
             base.OnSourceInitialized(e);
@@ -1634,7 +1659,7 @@ namespace StarMaster {
         LowLevelProc llProc; volatile int hookVk; bool hookDown; bool hookStarted;
         void ApplyHotkey() {
             hookVk = monHotkeyOn ? Vk.Map(monHotkey) : 0;
-            if (hookStarted || hookVk == 0) return;
+            if (hookStarted || hookVk == 0 || Seam.Headless) return;
             hookStarted = true;
             System.Threading.Thread t = new System.Threading.Thread(delegate () {
                 llProc = LowLevelKeyboard;   // kept in a field so the GC can't collect the callback
@@ -1700,7 +1725,7 @@ namespace StarMaster {
         // helper (StarMaster.exe --elevated-setup), which installs PawnIO silently + registers the admin task.
         // Then hand over to the elevated instance. Already elevated (e.g. PawnIO was removed) -> do it in-process.
         void SetupSensors() {
-            if (sensorSetupBusy) return;
+            if (sensorSetupBusy || Seam.Headless) return;
             sensorSetupBusy = true; RefreshStats();
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
             bool admin = Elevate.IsAdmin();
@@ -1904,12 +1929,12 @@ namespace StarMaster {
             string root = scRoot.Text.Trim();
             string[] chans = BackupOps.DetectChannels(root); if (chans.Length == 0) chans = new string[] { "LIVE", "HOTFIX" };
             bkChannel.SetItems(chans, Pick(chans, "LIVE")); cpTo.SetItems(chans, Pick(chans, "HOTFIX"));
-            List<string> from = new List<string>(); foreach (string c in chans) from.Add(c + " (current)"); foreach (string s in BackupOps.Snapshots()) from.Add(s);
+            List<string> from = new List<string>(); foreach (string c in chans) from.Add(c + " (current)"); string[] snaps = BackupOps.Snapshots(); foreach (string s in snaps) from.Add(s);
             cpFrom.SetItems(from.ToArray(), from.Count > 0 ? from[0] : "");
             if (ssChannel != null) ssChannel.SetItems(chans, Pick(chans, ssChannel.Value));
             if (cvChannel != null) { cvChannel.SetItems(chans, Pick(chans, cvChannel.Value)); CvRefresh(); }
             bkChips.Children.Clear();
-            string[] snaps = BackupOps.Snapshots(); int shown = 0;
+            int shown = 0;
             foreach (string s in snaps) { if (shown++ >= 4) break; bkChips.Children.Add(new TextBlock { Text = s, Foreground = Ui.Dim, FontSize = 9.5, FontFamily = Ui.Mono, Margin = new Thickness(0, 2, 0, 2) }); }
             if (snaps.Length == 0) bkChips.Children.Add(new TextBlock { Text = "(none yet)", Foreground = Ui.Faint, FontSize = 9.5 });
         }
@@ -1917,7 +1942,7 @@ namespace StarMaster {
         // slip of picking a channel folder (...\StarCitizen\LIVE) to its parent. Anything else asks first.
         void PickScFolder() {
             string cur = scRoot.Text.Trim();
-            string p = FolderPicker.Pick(new WindowInteropHelper(this).Handle, "Choose your Star Citizen folder (the one containing LIVE / HOTFIX)", cur.Length > 0 ? cur : DefaultScRoot);
+            string p = Seam.Headless ? Seam.Folder : FolderPicker.Pick(new WindowInteropHelper(this).Handle, "Choose your Star Citizen folder (the one containing LIVE / HOTFIX)", cur.Length > 0 ? cur : DefaultScRoot);
             if (p == null) return;
             if (BackupOps.DetectChannels(p).Length == 0) {
                 string parent = Path.GetDirectoryName(p.TrimEnd('\\'));
@@ -1937,28 +1962,27 @@ namespace StarMaster {
         string Pick(string[] arr, string want) { foreach (string a in arr) if (a == want) return want; return arr.Length > 0 ? arr[0] : ""; }
         void DoBackup() {
             string root = scRoot.Text.Trim(); string ch = bkChannel.Value;
-            string src = Path.Combine(root, ch); if (!Directory.Exists(src)) { bkStatus.Text = "channel not found: " + src; return; }
+            string src = Path.Combine(root, ch); if (!Directory.Exists(src)) { BkSay("channel not found: " + src, true); return; }
             string dst = Path.Combine(BackupOps.BackupsRoot, ch + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-            bkStatus.Text = "backing up " + ch + " ...";
-            RunBg(delegate { int n = BackupOps.CopyItems(src, dst, wUser, wLoc, wCfg, BkLog); return n > 0 ? ("backup complete (" + n + " files) → " + Path.GetFileName(dst)) : "nothing copied - check the tickboxes/channel"; }, delegate { RefreshChannels(); });
+            BkSay("backing up " + ch + " ...", false);
+            RunBg(delegate { return BackupOps.Backup(src, dst, wUser, wLoc, wCfg, BkLog); }, delegate { RefreshChannels(); });
         }
         void DoCopy() {
             string root = scRoot.Text.Trim(); string from = cpFrom.Value, to = cpTo.Value;
-            if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) { bkStatus.Text = "pick From and To"; return; }
+            if (string.IsNullOrEmpty(from) || string.IsNullOrEmpty(to)) { BkSay("pick From and To", true); return; }
             string srcBase = from.EndsWith(" (current)") ? Path.Combine(root, from.Substring(0, from.Length - 10)) : Path.Combine(BackupOps.BackupsRoot, from);
             string dstBase = Path.Combine(root, to);
-            if (!Directory.Exists(srcBase)) { bkStatus.Text = "source not found: " + srcBase; return; }
-            try { if (string.Equals(Path.GetFullPath(srcBase).TrimEnd('\\'), Path.GetFullPath(dstBase).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) { bkStatus.Text = "source and target are the same - nothing to do"; return; } } catch { }
+            if (!Directory.Exists(srcBase)) { BkSay("source not found: " + srcBase, true); return; }
+            try { if (string.Equals(Path.GetFullPath(srcBase).TrimEnd('\\'), Path.GetFullPath(dstBase).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) { BkSay("source and target are the same - nothing to do", true); return; } } catch { }
             ShowConfirm("Confirm copy / restore", "Copy the ticked items\n\nFROM:  " + from + "\nTO:      " + to + " channel\n\nExisting files are overwritten (nothing deleted). Close Star Citizen first.", "Copy / Restore", delegate {
-                bkStatus.Text = "copying " + from + " → " + to + " ...";
-                RunBg(delegate { int n = BackupOps.CopyItems(srcBase, dstBase, wUser, wLoc, wCfg, BkLog); return n > 0 ? ("done - copied " + n + " files into " + to + ". Restart Star Citizen.") : "nothing copied"; }, delegate { RefreshChannels(); });   // a restore can overwrite user.cfg - refresh so the VFX readout stays truthful
+                BkSay("copying " + from + " → " + to + " ...", false);
+                RunBg(delegate { return BackupOps.Restore(srcBase, dstBase, wUser, wLoc, wCfg, BkLog); }, delegate { RefreshChannels(); });   // a restore can overwrite user.cfg - refresh so the VFX readout stays truthful
             });
         }
         // delete the SC shader cache (%LOCALAPPDATA%\Star Citizen) - it regenerates on next launch; fixes most graphical glitches
         void ClearShaderCache() {
-            bool running = false; try { running = System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; } catch { }
-            if (running) { shaderStatus.Text = "close Star Citizen first - it's holding the cache open"; shaderStatus.Foreground = Ui.Warn; return; }
-            string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Star Citizen");
+            if (ScRunning()) { shaderStatus.Text = "close Star Citizen first - it's holding the cache open"; shaderStatus.Foreground = Ui.Warn; return; }
+            string dir = Renderer.CacheDir();
             if (!Directory.Exists(dir)) { shaderStatus.Text = "no shader cache found at " + dir; shaderStatus.Foreground = Ui.Dim; return; }
             ShowConfirm("Clear shader cache", "Delete the Star Citizen shader cache?\n\n" + dir + "\n\nSafe to do - the game rebuilds it on next launch (the first load will be a bit slower). Your Graphics Renderer choice is kept. Close Star Citizen first.", "Clear cache", delegate {
                 shaderStatus.Text = "clearing shader cache ..."; shaderStatus.Foreground = Ui.Dim;
@@ -1970,11 +1994,12 @@ namespace StarMaster {
                 });
             });
         }
-        void BkLog(string m) { Dispatcher.BeginInvoke(new Action(delegate { bkStatus.Text = m; })); }
-        void RunBg(Func<string> work, Action then) {
+        void BkSay(string m, bool warn) { bkStatus.Text = m; bkStatus.Foreground = warn ? Ui.Warn : Ui.Dim; }
+        void BkLog(string m) { Dispatcher.BeginInvoke(new Action(delegate { BkSay(m, false); })); }
+        void RunBg(Func<CopyResult> work, Action then) {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string res; try { res = work(); } catch (Exception ex) { res = "error: " + ex.Message; }
-                Dispatcher.BeginInvoke(new Action(delegate { bkStatus.Text = res; if (then != null) then(); }));
+                CopyResult res; try { res = work(); } catch (Exception ex) { res = new CopyResult { Text = "error: " + ex.Message, Warn = true }; }
+                Dispatcher.BeginInvoke(new Action(delegate { BkSay(res.Text, res.Warn); if (then != null) then(); }));
             });
         }
 
@@ -1989,7 +2014,7 @@ namespace StarMaster {
             sub.Inlines.Add(new Run("community localization by MrKraken · "));
             Hyperlink link = new Hyperlink(new Run("github.com/MrKraken/StarStrings")) { Foreground = Ui.Accent, TextDecorations = null };
             try { link.NavigateUri = new Uri("https://github.com/MrKraken/StarStrings"); } catch { }
-            link.RequestNavigate += delegate (object s, RequestNavigateEventArgs e) { Elevate.OpenUrl(e.Uri.AbsoluteUri); };
+            link.RequestNavigate += delegate (object s, RequestNavigateEventArgs e) { OpenLink(e.Uri.AbsoluteUri); };
             link.Cursor = Cursors.Hand;
             sub.Inlines.Add(link);
             StackPanel ssBadge = StatusBadge(out ssDot, out ssStatus, "not checked", Ui.Dim); ssDot.Background = Ui.Faint;
@@ -2314,8 +2339,7 @@ namespace StarMaster {
             ssUpdateBtn.Cursor = on ? Cursors.Hand : Cursors.Arrow;
         }
         void SSInstall() {
-            bool running = false; try { running = System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; } catch { }
-            if (running) { ssStatus.Text = "close Star Citizen first"; ssStatus.Foreground = Ui.Warn; return; }
+            if (ScRunning()) { ssStatus.Text = "close Star Citizen first"; ssStatus.Foreground = Ui.Warn; return; }
             if (ssLatestInfo == null || string.IsNullOrEmpty(ssLatestInfo.ZipUrl)) { SSCheck(true); return; }
             string root = scRoot.Text.Trim(); string ch = ssChannel.Value; string channelRoot = Path.Combine(root, ch);
             ShowConfirm("Install StarStrings", "Install StarStrings into:\n\n" + channelRoot + "\n\nCopies the data\\ folder and ensures user.cfg has 'g_language = english'. Close Star Citizen first.", "Install", delegate {
@@ -2341,7 +2365,7 @@ namespace StarMaster {
         }
         void CheckUpdate(bool auto) {
             // auto (launch) checks back off if one ran in the last 5 minutes - avoids hammering GitHub's anon rate limit
-            if (auto && (DateTime.Now - lastUpdateCheck).TotalMinutes < 5) return;
+            double since = (DateTime.Now - lastUpdateCheck).TotalMinutes; if (auto && since >= 0 && since < 5) return;   // below 0: the PC's clock was ahead then, so that check doesn't count
             if (updating) return;
             if (updRevertTimer != null) updRevertTimer.Stop();
             SetUpdBtn("↻  Checking...", Ui.Dim);
@@ -2405,9 +2429,12 @@ namespace StarMaster {
             if (portableUpdate == null) SetUpdBtn("↻  Check for updates", Ui.Text);   // the check itself is done
             updateNotice.Visibility = Visibility.Visible;
         }
-        void OpenPage(Updater.Info info) { Elevate.OpenUrl(info != null && info.PageUrl != null ? info.PageUrl : Updater.ReleasesPage); }
+        static string DataDir() { return Seam.Headless ? Seam.Dir : AppDomain.CurrentDomain.BaseDirectory; }
+        static void OpenLink(string url) { if (Seam.Headless) Seam.Open(url); else Elevate.OpenUrl(url); }
+        static void Stream(bool on) { if (Seam.Headless) Seam.Stream = on; else if (on) GrpcStream.Start(); else GrpcStream.Stop(); }
+        void OpenPage(Updater.Info info) { OpenLink(info != null && info.PageUrl != null ? info.PageUrl : Updater.ReleasesPage); }
         // start-with-Windows is managed in-app (per-user HKCU Run key - the silent installer can't ask)
-        const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        static string RunKeyPath { get { return Seam.Headless ? Seam.RunKey : @"Software\Microsoft\Windows\CurrentVersion\Run"; } }
         static bool StartWithWindowsOn() {
             try { using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(RunKeyPath)) return k != null && k.GetValue("StarMaster") != null; } catch { return false; }
         }
@@ -2420,6 +2447,7 @@ namespace StarMaster {
             } catch { }
         }
         internal static bool RunningFromInstallDir() {
+            if (Seam.Headless) return Seam.Installed;
             try { string i = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"); string e = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location); return string.Equals(Path.GetFullPath(e).TrimEnd('\\'), Path.GetFullPath(i).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); } catch { return false; }
     }
 
@@ -2509,14 +2537,15 @@ namespace StarMaster {
         }
 
         // ---------- config ----------
+        static bool IsColour(string hex) { return Regex.IsMatch(hex, "^#*[0-9A-Fa-f]{6}"); }   // what Ui.C can read; anything else keeps the default
         void LoadConfig() {
             commands = new List<Cmd>(); overrides = new List<LocOverride>(); autostart = false; focusGuard = true; startMinimized = false; winTitleField = "Star Citizen";
             try {
                 if (File.Exists(cfgPath)) foreach (string line in File.ReadAllLines(cfgPath)) {
                     string ln = line.Trim(); if (ln.Length == 0 || ln.StartsWith("#")) continue;
                     if (line.StartsWith("ovr=")) { LocOverride o = LocOverrides.Decode(line.Substring(4).TrimEnd('\r', '\n')); if (o != null) overrides.Add(o); continue; }   // before the '|' command-row test: a name may contain '|'
-                    if (ln.IndexOf('|') >= 0) { string[] f = ln.Split('|'); if (f.Length >= 7) { Cmd c = new Cmd(); c.Label = f[0]; c.Shift = f[1] == "1"; c.Ctrl = f[2] == "1"; c.Alt = f[3] == "1"; c.Key = f[4]; int iv; int.TryParse(f[5], out iv); c.Interval = iv < 1 ? 1 : (iv > 3600 ? 3600 : iv); c.Enabled = f[6] == "1"; commands.Add(c); } }
-                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (v.Length > 0) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (v.Length > 0) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (v.Length > 0) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
+                    if (ln.IndexOf('|') >= 0) { string[] f = ln.Split('|'); if (f.Length >= 7) { Cmd c = new Cmd(); c.Label = f[0]; c.Shift = f[1] == "1"; c.Ctrl = f[2] == "1"; c.Alt = f[3] == "1"; c.Key = f[4]; double iv; if (!double.TryParse(f[5], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out iv)) iv = 600; c.Interval = (int)Math.Max(1, Math.Min(3600, iv)); c.Enabled = f[6] == "1"; if (f.Length == 8 && f[7].StartsWith("enc.")) c.Label = UnEsc(f[7].Substring(4)); commands.Add(c); } }
+                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k.StartsWith("enc.")) { k = k.Substring(4); v = UnEsc(v); } if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (IsColour(v)) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (IsColour(v)) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (IsColour(v)) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
                 }
             } catch { }
             // Always-present locked defaults: back-fill any that are missing (incl. for users upgrading from a pre-v4 config that only had Wipe Visor) and mark existing ones locked so they can't be deleted.
@@ -2533,6 +2562,26 @@ namespace StarMaster {
                 new Cmd { Label = "Auto Accept", Key = "[", Interval = 1, Enabled = false, Locked = true },
             };
         }
+        // config.txt is one line per setting, trimmed, and a '|' makes a line a keystroke. Text the player typed that doesn't fit that is
+        // written escaped as enc.<key>=..., which older versions skip; everything else is written as it always was.
+        static string Esc(string s) {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < s.Length; i++) { char ch = s[i]; if (ch == '%' || ch == '|' || ch == '\r' || ch == '\n' || (i == 0 || i == s.Length - 1) && char.IsWhiteSpace(ch)) b.Append('%').Append(((int)ch).ToString("X4")); else b.Append(ch); }
+            return b.ToString();
+        }
+        static string UnEsc(string s) { return Regex.Replace(s, "%([0-9A-Fa-f]{4})", delegate (Match m) { return ((char)Convert.ToInt32(m.Groups[1].Value, 16)).ToString(); }); }
+        static readonly char[] LineBreaks = { '\r', '\n' };
+        static void Put(StringBuilder sb, string key, string v) {
+            v = v ?? ""; bool split = v.IndexOf('|') >= 0 || v.IndexOfAny(LineBreaks) >= 0;
+            if (!split) sb.AppendLine(key + "=" + v);
+            if (split || v.Trim() != v) sb.AppendLine("enc." + key + "=" + Esc(v));
+        }
+        // Label|Shift|Ctrl|Alt|Key|Interval|Enabled. A label that doesn't fit gets a name close to it there, and the real one in an 8th field, which older versions skip.
+        static string CmdLine(Cmd c) {
+            string l = c.Label ?? "", safe = l.Replace("|", "/").Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim();
+            if (safe.StartsWith("#") || safe.StartsWith("ovr=")) safe = "'" + safe;
+            return safe + "|" + (c.Shift ? "1" : "0") + "|" + (c.Ctrl ? "1" : "0") + "|" + (c.Alt ? "1" : "0") + "|" + c.Key + "|" + c.Interval + "|" + (c.Enabled ? "1" : "0") + (safe == l ? "" : "|enc." + Esc(l));
+        }
         void SaveConfig() {
             try {
                 StringBuilder sb = new StringBuilder();
@@ -2540,10 +2589,10 @@ namespace StarMaster {
                 sb.AppendLine("autostart=" + (autostart ? "1" : "0"));
                 sb.AppendLine("focusguard=" + (focusGuard ? "1" : "0"));
                 sb.AppendLine("startminimized=" + (startMinimized ? "1" : "0"));
-                sb.AppendLine("wintitle=" + (winTitleBox != null ? winTitleBox.Text : winTitleField));
-                sb.AppendLine("starstrings_build=" + ssInstalledBuild);
-                sb.AppendLine("starstrings_root=" + (scRoot != null ? scRoot.Text : ssRootCfg));
-                sb.AppendLine("starstrings_channel=" + (ssChannel != null ? ssChannel.Value : ssChannelCfg));
+                Put(sb, "wintitle", winTitleBox != null ? winTitleBox.Text : winTitleField);
+                Put(sb, "starstrings_build", ssInstalledBuild);
+                Put(sb, "starstrings_root", scRoot != null ? scRoot.Text : ssRootCfg);
+                Put(sb, "starstrings_channel", ssChannel != null ? ssChannel.Value : ssChannelCfg);
                 sb.AppendLine("lastcheck=" + lastUpdateCheck.Ticks);
                 if (monWin != null) { monOvX = monWin.Left; monOvY = monWin.Top; }
                 sb.AppendLine("mon_overlay=" + (monOverlayOn ? "1" : "0"));
@@ -2555,8 +2604,8 @@ namespace StarMaster {
                 sb.AppendLine("mon_ovcolor=" + monOvColor);
                 sb.AppendLine("mon_colors=" + (monColors ? "1" : "0"));
                 sb.AppendLine("mon_nameovr=" + (monNameOvr ? "1" : "0"));
-                sb.AppendLine("mon_cpuname=" + (monCpuNameBox != null ? monCpuNameBox.Text : monCpuName));
-                sb.AppendLine("mon_gpuname=" + (monGpuNameBox != null ? monGpuNameBox.Text : monGpuName));
+                Put(sb, "mon_cpuname", monCpuNameBox != null ? monCpuNameBox.Text : monCpuName);
+                Put(sb, "mon_gpuname", monGpuNameBox != null ? monGpuNameBox.Text : monGpuName);
                 sb.AppendLine("mon_cpunamecol=" + monCpuNameCol);
                 sb.AppendLine("mon_gpunamecol=" + monGpuNameCol);
                 sb.AppendLine("mon_fps=" + (monFpsOn ? "1" : "0"));
@@ -2566,16 +2615,16 @@ namespace StarMaster {
                 sb.AppendLine("migr_hotkey_right=" + (migrHotkeyRight ? "1" : "0"));
                 sb.AppendLine("visor_auto=" + visorAutoDone);
                 if (telAuto) sb.AppendLine("tel_auto=1");
-                sb.AppendLine("bind_backups=" + bindBackupDir); sb.AppendLine("doors_auto=" + doorsAutoDone); sb.AppendLine("ahud_auto=" + ahudAutoDone); sb.AppendLine("mfd_auto=" + mfdAutoDone);
+                Put(sb, "bind_backups", bindBackupDir); sb.AppendLine("doors_auto=" + doorsAutoDone); sb.AppendLine("ahud_auto=" + ahudAutoDone); sb.AppendLine("mfd_auto=" + mfdAutoDone);
                 sb.AppendLine("screen_on=" + (screenOn ? "1" : "0"));
                 VoiceSaveConfig(sb);
-                sb.AppendLine("spawn_chat_off=" + (spawnChatOff ? "1" : "0")); sb.AppendLine("spawn_hud_off=" + (spawnHudOff ? "1" : "0")); sb.AppendLine("spawn_done=" + spawnDone); sb.AppendLine("tel_pass=" + telPass);
-                sb.AppendLine("screen_code=" + SecondScreen.Code);
+                sb.AppendLine("spawn_chat_off=" + (spawnChatOff ? "1" : "0")); sb.AppendLine("spawn_hud_off=" + (spawnHudOff ? "1" : "0")); sb.AppendLine("spawn_done=" + spawnDone); Put(sb, "tel_pass", telPass);
+                Put(sb, "screen_code", SecondScreen.Code);
                 sb.AppendLine("theme=" + Ui.Current.Name);
                 sb.AppendLine("# name overrides: ovr=Group<TAB>Key<TAB>Original<TAB>Name");
                 foreach (LocOverride o in overrides) sb.AppendLine("ovr=" + LocOverrides.Encode(o));
                 sb.AppendLine("# commands: Label|Shift|Ctrl|Alt|Key|Interval|Enabled");
-                foreach (Cmd c in commands) sb.AppendLine(c.Label.Replace("|", "/") + "|" + (c.Shift ? "1" : "0") + "|" + (c.Ctrl ? "1" : "0") + "|" + (c.Alt ? "1" : "0") + "|" + c.Key + "|" + c.Interval + "|" + (c.Enabled ? "1" : "0"));
+                foreach (Cmd c in commands) sb.AppendLine(CmdLine(c));
                 File.WriteAllText(cfgPath, sb.ToString());
             } catch { }
         }
@@ -2663,6 +2712,8 @@ namespace StarMaster {
             MouseLeftButtonDown += delegate (object o, MouseButtonEventArgs e) { drag = true; CaptureMouse(); ApplyX(e.GetPosition(this).X); };
             MouseMove += delegate (object o, MouseEventArgs e) { if (drag) ApplyX(e.GetPosition(this).X); };
             MouseLeftButtonUp += delegate (object o, MouseButtonEventArgs e) { drag = false; ReleaseMouseCapture(); };
+            // without a Width of its own it follows the room it gets
+            SizeChanged += delegate { if (ActualWidth > 0 && Math.Abs(ActualWidth - w) > 0.01) { w = ActualWidth; track.Width = w; Apply(val, false); } };
             Apply(initial, false);
         }
         void ApplyX(double x) { Apply((int)System.Math.Round(x / w * 100), true); }

@@ -62,6 +62,7 @@ namespace StarMaster {
         static System.Xml.XmlElement FindAction(System.Xml.XmlDocument doc, string map, string action, bool create) {
             System.Xml.XmlElement prof = doc.SelectSingleNode("/ActionMaps/ActionProfiles[@profileName='default']") as System.Xml.XmlElement;
             if (prof == null) prof = doc.SelectSingleNode("/ActionMaps/ActionProfiles") as System.Xml.XmlElement;
+            if (prof == null && doc.DocumentElement.Name == "ActionMaps" && doc.DocumentElement.HasAttribute("profileName")) prof = doc.DocumentElement;   // an exported profile has its action maps right under the root
             if (prof == null) return null;
             System.Xml.XmlElement am = prof.SelectSingleNode("actionmap[@name='" + map + "']") as System.Xml.XmlElement;
             if (am == null) { if (!create) return null; am = doc.CreateElement("actionmap"); am.SetAttribute("name", map); prof.AppendChild(am); }
@@ -81,6 +82,28 @@ namespace StarMaster {
             }
             return null;
         }
+        // Which of these actions have no key here? In a profile any bind counts, as it holds one per action
+        public static List<string[]> Missing(string xml, string[][] binds) {
+            System.Xml.XmlDocument doc = Load(xml); bool profile = doc.DocumentElement.HasAttribute("profileName"); List<string[]> l = new List<string[]>();
+            foreach (string[] b in binds) {
+                System.Xml.XmlElement ac = FindAction(doc, b[0], b[1], false); bool has = false;
+                if (ac != null) foreach (System.Xml.XmlElement r in ac.SelectNodes("rebind")) { string i = r.GetAttribute("input"); int u = i.IndexOf('_'); if (u >= 0 && i.Substring(u + 1).Trim().Length > 0 && (profile || i.StartsWith("kb", StringComparison.OrdinalIgnoreCase))) has = true; }
+                if (!has) l.Add(b);
+            }
+            return l;
+        }
+        // Gives them their keys, except a key the player already uses for something else (left = how many). from = the game's file: a key chosen there wins over ours
+        public static string AddMissing(string xml, string[][] binds, string from, out int left) {
+            HashSet<string> used = new HashSet<string>(); left = 0;
+            foreach (System.Xml.XmlElement r in Load(xml).SelectNodes("//rebind")) { string i = r.GetAttribute("input"); int u = i.IndexOf('_'); if (u >= 0 && i.StartsWith("kb", StringComparison.OrdinalIgnoreCase)) used.Add(Chord(i.Substring(u + 1))); }
+            foreach (string[] b in Missing(xml, binds)) {
+                string key = (from == null ? null : GetKb(from, b[0], b[1])) ?? b[2];
+                if (!used.Add(Chord(key))) { left++; continue; }
+                xml = SetKb(xml, b[0], b[1], key);
+            }
+            return xml;
+        }
+        static string Chord(string key) { string[] p = key.Trim().ToLowerInvariant().Split('+'); Array.Sort(p, StringComparer.Ordinal); return string.Join("+", p); }   // the game writes both rctrl+f5 and f5+rctrl
         // binds (or with key == null, removes) the keyboard key for an action; every other byte of the file is kept
         public static string SetKb(string xml, string map, string action, string key) {
             System.Xml.XmlDocument doc = Load(xml);
@@ -91,7 +114,7 @@ namespace StarMaster {
             if (key == null) { if (kb != null) ac.RemoveChild(kb); }
             else if (kb != null) kb.SetAttribute("input", "kb1_" + key);
             else { kb = doc.CreateElement("rebind"); kb.SetAttribute("input", "kb1_" + key); ac.AppendChild(kb); }
-            return doc.OuterXml;
+            return xml.Contains("\" />") ? doc.OuterXml : doc.OuterXml.Replace("\" />", "\"/>");   // .NET adds a space there; keep the file's own way
         }
     }
 

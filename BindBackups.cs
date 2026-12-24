@@ -11,13 +11,14 @@ namespace StarMaster {
     //   layout_ShadowHound.<where>.<time>.xml    a channel's or iCloud's copy of it, before it was replaced
     //   actionmaps.<channel>.<time>.xml          the binds the game uses
     //   attributes.<channel>.<time>.xml          the game's settings
+    //   GraphicsSettings.<channel>.<time>.json   the renderer choice; not in the Restore list
     // The newest 50 of each kind are kept. "Older StarMaster backups" holds what was moved here
     // from elsewhere and is never cleaned up; its name is ours alone, since MoveTo takes that whole folder along.
     public static class BindBackups {
         public const int Keep = 50;
-        public const string Profile = "layout_ShadowHound", Binds = "actionmaps", Settings = "attributes", OldName = "Older StarMaster backups";
+        public const string Profile = "layout_ShadowHound", Binds = "actionmaps", Settings = "attributes", Render = "GraphicsSettings", OldName = "Older StarMaster backups";
         public static Func<string> Root;   // the player's choice; null or empty = the default
-        static readonly Regex Rx = new Regex(@"^(layout_ShadowHound|actionmaps|attributes)(?:\.([A-Za-z][\w-]*))?\.(\d{8}-\d{6})(-\d{3})?(-\d+)?\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        static readonly Regex Rx = new Regex(@"^(layout_ShadowHound|actionmaps|attributes|(?<json>GraphicsSettings))(?:\.([A-Za-z][\w-]*))?\.(\d{8}-\d{6})(-\d{3})?(-\d+)?(?(json)\.json|\.xml)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static readonly Regex GameSide = new Regex(@"^(actionmaps|attributes)\.starmaster-(\d{8}-\d{6})\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public class Item { public string Path, Kind, Where; public DateTime When; }
@@ -31,7 +32,7 @@ namespace StarMaster {
             string dir = Dir(); if (dir == null) throw new IOException("there is no backup folder");
             Directory.CreateDirectory(dir);
             string head = kind + (string.IsNullOrEmpty(where) ? "" : "." + where);
-            string bak = Free(Path.Combine(dir, head + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + ".xml"));
+            string bak = Free(Path.Combine(dir, head + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + (kind == Render ? ".json" : ".xml")));
             File.Copy(path, bak, false);
             try { Prune(kind, where); } catch { }   // tidying up never fails a save
             return bak;
@@ -43,16 +44,17 @@ namespace StarMaster {
         }
         static void Prune(string kind, string where) {
             int n = 0;
-            foreach (Item i in List()) if (i.Kind == kind && string.Equals(i.Where, where ?? "", StringComparison.OrdinalIgnoreCase) && ++n > Keep) File.Delete(i.Path);
+            foreach (Item i in All()) if (i.Kind == kind && string.Equals(i.Where, where ?? "", StringComparison.OrdinalIgnoreCase) && ++n > Keep) File.Delete(i.Path);
         }
 
-        // newest first
-        public static List<Item> List() {
+        // what can be restored, newest first
+        public static List<Item> List() { return All().FindAll(delegate (Item i) { return i.Kind != Render; }); }
+        static List<Item> All() {
             List<Item> l = new List<Item>(); string dir = Dir(); if (dir == null || !Directory.Exists(dir)) return l;
-            foreach (string f in Directory.GetFiles(dir, "*.xml")) {
+            foreach (string f in Directory.GetFiles(dir)) {
                 Match m = Rx.Match(Path.GetFileName(f)); if (!m.Success) continue;
                 Item i = new Item(); i.Path = f; i.Where = m.Groups[2].Value;
-                foreach (string k in new[] { Profile, Binds, Settings }) if (string.Equals(k, m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) i.Kind = k;
+                foreach (string k in new[] { Profile, Binds, Settings, Render }) if (string.Equals(k, m.Groups[1].Value, StringComparison.OrdinalIgnoreCase)) i.Kind = k;
                 if (!DateTime.TryParseExact(m.Groups[3].Value, "yyyyMMdd-HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out i.When)) continue;
                 l.Add(i);
             }

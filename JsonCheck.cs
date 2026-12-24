@@ -42,12 +42,13 @@ namespace StarMaster {
             }
             return false;
         }
+        static bool Digit(char c) { return c >= '0' && c <= '9'; }   // char.IsDigit takes other scripts' digits too
         static bool Num(string s, ref int i) {
             int st = i; if (i < s.Length && s[i] == '-') i++;
-            int d = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == d) return false;
+            int d = i; while (i < s.Length && Digit(s[i])) i++; if (i == d) return false;
             if (s[d] == '0' && i - d > 1) return false;
-            if (i < s.Length && s[i] == '.') { i++; int f = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == f) return false; }
-            if (i < s.Length && (s[i] == 'e' || s[i] == 'E')) { i++; if (i < s.Length && (s[i] == '+' || s[i] == '-')) i++; int x = i; while (i < s.Length && char.IsDigit(s[i])) i++; if (i == x) return false; }
+            if (i < s.Length && s[i] == '.') { i++; int f = i; while (i < s.Length && Digit(s[i])) i++; if (i == f) return false; }
+            if (i < s.Length && (s[i] == 'e' || s[i] == 'E')) { i++; if (i < s.Length && (s[i] == '+' || s[i] == '-')) i++; int x = i; while (i < s.Length && Digit(s[i])) i++; if (i == x) return false; }
             return i > st;
         }
     }

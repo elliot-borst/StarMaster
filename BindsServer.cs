@@ -159,6 +159,14 @@ namespace StarMaster {
             } catch (Exception ex) { return ex.Message; }
         }
 
+        // null when this is a Star Citizen binding profile: well-formed XML with ActionMaps at the top (the game's export and both
+        // editors write that; everything inside is optional). Otherwise what is wrong with it. BindsCheck.Load takes no DTD.
+        public static string NotAProfile(string xml) {
+            if (string.IsNullOrWhiteSpace(xml)) return "the profile is empty";
+            try { return BindsCheck.Load(xml).DocumentElement.Name == "ActionMaps" ? null : "the profile is not a Star Citizen binding profile"; }
+            catch (System.Xml.XmlException ex) { return "the profile is damaged (" + ex.Message.TrimEnd('.', ' ') + ")"; }
+        }
+
         // Save from the editor: keep the version being replaced, then write. The folder is not a git
         // repo, so its backup (BindBackups.cs) is the only way back from a bad save - if the copy fails, nothing is written.
         public static readonly object SaveLock = new object();   // both editors save through here
@@ -168,6 +176,7 @@ namespace StarMaster {
             if (path == null) return "no bindings folder";
             if (xml == null) return "nothing to write";
             if (xml.Length > MaxSaveBytes) return "profile too large";
+            string bad = NotAProfile(xml); if (bad != null) return bad + ", so nothing was saved";
             try {
                 if (File.Exists(path)) {
                     string old = ReadFile(path);   // null here = the file is there but locked or unreadable
@@ -188,6 +197,7 @@ namespace StarMaster {
             if (src == null || !File.Exists(src)) return "the bindings folder has no " + ProfileName;
             string content = ReadFile(src);
             if (content == null) return "could not read " + src;
+            string bad = NotAProfile(content); if (bad != null) return bad + ", so nothing was deployed";
 
             string noChannel;
             List<string[]> targets = DeployTargets(out noChannel);
@@ -402,16 +412,17 @@ namespace StarMaster {
             if (web == null) return null;
             relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
             if (relative.Length == 0 || relative == "index.html") relative = "index.html";
-            // reject anything that tries to escape
-            foreach (string part in relative.Split('/')) {
-                if (part == "..") return null;
-                if (part == "." || part.Length == 0) continue;
-            }
-            string full = Path.GetFullPath(Path.Combine(web, relative.Replace('/', Path.DirectorySeparatorChar)));
-            string rootFull = Path.GetFullPath(web);
-            if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return null;
-            if (!File.Exists(full)) return null;
-            try { return File.ReadAllBytes(full); } catch { return null; }
+            return FileUnder(web, relative);
+        }
+
+        // A file inside root, or null: relative may not have a drive, start at a root or go up, and what it comes to must be inside.
+        static byte[] FileUnder(string root, string relative) {
+            try {
+                if (Path.IsPathRooted(relative) || Array.IndexOf(relative.Split('/'), "..") >= 0) return null;
+                string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
+                if (!full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) return null;
+                return File.ReadAllBytes(full);
+            } catch { return null; }   // a name Windows can't have, or a locked file
         }
 
         // ---- custom photos -------------------------------------------------------------------
@@ -586,15 +597,7 @@ namespace StarMaster {
             if (dir == null) return null;
             relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
             if (relative.Length == 0) return null;
-            foreach (string part in relative.Split('/')) {
-                if (part == "..") return null;
-                if (part == "." || part.Length == 0) continue;
-            }
-            string full = Path.GetFullPath(Path.Combine(dir, relative.Replace('/', Path.DirectorySeparatorChar)));
-            string rootFull = Path.GetFullPath(dir);
-            if (!full.StartsWith(rootFull, StringComparison.OrdinalIgnoreCase)) return null;
-            if (!File.Exists(full)) return null;
-            try { return File.ReadAllBytes(full); } catch { return null; }
+            return FileUnder(dir, relative);
         }
     }
 }

@@ -14,6 +14,24 @@ namespace StarMaster {
     // v146: the Voice Alerts tab - SC Betty's window (betty/ui.py) in StarMaster: an on/off switch, the master
     // volume, a live status line, and per callout a mute, a 0-200 % volume and a Test button. No scrolling (user rule):
     // the 38 callouts sit in four columns, and the Graphics side panel is hidden on this tab to make room.
+    // The columns of callouts: equal widths while every name fits beside a full slider. In a small window each column gets the width
+    // its names need, and all sliders give up the same amount.
+    public class VoiceColumns : Panel {
+        public const double Slider = 96;
+        double[] widths = new double[0];
+        protected override Size MeasureOverride(Size avail) {
+            int n = InternalChildren.Count; double[] need = new double[n]; double total = 0, widest = 0, h = 0;
+            for (int i = 0; i < n; i++) { InternalChildren[i].Measure(new Size(double.PositiveInfinity, avail.Height)); need[i] = InternalChildren[i].DesiredSize.Width + Slider; total += need[i]; widest = Math.Max(widest, need[i]); }
+            double all = double.IsInfinity(avail.Width) ? widest * n : avail.Width; widths = new double[n];
+            for (int i = 0; i < n; i++) { widths[i] = Math.Max(0, widest * n <= all ? all / n : need[i] + (all - total) / n); InternalChildren[i].Measure(new Size(widths[i], avail.Height)); h = Math.Max(h, InternalChildren[i].DesiredSize.Height); }
+            return new Size(all, h);
+        }
+        protected override Size ArrangeOverride(Size s) {
+            double x = 0; for (int i = 0; i < widths.Length; i++) { InternalChildren[i].Arrange(new Rect(x, 0, widths[i], s.Height)); x += widths[i]; }
+            return s;
+        }
+    }
+
     public partial class MainWindow {
         bool voiceOn; int voiceMaster = 100;
         readonly Dictionary<string, int> voiceVols = new Dictionary<string, int>();
@@ -36,7 +54,7 @@ namespace StarMaster {
             sb.AppendLine("voice_mute=" + string.Join(",", voiceMutes));
         }
 
-        static int Round10(int v) { return Math.Max(0, Math.Min(200, (v + 5) / 10 * 10)); }   // the sliders move in 10 % steps
+        static int Round10(int v) { return (Math.Max(0, Math.Min(200, v)) + 5) / 10 * 10; }   // the sliders move in 10 % steps
 
         void VoiceInit() {
             try { VoiceHost.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "voice")); } catch (Exception e) { VoiceHost.LastError = e.Message; return; }
@@ -47,8 +65,8 @@ namespace StarMaster {
         }
         void VoiceApply(bool user) {
             VoiceHost.SetOn(voiceOn);
-            if (voiceOn) GrpcStream.Start();
-            else if (user && !(screenOn && SecondScreen.Running) && !SpawnWanted) GrpcStream.Stop();   // the second screen may still need it
+            if (voiceOn) Stream(true);
+            else if (user && !(screenOn && SecondScreen.Running) && !SpawnWanted) Stream(false);   // the second screen may still need it
             if (voiceSet != null) voiceSet(voiceOn);
             VoiceRefresh();
         }
@@ -69,7 +87,7 @@ namespace StarMaster {
             TextBlock credit = new TextBlock { Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
             credit.Inlines.Add(new Run("Spoken cockpit warnings from SC Betty by TurboSock  ·  "));
             Hyperlink link = new Hyperlink(new Run("github.com/TurboSock/sc-betty")) { Foreground = Ui.Accent, Cursor = Cursors.Hand };
-            link.Click += delegate { Elevate.OpenUrl("https://github.com/TurboSock/sc-betty"); };
+            link.Click += delegate { OpenLink("https://github.com/TurboSock/sc-betty"); };
             credit.Inlines.Add(link); credit.Inlines.Add(new Run("  ·  code MIT, voice CC BY 4.0"));
             l.Children.Add(credit);
             Grid sw = new Grid { Margin = new Thickness(0, 14, 0, 0) };
@@ -94,7 +112,7 @@ namespace StarMaster {
             root.Children.Add(top);
 
             // ---- the callouts, four columns by group
-            Grid cols = new Grid { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(cols, 1);
+            VoiceColumns cols = new VoiceColumns { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(cols, 1);
             string[][] layout = {
                 new[] { "Ground", "pull_up", "terrain", "sink_rate", "too_low_gear", "surfaces_warning", "proximity", "|Ship voice", "quantum_on", "quantum_jump", "quantum_complete", "quantum_off", "systems" },
                 new[] { "Combat", "missile", "lock", "chaff", "hit", "weapon_inop", "drives_damaged", "drives_critical", "flares_low", "flares_out", "chaff_low", "chaff_out" },
@@ -102,14 +120,17 @@ namespace StarMaster {
                 new[] { "Fuel & atmosphere", "bingo_fuel", "bingo_quantum", "boost_low", "boost_ready", "atmo_enter", "atmo_leave" } };
             Dictionary<string, VAlert> byName = VoiceHost.Catalog.ToDictionary(a => a.Name);
             for (int c = 0; c < layout.Length; c++) {
-                cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                StackPanel col = new StackPanel { Margin = new Thickness(c == 0 ? 0 : 12, 0, c == layout.Length - 1 ? 0 : 12, 0) };
+                Grid col = new Grid { Margin = new Thickness(c == 0 ? 0 : 12, 0, c == layout.Length - 1 ? 0 : 12, 0) };
+                // mute | name | spare room | volume, up to its full width | % | test
+                foreach (GridLength g in new[] { new GridLength(26), GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(10000, GridUnitType.Star), new GridLength(42), new GridLength(28) }) col.ColumnDefinitions.Add(new ColumnDefinition { Width = g });
+                col.ColumnDefinitions[3].MaxWidth = VoiceColumns.Slider;
                 for (int i = 0; i < layout[c].Length; i++) {
                     string item = layout[c][i];
-                    if (i == 0 || item.StartsWith("|")) { col.Children.Add(GroupHead(item.TrimStart('|'), i > 0)); continue; }
-                    col.Children.Add(VoiceRow(byName[item]));
+                    bool head = i == 0 || item.StartsWith("|"); col.RowDefinitions.Add(new RowDefinition { Height = head ? GridLength.Auto : new GridLength(28) });
+                    if (head) { UIElement h = GroupHead(item.TrimStart('|'), i > 0); Grid.SetRow(h, i); Grid.SetColumnSpan(h, 6); col.Children.Add(h); }
+                    else VoiceRow(col, i, byName[item]);
                 }
-                Grid.SetColumn(col, c); cols.Children.Add(col);
+                cols.Children.Add(col);
             }
             root.Children.Add(cols);
             TextBlock note = Note("Needs Game telemetry switched on (Telemetry tab, or Settings). Turn off the in-game ship computer voice if you don't want to hear both. Ground warnings switch themselves off on foot, in a gunner seat, in ground vehicles and while landing.");
@@ -124,27 +145,21 @@ namespace StarMaster {
             return s;
         }
         static readonly FontFamily Glyphs = new FontFamily("Segoe MDL2 Assets");
-        UIElement VoiceRow(VAlert a) {
-            Grid g = new Grid { Height = 28 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(26) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(42) });
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(28) });
+        void VoiceRow(Grid col, int row, VAlert a) {
             TextBlock mute = new TextBlock { FontFamily = Glyphs, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             TextBlock label = new TextBlock { Text = a.Label + (a.Loop ? "  (loops)" : ""), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0), ToolTip = a.Label + (a.Loop ? " - plays until the warning clears" : "") };
             Grid.SetColumn(label, 1);
             int vol; if (!voiceVols.TryGetValue(a.Name, out vol)) vol = 100;
-            TextBlock pct = new TextBlock { Text = vol + "%", Foreground = Ui.Dim, FontSize = 10.5, FontFamily = Ui.Mono, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(pct, 3);
+            TextBlock pct = new TextBlock { Text = vol + "%", Foreground = Ui.Dim, FontSize = 10.5, FontFamily = Ui.Mono, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(pct, 4);
             MonSlider sl = new MonSlider(vol / 2, 5, delegate (int p) {
                 int v = p * 2; voiceVols[a.Name] = v; pct.Text = v + "%";
                 if (VoiceHost.Audio != null) VoiceHost.Audio.SetVolume(a.Name, v / 100.0);
                 SaveConfig();
-            }, 96);
-            sl.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(sl, 2);
+            }, VoiceColumns.Slider);
+            sl.Width = double.NaN; sl.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(sl, 3);
             TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = 12, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when muted)" };
             test.MouseLeftButtonUp += delegate { if (VoiceHost.Audio != null) VoiceHost.Audio.Test(a); };
-            Grid.SetColumn(test, 4);
+            Grid.SetColumn(test, 5);
             Action sync = delegate {
                 bool m = voiceMutes.Contains(a.Name);
                 mute.Text = m ? "" : ""; mute.Foreground = m ? (Brush)Ui.Crit : Ui.Dim;
@@ -160,8 +175,7 @@ namespace StarMaster {
                 sync(); SaveConfig();
             };
             sync(); voiceRowSync[a.Name] = sync;
-            g.Children.Add(mute); g.Children.Add(label); g.Children.Add(sl); g.Children.Add(pct); g.Children.Add(test);
-            return g;
+            foreach (UIElement e in new UIElement[] { mute, label, sl, pct, test }) { Grid.SetRow(e, row); col.Children.Add(e); }
         }
         void VoiceReset() {
             voiceVols.Clear(); voiceMutes.Clear(); voiceMaster = 100;

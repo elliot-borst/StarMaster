@@ -126,7 +126,7 @@ namespace StarMaster {
             gsSide.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
             Grid.SetColumnSpan(gsMain, wide ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, wide ? 0 : 18, 0);
             if (voice) VoiceRefresh();
-            if (name == "Bindings") { KbRefresh(); KbEditorStatus(); }
+            if (name == "Bindings") { KbRefresh(); MfdRefresh(); KbEditorStatus(); }
             if (name == "Telemetry") TelRefresh();
         }
 
@@ -160,6 +160,7 @@ namespace StarMaster {
             spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Text = spawnLast, Visibility = spawnLast.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
             s.Children.Add(BindRow("Hide visor HUD when you spawn in", "The same for the visor HUD, with the Visor HUD key below. Needs game telemetry.",
                 Toggle(spawnHudOff, delegate (bool v) { spawnHudOff = v; SpawnChanged(); }), null, spawnStatus));
+            s.Children.Add(MfdRow());
             s.Children.Add(visor);   // last (owner)
 
             // The full editor is served from StarMaster's bindings folder. Nothing here
@@ -173,7 +174,7 @@ namespace StarMaster {
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
                 Text = "The whole control profile, not just the keys on the left: browse every action, see conflicts, rebind, and push it to the game. Save to game puts your binds straight into the game while it is closed, ready for the next start. A backup is kept every time." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/binds/"); });
+            Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/binds/"); });
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
             // v202: our own editor, beside the old page until the owner is happy with it (docs/superpowers/specs); players without the old page don't see it yet
             if (BindsServer.WebDir() != null) {
@@ -183,7 +184,7 @@ namespace StarMaster {
             Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
                 string home = BindsServer.Home();
                 if (string.IsNullOrEmpty(home)) return;
-                try { Directory.CreateDirectory(home); Elevate.OpenUrl(home); }   // first use: make it, so there is somewhere to put the files
+                try { Directory.CreateDirectory(home); OpenLink(home); }   // first use: make it, so there is somewhere to put the files
                 catch (Exception ex) { kbEditorStatus.Text = "Could not open the bindings folder: " + ex.Message; kbEditorStatus.Foreground = Ui.Warn; }
             });
             edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
@@ -207,12 +208,12 @@ namespace StarMaster {
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Border pick = Btn("Change...", Ui.Card2, Ui.Text, false, delegate { BbPick(); }); pick.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(pick); row.Children.Add(Sp(10));
             Border open = Btn("Open", Ui.Card2, Ui.Text, false, delegate {
-                try { Directory.CreateDirectory(BindBackups.Dir()); Elevate.OpenUrl(BindBackups.Dir()); } catch (Exception ex) { BbSay("Could not open the folder: " + ex.Message, false); }
+                try { Directory.CreateDirectory(BindBackups.Dir()); OpenLink(BindBackups.Dir()); } catch (Exception ex) { BbSay("Could not open the folder: " + ex.Message, false); }
             }); open.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(open); row.Children.Add(Sp(10));
             Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(back); row.Children.Add(Sp(10));
             Border log = Btn("Change log", Ui.Card2, Ui.Text, false, delegate {
                 if (!File.Exists(BindLog.PathOf())) { BbSay("Nothing is logged yet. The log starts with the next bind that changes.", true); return; }
-                try { Elevate.OpenUrl(BindLog.PathOf()); } catch (Exception ex) { BbSay("Could not open the log: " + ex.Message, false); }
+                try { OpenLink(BindLog.PathOf()); } catch (Exception ex) { BbSay("Could not open the log: " + ex.Message, false); }
             }); log.ToolTip = "Every bind that changed: when, from what, to what"; log.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(log);
             s.Children.Add(row);
             bbStatus = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
@@ -222,7 +223,7 @@ namespace StarMaster {
         void BbShow() { string d = BindBackups.Dir(); bbPath.Text = d; bbPath.ToolTip = d; BbHint(); }
         void BbHint() { bbStatus.Text = "Your binds and game settings, copied before every change. The newest " + BindBackups.Keep + " of each are kept."; bbStatus.Foreground = Ui.Faint; }
         void BbPick() {
-            string from = BindBackups.Dir(), p = FolderPicker.Pick(new WindowInteropHelper(this).Handle, "Choose where StarMaster keeps its backups of your binds and game settings", from); if (p == null) return;
+            string from = BindBackups.Dir(), p = Seam.Headless ? Seam.Folder : FolderPicker.Pick(new WindowInteropHelper(this).Handle, "Choose where StarMaster keeps its backups of your binds and game settings", from); if (p == null) return;
             if (string.Equals(p.TrimEnd('\\'), from.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return;
             string why = BindBackups.Refuse(p, scRootNow); if (why != null) { ShowAlert("Can't use that folder", why); return; }
             ShowConfirm("Change the backup folder", "New backups go to:\n\n" + p + "\n\nThe ones you have now move there too.", "Use this folder", delegate {
@@ -374,17 +375,18 @@ namespace StarMaster {
         }
         static void KbSay(TextBlock t, string text, Brush c) { t.Text = text; t.Foreground = c; t.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
         void SpawnChanged() {
-            if (SpawnWanted) GrpcStream.Start();
-            else if (!voiceOn && !(screenOn && SecondScreen.Running)) GrpcStream.Stop();
+            if (SpawnWanted) Stream(true);
+            else if (!voiceOn && !(screenOn && SecondScreen.Running)) Stream(false);
             SaveConfig();
         }
         // every second (MonTick): once per game process, after the player's data has been arriving for 8 s
         // (chat and HUD are up by then) and Star Citizen is in front, press the chosen keys
         void SpawnTick() {
             if (!SpawnWanted) return;
-            if (!GrpcStream.Running) GrpcStream.Start();
+            if (!GrpcStream.Running) Stream(true);
             int pid = 0; string key = "";
-            try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) { pid = ps[0].Id; key = pid.ToString(); try { key += ":" + ps[0].StartTime.ToUniversalTime().Ticks; } catch { } } } catch { }
+            if (Seam.Headless) { pid = Seam.GameRunning ? 1 : 0; key = "1:1"; }
+            else try { System.Diagnostics.Process[] ps = System.Diagnostics.Process.GetProcessesByName("StarCitizen"); if (ps.Length > 0) { pid = ps[0].Id; key = pid.ToString(); try { key += ":" + ps[0].StartTime.ToUniversalTime().Ticks; } catch { } } } catch { }
             if (pid == 0) { spawnSeen = 0; if (spawnDone == null) spawnDone = ""; return; }
             if (spawnDone == null) { spawnDone = key; SaveConfig(); return; }
             if (key == spawnDone) return;
@@ -463,7 +465,7 @@ namespace StarMaster {
             info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { Elevate.OpenUrl("http://localhost:" + SecondScreen.Port + "/"); });
+            Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/"); });
             open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
             info.Children.Add(codeRow);
             s.Children.Add(info);
@@ -480,7 +482,7 @@ namespace StarMaster {
             RemoteAction a = RemoteKeys.Find(id);
             if (a == null) return "Unknown button";
             // v185 (5.0): trigger the action through the game when it allows it - no key bind, no window focus needed
-            string tr = GameActions.Trigger(a.TriggerName, GrpcStream.PassSource);
+            string tr = Seam.Headless ? null : GameActions.Trigger(a.TriggerName, GrpcStream.PassSource);
             if (tr == "") return null;
             if (tr != null) return a.Label + ": " + tr;
             if (Native.ActiveProcessName() != "StarCitizen") return "Star Citizen isn't the active window";
@@ -501,7 +503,7 @@ namespace StarMaster {
         // the running game's channel folder (LIVE / HOTFIX), else <SC folder>\LIVE
         string ScreenDir() {
             string dir = null;
-            try { string gx = ProcPath.Game(); if (gx != null) dir = Path.GetDirectoryName(Path.GetDirectoryName(gx)); } catch { }
+            try { string gx = Seam.Headless ? null : ProcPath.Game(); if (gx != null) dir = Path.GetDirectoryName(Path.GetDirectoryName(gx)); } catch { }
             if (dir == null) { try { string root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
             return dir;
         }
@@ -556,6 +558,7 @@ namespace StarMaster {
             if (screenOn) {
                 // listening on the network needs a firewall rule, which needs admin - the installed copy normally runs elevated
                 if (!Elevate.IsAdmin()) { SecondScreen.Error = "needs StarMaster's one-time admin setup (Overlay tab > CPU temp tile)"; ScreenRefresh(); return; }
+                if (Seam.Headless) return;
                 // the rule must exist BEFORE we listen, or Windows shows its "allow this app?" prompt
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     SecondScreen.AllowFirewall();
@@ -564,7 +567,7 @@ namespace StarMaster {
                         SecondScreen.Start(); GrpcStream.Start(); ScreenRefresh();
                     }));
                 });
-            } else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) GrpcStream.Stop(); }   // v146: voice alerts read the same stream
+            } else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) Stream(false); }   // v146: voice alerts read the same stream
             ScreenRefresh();
         }
         void ScreenRefresh() {
@@ -598,7 +601,7 @@ namespace StarMaster {
                 try { if (File.Exists(p)) text = File.ReadAllText(p); } catch { }
                 (Telemetry.CfgOn(text) ? on : off).Add(ch);
             }
-            bool env = Telemetry.EnvOn(), cfgAll = on.Count > 0 && off.Count == 0;
+            bool env = Seam.Headless ? Seam.TelemetryEnv : Telemetry.EnvOn(), cfgAll = on.Count > 0 && off.Count == 0;
             if (telHeaderSet != null) telHeaderSet(cfgAll && env);
             if (telCfgDot == null) return;
             telCfgDot.Background = cfgAll ? Ui.Good : (on.Count > 0 ? Ui.Warn : Ui.Faint);
@@ -632,7 +635,7 @@ namespace StarMaster {
                     File.WriteAllText(p, text); n++;
                 } catch (Exception ex) { err = ch + ": " + ex.Message; }
             }
-            try { Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
+            try { if (Seam.Headless) Seam.TelemetryEnv = on; else Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
             TelRefresh();
             if (err != null) { telStatus.Foreground = Ui.DangerFg; telStatus.Text = "Couldn't change everything - " + err; }
             else telStatus.Text = "✓ Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.";
@@ -664,7 +667,7 @@ namespace StarMaster {
                 autoClosedTicks++;
                 if (autoClosedTicks == 2 || autoClosedTicks % 20 == 0) VisorAutoBind();
             };
-            visorAutoTimer.Start();
+            if (!Seam.Headless) visorAutoTimer.Start();
             Loaded += delegate { VisorAutoBind(); BbCollect(); };
         }
         void VisorAutoBind() {
@@ -679,14 +682,14 @@ namespace StarMaster {
             if (!(monHotkeyOn && string.Equals(monHotkey, "Insert", StringComparison.OrdinalIgnoreCase)))
                 doors = AutoBindOnce(doors, Keybinds.DoorsBinds);
             // v184: Toggle advanced HUD -> Delete (the second screen's Advanced HUD button)
-            string ahud = ahudAutoDone, mfd = AutoBindOnce(mfdAutoDone, Keybinds.MfdBinds);   // v185: MFD keys
+            string ahud = ahudAutoDone, mfd = MfdProfileOnce(AutoBindOnce(mfdAutoDone, Keybinds.MfdBinds));   // v185: MFD keys
             if (!(monHotkeyOn && string.Equals(monHotkey, "Delete", StringComparison.OrdinalIgnoreCase)))
                 ahud = AutoBindOnce(ahud, Keybinds.AdvHudBinds);
             // v121: store the new lists BEFORE saving (v120 saved first, so doors_auto stayed empty and a key the player
             // later cleared would have been bound again)
             if (visor != visorAutoDone || doors != doorsAutoDone || ahud != ahudAutoDone || mfd != mfdAutoDone) {
                 visorAutoDone = visor; doorsAutoDone = doors; ahudAutoDone = ahud; mfdAutoDone = mfd; SaveConfig();
-                if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) KbRefresh();
+                if (kbPanel != null && kbPanel.Visibility == Visibility.Visible) { KbRefresh(); MfdRefresh(); }
             }
             System.Threading.ThreadPool.QueueUserWorkItem(delegate { BindLog.NoteAll(); });   // binds changed in the game's own menu join the change log
         }
@@ -715,6 +718,65 @@ namespace StarMaster {
                 if (changed) doneList = string.Join(",", done.ToArray());   // the caller stores + saves it
             } catch { }   // a locked or unreadable file just means: try again next minute
             return doneList;
+        }
+
+        // ---------- the second screen's MFD keys: in every version of the game and in the player's profile, so Save to game knows them ----------
+        TextBlock mfdState, mfdSaid; Border mfdAdd;
+        FrameworkElement MfdRow() {
+            mfdState = new TextBlock { Foreground = Ui.Good, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            mfdAdd = Btn("Add the keys", Ui.Card2, Ui.Text, false, delegate { MfdAdd(); }); mfdAdd.Padding = new Thickness(14, 8, 14, 8); mfdAdd.HorizontalAlignment = HorizontalAlignment.Right; mfdAdd.VerticalAlignment = VerticalAlignment.Center;
+            mfdSaid = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+            Grid right = new Grid(); right.Children.Add(mfdState); right.Children.Add(mfdAdd); Grid.SetColumnSpan(right, 2);
+            return BindRow("Second screen MFD keys", "StarMaster presses these for the Cockpit MFD buttons: Right Ctrl + F5 to F8, and Right Ctrl + Numpad 1 to 8.", right, null, mfdSaid);
+        }
+        // every place the keys belong: { name, path }
+        List<string[]> MfdPlaces() {
+            List<string[]> l = new List<string[]>(); string root = scRoot.Text.Trim();
+            foreach (string ch in BackupOps.DetectChannels(root)) { string p = Path.Combine(root, ch, Keybinds.Rel); if (File.Exists(p)) l.Add(new[] { ch, p }); }
+            string mine = BindsServer.ProfilePath(); if (mine != null && File.Exists(mine)) l.Add(new[] { null, mine });
+            return l;
+        }
+        void MfdRefresh() {
+            string gone = ""; int places = 0;
+            try {
+                foreach (string[] p in MfdPlaces()) { places++; int n = Keybinds.Missing(File.ReadAllText(p[1]), Keybinds.MfdBinds).Count; if (n > 0) gone += (gone.Length > 0 ? ", " : "") + n + " in " + (p[0] ?? "your profile"); }
+            } catch (Exception ex) { mfdState.Visibility = mfdAdd.Visibility = Visibility.Collapsed; KbSay(mfdSaid, "Can't read the keybinds: " + ex.Message, Ui.Warn); return; }
+            mfdAdd.Visibility = gone.Length > 0 ? Visibility.Visible : Visibility.Collapsed; mfdState.Visibility = gone.Length > 0 || places == 0 ? Visibility.Collapsed : Visibility.Visible;
+            mfdState.Text = "\u2713 All set";
+            KbSay(mfdSaid, places == 0 ? "No keybinds file yet - start the game once." : gone.Length > 0 ? "Missing: " + gone + "." : "", gone.Length > 0 && screenOn ? Ui.Warn : Ui.Faint);
+        }
+        void MfdAdd() {
+            if (ScRunning()) { KbSay(mfdSaid, "Close Star Citizen first - it rewrites its keybinds when it exits, so a change made now would be lost.", Ui.Warn); return; }
+            int left = 0; string why = null;
+            try { foreach (string[] p in MfdPlaces()) { int n; string w = MfdPut(p[0], p[1], out n); left = Math.Max(left, n); why = why ?? w; } } catch (Exception ex) { why = ex.Message; }
+            MfdRefresh();
+            if (why != null) KbSay(mfdSaid, "Couldn't add them all: " + why, Ui.DangerFg);
+            else if (left > 0) KbSay(mfdSaid, left + (left == 1 ? " is" : " are") + " still missing: you use " + (left == 1 ? "that key" : "those keys") + " for something else. Give " + (left == 1 ? "it another key" : "them other keys") + " in the editor.", Ui.Warn);
+            else KbSay(mfdSaid, "\u2713 Added. Your old binds are backed up.", Ui.Good);
+        }
+        // channel null = the profile. Returns what went wrong; the old file is backed up first
+        string MfdPut(string channel, string path, out int left) {
+            lock (BindsServer.SaveLock) {   // the binding editor writes these files too
+                if (channel == null) {
+                    string mine = BindsServer.ReadFile(path), live = null; left = 0; if (mine == null) return "your profile can't be read";
+                    foreach (string[] p in MfdPlaces()) if (p[0] != null && (live == null || p[0] == "LIVE")) live = File.ReadAllText(p[1]);
+                    string now = Keybinds.AddMissing(mine, Keybinds.MfdBinds, live, out left);
+                    return now == mine ? null : BindsServer.SaveProfile(now);
+                }
+                byte[] raw = File.ReadAllBytes(path); bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
+                string was = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0)), text = Keybinds.AddMissing(was, Keybinds.MfdBinds, null, out left);
+                if (text == was) return null;
+                BindLog.Note(channel, BindLog.InGame); BindBackups.Add(path, BindBackups.Binds, channel);
+                File.WriteAllText(path, text, new UTF8Encoding(bom)); BindLog.Note(channel, BindLog.ByStarMaster); return null;
+            }
+        }
+        // once, like the keys in the game: a key the player later takes out of the profile stays out
+        string MfdProfileOnce(string doneList) {
+            try {
+                if (("," + doneList + ",").Contains(",PROFILE,")) return doneList;
+                string p = BindsServer.ProfilePath(); int left; if (p == null || !File.Exists(p) || MfdPut(null, p, out left) != null) return doneList;
+                return doneList.Length > 0 ? doneList + ",PROFILE" : "PROFILE";
+            } catch { return doneList; }   // try again next minute
         }
 
         string KbPath() { try { return Path.Combine(scRoot.Text.Trim(), gsChannel.Value, Keybinds.Rel); } catch { return null; } }
@@ -1106,15 +1168,19 @@ namespace StarMaster {
                 bool bom = raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF;
                 string text = new UTF8Encoding(false).GetString(raw, bom ? 3 : 0, raw.Length - (bom ? 3 : 0));
                 Dictionary<string, string> ch = new Dictionary<string, string>();
-                bool rend = keys.Remove(Renderer.Key); int count = keys.Count + (rend ? 1 : 0);
-                if (rend) File.WriteAllText(gsRendPath, Renderer.Set(File.ReadAllText(gsRendPath), Cur(Renderer.Key)), new UTF8Encoding(false));
+                string rend = keys.Remove(Renderer.Key) ? Cur(Renderer.Key) : null, json = null, chan = gsChannel.Value, failed = null;
+                if (rend != null) { json = Renderer.Set(File.ReadAllText(gsRendPath), rend); if (Renderer.Get(json) != rend) throw new IOException("the renderer is no longer in GraphicsSettings.json"); }
                 foreach (string k in keys) { GsSetting st = GameSettings.Find(k); ch[k] = st != null && st.Default != null && st.Default == Cur(k) ? null : Cur(k); }   // a default is stored the game's way: no line
-                string bak = keys.Count > 0 ? BindBackups.Add(gsPath, BindBackups.Settings, gsChannel.Value) : null;
-                if (bak != null) File.WriteAllText(gsPath, GameSettings.Apply(text, ch), new UTF8Encoding(bom));
-                string chan = gsChannel.Value;
+                text = GameSettings.Apply(text, ch);
+                // every backup first, then the settings, then the renderer: whatever goes wrong, nothing is written that isn't backed up
+                string bak = keys.Count > 0 ? BindBackups.Add(gsPath, BindBackups.Settings, chan) : null, rbak = rend != null ? BindBackups.Add(gsRendPath, BindBackups.Render, chan) : null;
+                if (bak != null) File.WriteAllText(gsPath, text, new UTF8Encoding(bom));
+                if (rend != null) try { File.WriteAllText(gsRendPath, json, new UTF8Encoding(false)); } catch (Exception ex) { if (bak == null) throw; failed = ex.Message; }
                 GsLoad();
+                int count = keys.Count + (rend != null && failed == null ? 1 : 0); string saved = "Saved " + count + (count == 1 ? " setting" : " settings") + " to " + chan;
+                if (failed != null) { gsCur[Renderer.Key] = rend; GsRender(); gsToast.Foreground = Ui.DangerFg; gsToast.Text = saved + ", but not the renderer: " + failed; return; }
                 gsToast.Foreground = Ui.Good;
-                gsToast.Text = "✓ Saved " + count + (count == 1 ? " setting" : " settings") + " to " + chan + "." + (bak != null ? " Backup: " + Path.GetFileName(bak) : "");
+                gsToast.Text = "✓ " + saved + ". " + (bak != null && rbak != null ? "Backups: " + Path.GetFileName(bak) + ", " + Path.GetFileName(rbak) : "Backup: " + Path.GetFileName(bak ?? rbak));
             } catch (Exception ex) {
                 gsToast.Foreground = Ui.DangerFg; gsToast.Text = "Couldn't save: " + ex.Message;
             }

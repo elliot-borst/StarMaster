@@ -83,7 +83,7 @@ namespace StarMaster {
             string[] files = Directory.GetFiles("lib", "*.dll");
             Check(files.Length * 2 == ServiceSetup.Dlls.Length, "pins: every DLL in lib\\ has one");
             for (int i = 0; i < ServiceSetup.Dlls.Length; i += 2) Check(Elevate.Sha256Matches(Path.Combine("lib", ServiceSetup.Dlls[i]), ServiceSetup.Dlls[i + 1]), "pins: " + ServiceSetup.Dlls[i] + " is the file in lib\\");
-            Check(ServiceSetup.PresentMonSha256.Length == 64 && ServiceSetup.PresentMonUrl.StartsWith("https://github.com/GameTechDev/PresentMon/releases/download/"), "pins: PresentMon, the official file");
+            Check(PresentMonFile.Sha256.Length == 64 && PresentMonFile.Url.StartsWith("https://github.com/GameTechDev/PresentMon/releases/download/"), "pins: PresentMon, the official file");
             Check(ServiceSetup.IsService("StarMaster", "StarMasterService.exe", 229, 229), "service exe: this version's is accepted");
             Check(!ServiceSetup.IsService("StarMaster", "StarMasterService.exe", 228, 229) && !ServiceSetup.IsService("StarMaster", "StarMasterService.exe", 230, 229) && !ServiceSetup.IsService("StarMaster", "StarMasterService.exe", 0, 0), "service exe: another version is refused");
             Check(!ServiceSetup.IsService("StarMaster", "StarMaster.exe", 229, 229) && !ServiceSetup.IsService("StarMaster", null, 229, 229) && !ServiceSetup.IsService("Other", "StarMasterService.exe", 229, 229) && !ServiceSetup.IsService(null, "StarMasterService.exe", 229, 229), "service exe: another program of ours, or of anyone, is refused");

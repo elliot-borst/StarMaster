@@ -291,7 +291,8 @@ namespace StarMaster {
 
         // Runs this program again as administrator (one Windows prompt) and waits. Its exit code, or -1 if the prompt was declined.
         // Accepted: the exe the player says Yes to is in their own folder, like any per-user program that asks for admin rights.
-        // Nothing elevated stays behind that starts from there.
+        // So a program of theirs could change what runs then (the exe, a StarMaster.exe.config beside it, a .NET setting in their
+        // environment). That is one run they agree to; nothing elevated stays behind that starts from there.
         public static int RunElevated(string exePath, string args) {
             try {
                 ProcessStartInfo psi = new ProcessStartInfo(exePath, args);

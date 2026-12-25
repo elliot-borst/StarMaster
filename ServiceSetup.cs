@@ -19,10 +19,6 @@ namespace StarMaster {
         public const int Port = 8420;                                 // = SecondScreen.Port
         public const string RuleName = "StarMaster Second Screen";    // the firewall rule's name since v106
         public const string ProductName = "StarMaster";
-        // PresentMon (FPS), pinned: GitHub's digest of that exact official file. Moving to a newer one means changing both.
-        public const string PresentMonExe = "PresentMon.exe";
-        public const string PresentMonUrl = "https://github.com/GameTechDev/PresentMon/releases/download/v2.4.1/PresentMon-2.4.1-x64.exe";
-        public const string PresentMonSha256 = "D74183E7AE630F72CD3690BE0373ECBFDC6CBB86578148AAB8FA2A7166068F34";
         // lib\: LibreHardwareMonitor and what it needs. A unit test compares these with the files in the repository.
         internal static readonly string[] Dlls = {
             "LibreHardwareMonitorLib.dll", "6EBC194316536BA61AF5BE24508AD9FCBB2ECC685E716C12E787C79530F66BF0",
@@ -71,7 +67,7 @@ namespace StarMaster {
                 string fresh = Path.Combine(stage, "service"); Directory.CreateDirectory(fresh, Elevate.AdminAcl(true));
                 r = Fill(fresh, appDir);
                 if (r == 0) {
-                    if (!PutPresentMon(Path.Combine(fresh, PresentMonExe))) r |= ErrPresentMon;   // only the FPS is missing then
+                    if (!PutPresentMon(Path.Combine(fresh, PresentMonFile.Exe))) r |= ErrPresentMon;   // only the FPS is missing then
                     r |= Swap(stage, fresh, had);
                 }
             } catch { r |= ErrFiles; } finally { Elevate.DropFolder(stage); }
@@ -109,12 +105,12 @@ namespace StarMaster {
         }
 
         static bool PutPresentMon(string to) {
-            foreach (string have in new string[] { Path.Combine(Folder, PresentMonExe), Path.Combine(Elevate.AdminRoot, PresentMonExe) })   // the service's, or v101-v228's
-                try { if (File.Exists(have)) { CopyContent(have, to); if (Elevate.Sha256Matches(to, PresentMonSha256)) return true; File.Delete(to); } } catch { }
+            foreach (string have in new string[] { Path.Combine(Folder, PresentMonFile.Exe), Path.Combine(Elevate.AdminRoot, PresentMonFile.Exe) })   // the service's, or v101-v228's
+                try { if (File.Exists(have)) { CopyContent(have, to); if (Elevate.Sha256Matches(to, PresentMonFile.Sha256)) return true; File.Delete(to); } } catch { }
             try {
                 if (File.Exists(to)) File.Delete(to);
-                Elevate.Fetch(PresentMonUrl, to);
-                if (Elevate.Sha256Matches(to, PresentMonSha256)) return true;
+                Elevate.Fetch(PresentMonFile.Url, to);
+                if (Elevate.Sha256Matches(to, PresentMonFile.Sha256)) return true;
             } catch { }
             try { File.Delete(to); } catch { }
             return false;
@@ -196,7 +192,7 @@ namespace StarMaster {
         static void RemoveOldFiles() {
             string root = Elevate.AdminRoot;
             if (Elevate.FolderTrouble(root) != "") return;
-            DeleteOrLater(Path.Combine(root, PresentMonExe));
+            DeleteOrLater(Path.Combine(root, PresentMonFile.Exe));
             DeleteOrLater(Path.Combine(root, "updates"));   // may still hold the running installer that started us
             try { foreach (string d in Directory.GetDirectories(root, "setup-*")) if (Directory.GetCreationTimeUtc(d) < DateTime.UtcNow.AddHours(-1)) Elevate.DropFolder(d); } catch { }
         }

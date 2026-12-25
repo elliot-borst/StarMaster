@@ -23,15 +23,16 @@ Grab **`StarMaster-Setup.exe`** from the **[Releases page](https://github.com/el
 ## Build from source
 Only needs the C# compiler that ships with Windows — no Node / NuGet / internet:
 ```
-& "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:StarMaster.ico /win32manifest:app.manifest /out:StarMaster.exe /reference:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationFramework.dll" /reference:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\PresentationCore.dll" /reference:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\WPF\WindowsBase.dll" /reference:"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.Xaml.dll" /reference:System.Core.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:lib\LibreHardwareMonitorLib.dll StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs
+.\build-installer.ps1 -Unsigned
 ```
-`lib\` holds the vendored LibreHardwareMonitorLib + its four System.* dependencies (the app loads them from `lib\` next to the exe). `.\build-installer.ps1` does the compile, tests and installer in one go.
-The installer is built by compiling `installer.iss` with [Inno Setup](https://jrsoftware.org/isdl.php). See `CLAUDE.md` for full details.
+`lib\` holds the vendored LibreHardwareMonitorLib + its four System.* dependencies (only the sensor service, `StarMasterService.exe`, uses them). The script does the compile, tests and installer in one go; `-Unsigned` is for local test builds, whose one-time setup refuses to install the unsigned sensor service.
+The installer needs [Inno Setup](https://jrsoftware.org/isdl.php). See `CLAUDE.md` for full details.
 
 ## Files
 | File | Purpose |
 |------|---------|
-| `StarMaster.cs`, `BackupForm.cs`, `WholeVersion.cs`, `CVars.cs`, `LocOverrides.cs`, `Elevate.cs`, `Sensors.cs`, `ServiceSetup.cs` | App source (code-only WPF) |
+| `StarMaster.cs`, `BackupForm.cs`, `WholeVersion.cs`, `CVars.cs`, `LocOverrides.cs`, `Elevate.cs`, `ServiceSetup.cs`, `SensorLink.cs` |
+| `StarMasterService.cs`, `SensorServer.cs`, `Sensors.cs`, `ServiceInfo.cs` | The sensor service (CPU temperature, FPS) | App source (code-only WPF) |
 | `McpProgram.cs`, `McpServer.cs`, `BindsTools.cs`, `BindsGame.cs`, `BindsChange.cs`, `BindLog.cs`, `ClaudeLink.cs`, `mcp-manifest.json` | The program Claude talks to (`StarMasterMcp.exe`, an MCP server), the change log and its Claude desktop extension |
 | `lib\` | Vendored LibreHardwareMonitorLib 0.9.6 + dependencies (see `lib\THIRD-PARTY.txt`) |
 | `app.manifest` | DPI-awareness manifest (embedded at build for crisp high-DPI rendering) |

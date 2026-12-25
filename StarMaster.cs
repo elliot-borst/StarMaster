@@ -687,9 +687,9 @@ namespace StarMaster {
             SecondScreen.UpdateRequested = delegate { Dispatcher.BeginInvoke(new Action(delegate { CheckUpdate(false); })); };
             SecondScreen.InitLayouts(Path.Combine(DataDir(), "screens.json"));   // v171: Screen Designer layouts
             SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames; SecondScreen.Theme = delegate { return Ui.Current.Json(); };   // v119: the second screen's Controls buttons
-            // The binding editor at /binds. It reads the shared SC-folder field live rather than
+            // The binding editor. It reads the shared SC-folder field live rather than
             // caching it, so changing the field in the UI changes where the editor deploys to.
-            // HomeRoot/ICloudRoot are left unset: the profile and page live in StarMaster's own
+            // HomeRoot/ICloudRoot are left unset: the profile lives in StarMaster's own
             // Documents\StarMaster\Bindings (v198), and iCloud uses BindsServer's default path.
             BindsServer.ScRoot = delegate { return scRootNow; }; BindTools.ScRoot = BindsServer.ScRoot;   // asked for on the web server's threads, which can't read a TextBox
             // listen for a second launch wanting to bring us forward (e.g. user re-runs while we're in the tray)

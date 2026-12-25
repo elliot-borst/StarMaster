@@ -337,22 +337,14 @@ namespace StarMaster {
         }
 
         static void BindsTests(string d) {
-            foreach (string t in new[] { "html|text/html; charset=utf-8", "json|application/json; charset=utf-8", "xml|application/xml; charset=utf-8", "SVG|image/svg+xml", "png|image/png", "jpg|image/jpeg", "jpeg|image/jpeg", "gif|image/gif", "webp|image/webp", "ico|image/x-icon", "woff|font/woff", "ttf|font/ttf", "otf|font/otf", "txt|text/plain; charset=utf-8", "md|text/plain; charset=utf-8" })
-                Check(BindsServer.ContentType("x/y." + t.Split('|')[0]) == t.Split('|')[1], "binds: content type of ." + t.Split('|')[0]);
             Check(BindsServer.JStr("a\r\t\u0001") == "\"a\\r\\t\\u0001\"", "binds: JStr escapes control characters");
             string sc = Path.Combine(d, "sc"), home = Path.Combine(d, "home"), prof = Put("<a><rebind/></a>", home, BindsServer.ProfileName);
-            Put("<a><rebind/></a>\n", sc, "LIVE", BindsServer.ProfileRel); string maps = Put("<maps/>", sc, "LIVE", BindsServer.ActionMapsRel); Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(sc, "PTU", BindsServer.ProfileRel)));
-            File.SetLastWriteTimeUtc(maps, new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+            Put("<a><rebind/></a>\n", sc, "LIVE", BindsServer.ProfileRel); Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(sc, "PTU", BindsServer.ProfileRel)));
             BindsServer.HomeRoot = delegate { return home; }; BindsServer.ScRoot = delegate { return sc; }; BindsServer.ICloudRoot = delegate { return Path.Combine(d, "none"); };
             try {
-                string j = BindsServer.StatusJson(); int ptu = j.IndexOf("\"name\":\"PTU\"");
-                Check(JsonCheck.IsObject(j) && j.Contains("\"actionmaps\":" + BindsServer.JStr(maps) + ",\"actionmapsBytes\":7,\"actionmapsModified\":\"2026-01-02 03:04:05\"}") && j.IndexOf("\"actionmaps\"", ptu) < 0, "binds: status shows the game's own binds where there are any (" + j + ")");
                 using (Lock(prof)) Check(BindsServer.WriteProfileAtomic(prof, "<b/>") != null, "binds: a locked profile is an error");
                 Check(File.ReadAllText(prof) == "<a><rebind/></a>", "binds: and keeps its content");
                 Unlistable(sc, delegate { string why; Check(BindsServer.DeployTargets(out why).Count == 0 && why.StartsWith("the Star Citizen folder " + sc + " could not be listed: "), "binds: a Star Citizen folder that can't be listed is said (" + why + ")"); });
-                string photos = Path.GetDirectoryName(Put("x", home, "photos", "k.png"));
-                Unlistable(photos, delegate { Check((BindsServer.DeletePhoto("k") ?? "").StartsWith("the photos folder could not be listed: "), "photos: a folder that can't be listed is not a successful delete"); });
-                Check(File.Exists(Path.Combine(photos, "k.png")), "photos: the photo is still there");
                 // a save or deploy only takes a binding profile
                 string live = Path.Combine(sc, "LIVE", BindsServer.ProfileRel), good = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ActionMaps version=\"1\" profileName=\"X\">\n <options type=\"joystick\" instance=\"1\" Product=\" VKB &amp; co   {0201231D-0000}\"/>\n <actionmap name=\"a\"/>\n</ActionMaps>\n", bad;
                 BindBackups.Root = delegate { return Path.Combine(d, "bk"); };
@@ -360,7 +352,7 @@ namespace StarMaster {
                 foreach (string x in new[] { "|empty", "  \r\n|empty", "nonsense|damaged", "<ActionMaps>|damaged", good.Substring(0, good.Length / 2) + "|damaged", good + good + "|damaged", "<html></html>|not a Star Citizen", "<Attributes/>|not a Star Citizen", "<x><ActionMaps/></x>|not a Star Citizen", "<!DOCTYPE ActionMaps [<!ENTITY e \"x\">]><ActionMaps>&e;</ActionMaps>|damaged" }) {
                     int cut = x.LastIndexOf('|'); bad = x.Substring(0, cut); string why = BindsServer.SaveProfile(bad);
                     Check(why != null && why.StartsWith("the profile is ") && why.Contains(x.Substring(cut + 1)) && why.EndsWith(", so nothing was saved") && File.ReadAllText(prof) == good && !Directory.Exists(Path.Combine(d, "bk")), "binds: a save that isn't a profile is refused, the old one stays (" + why + ")");
-                    File.WriteAllText(prof, bad); why = BindsServer.Deploy(true, null);
+                    File.WriteAllText(prof, bad); why = BindsServer.Deploy(true);
                     Check(why != null && why.StartsWith("the profile is ") && why.EndsWith(", so nothing was deployed") && File.ReadAllText(live) == liveWas, "binds: a damaged profile isn't deployed (" + why + ")");
                     File.WriteAllText(prof, good);
                 }
@@ -369,16 +361,9 @@ namespace StarMaster {
                 foreach (string x in new[] { good, "\uFEFF" + good, "<ActionMaps/>", "<ActionMaps><ActionProfiles version=\"1\"><actionmap name=\"a\"><action name=\"b\"><rebind input=\"js1_ \"/></action></actionmap></ActionProfiles></ActionMaps>", "<!-- mine -->\n<ActionMaps profileName=\"X\"><CustomisationUIHeader label=\"\u00e9 \u65e5\"/><modifiers /></ActionMaps>" }) {
                     string why = BindsServer.SaveProfile(x); Check(why == null && BindsServer.ReadFile(prof).TrimStart('\uFEFF') == x.TrimStart('\uFEFF').Replace("\n", BindsServer.DetectEol(BindsServer.ReadFile(prof))), "binds: a real profile is saved (" + why + ")");
                 }
-                Check(BindsServer.Deploy(false, null) == null && File.ReadAllText(live) == File.ReadAllText(prof), "binds: and deployed");
+                Check(BindsServer.Deploy(false) == null && File.ReadAllText(live) == File.ReadAllText(prof), "binds: and deployed");
                 BindBackups.Root = null;
 
-                // only what is really inside web\ and photos\ is served
-                Put("page", home, "web", "js", "a.js"); Put("no", home, "web-old", "a.txt"); Put("no", home, "photos-old", "k.png"); string at = home.Replace('\\', '/');
-                Func<string, bool> web = delegate (string p) { try { return BindsServer.ServeWeb(p) != null; } catch (Exception e) { Check(false, "binds: web threw for " + p + ": " + e.Message); return true; } }, photo = delegate (string p) { try { return BindsServer.ServePhoto(p) != null; } catch (Exception e) { Check(false, "photos: threw for " + p + ": " + e.Message); return true; } };
-                Check(web("js/a.js") && web("/js\\a.js") && photo("/k.png"), "binds: files inside are served");
-                foreach (string p in new[] { at + "/web-old/a.txt", at + "/web/js/a.js", at + "/" + BindsServer.ProfileName, "\\js\\a.js", "c:js/a.js", "../web-old/a.txt", "a:b:c", "js/a:b:c", "a|b", "a*", "js/a.js/", "js", "con", new string('x', 400) }) Check(!web(p) && !photo(p), "binds: not served: " + p);
-                Check(!photo(at + "/photos-old/k.png") && !photo(at + "/photos/k.png") && !photo("") && !photo(null), "photos: not served from anywhere else");
-                BindsServer.HomeRoot = delegate { return "bad|folder"; }; Check(BindsCheck.Json().StartsWith("{\"ok\":false,\"msg\":"), "check: an impossible folder = could not check");
             } finally { BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null; BindBackups.Root = null; }
 
             // an action neither installed version has: both are told, the older one isn't excused
@@ -403,14 +388,10 @@ namespace StarMaster {
                 string apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");   // like OneDrive's files, these have the attribute but are no links
                 if (Directory.Exists(apps)) foreach (string f in Directory.GetFiles(apps, "*.exe")) if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) Check(!Links.IsLink(f), "links: another kind of reparse point is not one");
 
-                string prof = Path.Combine(home, BindsServer.ProfileName), saved; Check(BindsServer.WriteProfileAtomic(prof, "<ActionMaps/>") == null && File.Exists(Path.Combine(d, "real home", BindsServer.ProfileName)) && File.Exists(BindBackups.Add(prof, BindBackups.Profile, "")), "links: the bindings and backup folders themselves may be links");
-                Check(BindsServer.SavePhoto("a", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }, "image/png", out saved) == null && BindsServer.ServePhoto(saved) != null, "links: and photos work there");
-                Directory.Delete(Path.Combine(home, "photos"), true);
+                string prof = Path.Combine(home, BindsServer.ProfileName); Check(BindsServer.WriteProfileAtomic(prof, "<ActionMaps/>") == null && File.Exists(Path.Combine(d, "real home", BindsServer.ProfileName)) && File.Exists(BindBackups.Add(prof, BindBackups.Profile, "")), "links: the bindings and backup folders themselves may be links");
 
-                link(Path.Combine(home, "photos"), outside); link(Path.Combine(home, "web"), outside); link(Path.Combine(home, ".applied"), outside); link(Path.Combine(home, ".backups"), outside);
+                link(Path.Combine(home, ".applied"), outside); link(Path.Combine(home, ".backups"), outside);
                 string why = BindsServer.WriteProfileAtomic(Path.Combine(home, ".applied", "LIVE.xml"), "<x/>"); Check(why != null && why.Contains("is a link to another place"), "links: nothing is written through one (" + why + ")");
-                Check(BindsServer.SavePhoto("b", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }, "image/png", out saved) != null && BindsServer.DeletePhoto("k") != null, "links: no photo is saved or deleted through one");
-                Check(BindsServer.ServePhoto("k.png") == null && !BindsServer.PhotosJson().Contains("k.png") && BindsServer.ServeWeb("k.png") == null, "links: nor shown");
                 int moved, failed = BindBackups.Collect(new string[0], out moved); Check(moved == 0 && failed == 1, "links: old backups are not gathered through one");
                 link(Path.Combine(bk, BindBackups.OldName), outside); string bk2 = Path.Combine(d, "bk2"); failed = BindBackups.MoveTo(bk, bk2, out moved); Check(moved == 1 && failed == 1 && !Directory.Exists(Path.Combine(bk2, BindBackups.OldName)), "links: choosing another backup folder leaves one behind");
                 BindBackups.Root = delegate { return bk2; }; link(Path.Combine(bk2, BindBackups.OldName, "editor"), outside); Directory.Delete(Path.Combine(home, ".backups")); links.Remove(Path.Combine(home, ".backups")); Put("old", home, ".backups", "20260101", "note.txt");
@@ -446,13 +427,6 @@ namespace StarMaster {
                 BindBackups.MaxBytes = 1; for (int i = 0; i < 60; i++) old(week.AddMinutes(i), 1000); BindBackups.Add(f, BindBackups.Binds, "LIVE"); Check(count() == 10, "backups: the newest ten always stay (" + count() + ")");
             } finally { BindBackups.Root = null; BindBackups.MaxFiles = maxFiles; BindBackups.MaxBytes = maxBytes; }
 
-            // photos: one per stick is plenty
-            string home = Path.Combine(d, "home"), name; Directory.CreateDirectory(home); BindsServer.HomeRoot = delegate { return home; }; byte[] png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 };
-            try {
-                bool all = true; for (int i = 0; i < BindsServer.MaxPhotos; i++) all &= BindsServer.SavePhoto("p" + i, png, "image/png", out name) == null; string why = BindsServer.SavePhoto("more", png, "image/png", out name);
-                Check(all && (why ?? "").Contains("already " + BindsServer.MaxPhotos + " photos") && Directory.GetFiles(Path.Combine(home, "photos")).Length == BindsServer.MaxPhotos, "photos: no more than " + BindsServer.MaxPhotos + " (" + why + ")");
-                Check(BindsServer.SavePhoto("p3", png, "image/png", out name) == null && BindsServer.DeletePhoto("p4") == null && BindsServer.SavePhoto("more", png, "image/png", out name) == null, "photos: one can still be replaced, and there is room again after a delete");
-            } finally { BindsServer.HomeRoot = null; }
         }
 
         // a small zip64 archive like Data.p4k, files stored as they are

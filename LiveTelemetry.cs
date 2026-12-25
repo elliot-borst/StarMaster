@@ -1152,27 +1152,15 @@ namespace StarMaster {
             if (!HostOk(c.Request.UserHostName)) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
             if (path == "/api/press") { DoPress(c); return; }
             if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
-            // the binding editor's writes. POST has to be matched before the GET-only guard
-            // below, the same reason /api/press and /api/layouts are up here.
-            if (path == "/api/binds/save") { DoBindsSave(c); return; }
-            if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
-            if (path == "/api/binds/photo") { DoBindsPhoto(c); return; }
-            if (path == "/api/binds/photo-delete") { DoBindsPhotoDelete(c); return; }
             if (path.StartsWith("/api/editor/")) { DoEditor(c, path.Substring(12)); return; }
             if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
             lastHit = Environment.TickCount;
             if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
             if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
-            if (path == "/editor") { c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
+            if (path == "/editor" || path == "/binds" || path == "/binds/") {   // /binds: the editor's old address
+                c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
             if (path == "/editor/") { Send(c, 200, "text/html; charset=utf-8", EditorPage); return; }
-            // the old binding editor, served from disk out of the bindings folder. Matched before
-            // the /api/ guard because these are not API paths.
-            if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
             if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
-            if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
-            if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
-            if (path == "/api/binds/check") { Send(c, 200, "application/json", BindsCheck.Json()); return; }
-            if (path == "/api/binds/photos") { Send(c, 200, "application/json", BindsServer.PhotosJson()); return; }
             // v107: no pairing code (owner decision) - the page is only reachable from allowed networks and Tailscale
             if (path == "/api/update") {
                 if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
@@ -1228,114 +1216,6 @@ namespace StarMaster {
             } catch (ToolError ex) { Send(c, 400, "application/json", JsonMsg(ex.Message)); }
             catch (Exception ex) { Send(c, 500, "application/json", JsonMsg("StarMaster hit a problem: " + ex.Message)); }
         }
-        // ---- the old binding editor -------------------------------------------------------------
-        // Serves web\ out of StarMaster's bindings folder, from disk rather than as an embedded resource,
-        // so editing the page needs no rebuild. Reachable from the home network and the tailnet,
-        // exactly like the second screen.
-        // the part after /binds as the browser sent it, decoded exactly once (Url.AbsolutePath has already been decoded too often),
-        // so BindsServer checks the name that is really opened. null = not a /binds/ address as written.
-        internal static string RawFile(string raw) {
-            int host = raw.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? raw.IndexOf('/', 7) : 0; if (host < 0) return null;
-            string p = raw.Substring(host).Split('?')[0];
-            return p.StartsWith("/binds/", StringComparison.Ordinal) ? Uri.UnescapeDataString(p.Substring("/binds".Length)) : null;
-        }
-        static void DoBinds(HttpListenerContext c, string path) {
-            string rel = path == "/binds" ? "" : RawFile(c.Request.RawUrl); if (rel == null) { Send(c, 404, "text/plain", "not found"); return; }
-            // "/binds" with no slash would make the page's relative js/... and css/... URLs
-            // resolve against the root, so send the browser to the slashed form first.
-            if (rel == "" || rel == "/binds") {
-                c.Response.StatusCode = 302;
-                c.Response.RedirectLocation = "/binds/";
-                c.Response.ContentLength64 = 0;
-                c.Response.Close();
-                return;
-            }
-            string trimmed = rel.TrimStart('/');
-            byte[] body;
-            // custom photos live next to the profile, not under web\ - the page asks
-            // for them at /binds/photos/<file>, so they are served from their own folder here
-            try {
-                if (trimmed == "photos" || trimmed.StartsWith("photos/", StringComparison.OrdinalIgnoreCase)) body = BindsServer.ServePhoto(trimmed.Substring("photos".Length));
-                else body = BindsServer.ServeWeb(trimmed);
-            } catch (Exception) { body = null; }   // not a name a file can have
-            if (body == null) {
-                // The page itself is missing and there is no web root at all: the installer was
-                // built without a bundle (no StarBinding checkout beside it) and the bindings
-                // folder has no page. Say so instead of a bare 404.
-                if ((trimmed == "" || trimmed == "index.html") && BindsServer.WebDir() == null) {
-                    SendBytes(c, 200, "text/html; charset=utf-8", BindsServer.MissingPage());
-                    return;
-                }
-                Send(c, 404, "text/plain", "not found under web\\");
-                return;
-            }
-            SendBytes(c, 200, BindsServer.ContentType(trimmed), body);
-        }
-        // The profile as JSON, for the page to load. The XML travels as a string; the page hands it
-        // straight to its own XML layer, which is what makes the round trip byte-identical.
-        static string BindsProfileJson() {
-            string xml = BindsServer.ReadFile(BindsServer.ProfilePath());
-            StringBuilder sb = new StringBuilder("{\"ok\":");
-            sb.Append(xml == null ? "false" : "true");
-            sb.Append(",\"path\":").Append(BindsServer.JStr(BindsServer.ProfilePath()));
-            if (xml == null) sb.Append(",\"msg\":").Append(BindsServer.JStr("no profile in the bindings folder yet"));
-            else {
-                sb.Append(",\"xml\":").Append(BindsServer.JStr(xml));
-                sb.Append(",\"eol\":\"").Append(BindsServer.DetectEol(xml) == "\r\n" ? "crlf" : "lf").Append('"');
-                sb.Append(",\"rebinds\":").Append(BindsServer.CountOf(xml, "rebind"));
-            }
-            return sb.Append('}').ToString();
-        }
-        // Save edits back to the bindings folder - the source of truth. Deploying is a separate step.
-        static void DoBindsSave(HttpListenerContext c) {
-            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
-            byte[] b = ReadBodyBytes(c, BindsServer.MaxSaveBytes); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-            string why = BindsServer.SaveProfile(Text(b));
-            Send(c, why == null ? 200 : 400, "application/json",
-                 why == null ? "{\"ok\":true}" : JsonMsg(why));
-        }
-        // bindings folder -> every channel + iCloud, backing up what it overwrites.
-        static void DoBindsDeploy(HttpListenerContext c) {
-            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
-            int code;
-            string json = BindsDeployJson(out code);
-            Send(c, code, "application/json", json);
-        }
-        // Any failed target makes this a 500: the editor only shows msg as an error when the status isn't 2xx.
-        internal static string BindsDeployJson(out int code) {
-            List<string> log = new List<string>();
-            string why = BindsServer.Deploy(true, delegate(string s) { log.Add(s); });
-            code = why == null ? 200 : 500;
-            StringBuilder sb = new StringBuilder("{\"ok\":");
-            sb.Append(why == null ? "true" : "false");
-            if (why != null) sb.Append(",\"msg\":").Append(BindsServer.JStr(why));
-            sb.Append(",\"log\":[");
-            for (int i = 0; i < log.Count; i++) { if (i > 0) sb.Append(','); sb.Append(BindsServer.JStr(log[i])); }
-            return sb.Append("]}").ToString();
-        }
-        // A custom photo: the raw image bytes in the request body, the device key in ?name=.
-        // Same guards as the other binds writes (POST + our header), and the
-        // body is read as bytes, not text - it is a picture, not a profile.
-        static void DoBindsPhoto(HttpListenerContext c) {
-            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
-            byte[] bytes = ReadBodyBytes(c, BindsServer.MaxPhotoBytes);
-            if (bytes == null) { Send(c, 413, "application/json", JsonMsg("photo too large")); return; }
-            string saved;
-            string why = BindsServer.SavePhoto(c.Request.QueryString["name"] ?? "", bytes, c.Request.ContentType, out saved);
-            if (why != null) { Send(c, 400, "application/json", JsonMsg(why)); return; }
-            Send(c, 200, "application/json",
-                 "{\"ok\":true,\"file\":" + BindsServer.JStr(saved) +
-                 ",\"url\":\"/binds/" + BindsServer.PhotosDirName + "/" + saved + "\"}");
-        }
-        static void DoBindsPhotoDelete(HttpListenerContext c) {
-            if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
-            if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
-            string why = BindsServer.DeletePhoto(c.Request.QueryString["name"] ?? "");
-            Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
-        }
         static string Text(byte[] b) { using (StreamReader rd = new StreamReader(new MemoryStream(b), Encoding.UTF8)) return rd.ReadToEnd(); }   // drops a byte order mark
         // Read the request body into memory, refusing anything over max. ContentLength64 is
         // the honest size when the browser sends one; the running total catches a lie.
@@ -1353,13 +1233,6 @@ namespace StarMaster {
                     return ms.ToArray();
                 }
             } catch { return null; }
-        }
-        static void SendBytes(HttpListenerContext c, int code, string type, byte[] body) {
-            HttpListenerResponse r = c.Response;
-            r.StatusCode = code; r.ContentType = type; r.ContentLength64 = body == null ? 0 : body.Length; r.KeepAlive = false;
-            r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";
-            if (body != null && body.Length > 0) r.OutputStream.Write(body, 0, body.Length);
-            r.Close();
         }
         static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
         // Is this Host header one of this PC's own names? The cheap answers first: finding the Tailscale name can take seconds.

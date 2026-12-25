@@ -404,7 +404,7 @@ namespace StarMaster {
             if (m.Xml != ReadXml(FilePath(false, g)) && (why = SaveGame(FilePath(false, g), g.Channel, m.Xml, who)) != null) throw new ToolError("Your profile is saved, but the game's binds are not changed: " + why);
             // from here on the game has them; the rest is for next time
             if ((why = BindsServer.WriteProfileAtomic(BindsServer.AppliedPath(g.Channel), next)) != null) notes.Add("StarMaster couldn't note what it put in the game: " + why);
-            if ((why = BindsServer.Deploy(true, null)) != null) notes.Add("The copies of your profile were not all updated: " + why);
+            if ((why = BindsServer.Deploy(true)) != null) notes.Add("The copies of your profile were not all updated: " + why);
         }
         // How many binds the game still has differently from the profile
         static void Pending(Dictionary<string, object> r, string profile, BindGame g) {

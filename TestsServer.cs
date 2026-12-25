@@ -404,18 +404,18 @@ namespace StarMaster {
             Func<string, int> upd = delegate (string h) { return Http("GET /api/update HTTP/1.1\r\nHost: " + Good + "\r\nConnection: close\r\n" + h + "\r\n", null).Code; };
             foreach (string h in new[] { "Sec-Fetch-Site: cross-site\r\n", "Sec-Fetch-Site: same-site\r\n", "Origin: https://example.com\r\n", "Origin: null\r\n", "Origin: http://localhost:1\r\n", "Sec-Fetch-Site: none\r\nOrigin: http://example.com\r\n" }) check(upd(h) == 403 && updates == 1, "web: an update check from a website is refused (" + h.Trim().Replace("\r\n", ", ") + ")");
             check(upd("User-Agent: curl/8.9.1\r\nAccept: */*\r\n") == 200 && upd("Sec-Fetch-Site: none\r\n") == 200 && upd("Sec-Fetch-Site: same-origin\r\nOrigin: http://" + Good + "\r\n") == 200 && updates == 4, "web: from a command line, the address bar or our own page it works"); updates = 1;
-            foreach (string p in new[] { "/", "/api/state", "/api/update", "/editor/", "/binds/" }) check(Post(p, "binds", A("x")).Code == 405, "web: " + p + " takes GET only"); check(updates == 1, "web: a refused request does nothing");
-            foreach (string p in new[] { "/", "/editor", "/editor/", "/binds/", "/api/state", "/nope" }) { r = Get(p); check(r.Head.Contains("X-Frame-Options: SAMEORIGIN") && r.Head.Contains("Content-Security-Policy: frame-ancestors 'self'"), "web: " + p + " can't be put inside another site's page"); }
+            foreach (string p in new[] { "/", "/api/state", "/api/update", "/editor/" }) check(Post(p, "binds", A("x")).Code == 405, "web: " + p + " takes GET only"); check(updates == 1, "web: a refused request does nothing");
+            foreach (string p in new[] { "/", "/editor", "/editor/", "/binds", "/api/state", "/nope" }) { r = Get(p); check(r.Head.Contains("X-Frame-Options: SAMEORIGIN") && r.Head.Contains("Content-Security-Policy: frame-ancestors 'self'"), "web: " + p + " can't be put inside another site's page"); }
             SecondScreen.Theme = delegate { throw new Exception("x"); }; check(Get("/api/theme").Code != 200 && Get("/api/keys").Code == 200, "web: a failing answer doesn't take the server down");
 
             // reads and pages too: a request that doesn't come to one of our own names gets nothing
-            foreach (string p in new[] { "/", "/index.html", "/favicon.ico", "/editor", "/editor/", "/binds", "/binds/", "/binds/photos/x.png", "/nope", "/api/state", "/api/stream", "/api/keys", "/api/names?c=x", "/api/theme", "/api/enums", "/api/layouts", "/api/update", "/api/binds/profile", "/api/binds/status", "/api/binds/check", "/api/binds/photos", "/api/editor/open", "/api/editor/devices" })
+            foreach (string p in new[] { "/", "/index.html", "/favicon.ico", "/editor", "/editor/", "/binds", "/binds/", "/nope", "/api/state", "/api/stream", "/api/keys", "/api/names?c=x", "/api/theme", "/api/enums", "/api/layouts", "/api/update", "/api/editor/open", "/api/editor/devices" })
                 { r = Http("GET http://" + Good + p + " HTTP/1.0\r\n\r\n", null); check(r.Code == 403 && r.Body.Length < 300 && !r.Body.Contains("v9999"), "guard: " + p + " needs a Host it knows (" + r.Code + ")"); }
             check(updates == 1, "guard: and does nothing");
 
             // everything that presses a key or writes: our own header and a known Host, or nothing happens
             File.WriteAllText(profile, xml); SecondScreen.Press = delegate (string id) { lock (pressed) pressed.Add(id); return id == "gear" ? null : "no \"" + id + "\""; };
-            byte[] edit = A(xml.Replace("js1_x", "js2_y")); string[][] writes = { new[] { "/api/press?id=gear", "press" }, new[] { "/api/layouts", "layouts" }, new[] { "/api/binds/save", "binds" }, new[] { "/api/binds/deploy", "binds" }, new[] { "/api/binds/photo?name=dev", "binds" }, new[] { "/api/binds/photo-delete?name=dev", "binds" },
+            byte[] edit = A(xml.Replace("js1_x", "js2_y")); string[][] writes = { new[] { "/api/press?id=gear", "press" }, new[] { "/api/layouts", "layouts" },
                 new[] { "/api/editor/view", "binds" }, new[] { "/api/editor/save", "binds" }, new[] { "/api/editor/game", "binds" }, new[] { "/api/editor/devices", "binds" } };
             foreach (string[] w in writes) {
                 check(Post(w[0], null, edit).Code == 403 && Post(w[0], "wrong", edit).Code == 403, "guard: " + w[0] + " needs StarMaster's header");
@@ -431,30 +431,10 @@ namespace StarMaster {
             check(Get("/api/layouts").Body == "{}" && Post("/api/layouts", "layouts", A("{\"left\":1}")).Code == 200 && Get("/api/layouts").Body == "{\"left\":1}", "layouts: saved and read back");
             check(Post("/api/layouts", "layouts", A("[1")).Code == 400 && Post("/api/layouts", "layouts", new byte[SecondScreen.MaxLayouts + 1]).Code == 413 && PostChunked("/api/layouts", "layouts", SecondScreen.MaxLayouts + 10).Code == 413 && Get("/api/layouts").Body == "{\"left\":1}", "layouts: broken or too big is refused and the saved one stays");
 
-            // the old binding editor
-            r = Get("/api/binds/profile"); check(r.Code == 200 && r.Body.Contains("\"eol\":\"crlf\"") && r.Body.Contains("\"rebinds\":1") && r.Body.Contains("js1_x"), "binds: the profile as JSON"); check(Get("/api/binds/status").Body.Contains("\"name\":\"LIVE\"") && Get("/api/binds/check").Body.Contains("\"ok\":true"), "binds: status and check");
-            check(Post("/api/binds/save", "binds", edit).Code == 200 && File.ReadAllText(profile).Contains("js2_y") && Directory.GetFiles(Path.Combine(dir, "backups"), "*", SearchOption.AllDirectories).Length == 1, "binds: a save writes the profile and keeps the old one");
-            check(Post("/api/binds/save", "binds", new byte[BindsServer.MaxSaveBytes + 1]).Code == 413 && PostChunked("/api/binds/save", "binds", BindsServer.MaxSaveBytes + 1).Code == 413 && PostChunked("/api/binds/save", "binds", BindsServer.MaxSaveBytes + 10).Code == 413 && File.ReadAllText(profile).Contains("js2_y"), "binds: a profile that is too big is refused, not cut off");
-            r = Post("/api/binds/deploy", "binds", new byte[0]); check(r.Code == 200 && r.Body.StartsWith("{\"ok\":true") && File.ReadAllText(Path.Combine(live, BindsServer.ProfileName)).Contains("js2_y"), "binds: deploy puts it in the game's folder");
-            File.Delete(profile); check(Get("/api/binds/profile").Body.Contains("\"ok\":false") && Post("/api/binds/deploy", "binds", new byte[0]).Code == 500, "binds: no profile is an error, not a success"); File.WriteAllText(profile, xml);
-
-            byte[] pic = { 0x89, 0x50, 1, 2 }; check(Post("/api/binds/photo?name=231d-0200", "binds", pic).Body == "{\"ok\":true,\"file\":\"231d-0200.png\",\"url\":\"/binds/photos/231d-0200.png\"}" && Get("/api/binds/photos").Body.Contains("231d-0200"), "photos: stored and listed");
-            r = Get("/binds/photos/231d-0200.png"); check(r.Code == 200 && r.Head.Contains("image/png") && r.Head.Contains("Content-Length: 4"), "photos: served");
-            check(Post("/api/binds/photo", "binds", pic).Code == 400 && Post("/api/binds/photo-delete", "binds", pic).Code == 400 && PostChunked("/api/binds/photo?name=big", "binds", BindsServer.MaxPhotoBytes + 1).Code == 413, "photos: no name or too big is refused");
-            Post("/api/binds/photo?name=..%2F..%2Fescape", "binds", pic); check(Directory.GetFiles(dir, "*escape*").Length == 0 && Directory.GetFiles(home, "*escape*").Length == 0, "photos: a name can't leave the photos folder");
-            check(Post("/api/binds/photo-delete?name=231d-0200", "binds", new byte[0]).Code == 200 && Get("/binds/photos/231d-0200.png").Code == 404, "photos: deleted");
-
-            if (!Directory.Exists(BindsServer.BundledWebDir())) { r = Get("/binds/"); check(r.Code == 200 && r.Body.Contains("not installed") && Get("/binds/x.js").Code == 404, "binds page: missing is explained"); }
-            string web = Path.Combine(home, "web"); Directory.CreateDirectory(Path.Combine(web, "js")); File.WriteAllText(Path.Combine(web, "index.html"), "OLD"); File.WriteAllText(Path.Combine(web, @"js\a.js"), "JS"); File.WriteAllText(Path.Combine(home, "secret.txt"), "TOPSECRET");
-            r = Get("/binds"); check(r.Code == 302 && r.Head.Contains("Location: /binds/") && Get("/binds/").Body == "OLD" && Get("/binds/js/a.js").Body == "JS" && Get("/binds/js/a.js").Head.Contains("javascript"), "binds page: served from the folder");
-            foreach (string p in new[] { "/binds/../secret.txt", "/binds/%2e%2e/secret.txt", "/binds/..%5csecret.txt", "/binds/js/..%2f..%2fsecret.txt", "/binds/js/..\\..\\secret.txt", "/binds/photos/..%5csecret.txt", "/binds/photos/%2e%2e%2fsecret.txt", "/binds/%252e%252e/secret.txt", "/binds/" + home.Replace('\\', '/') + "/secret.txt" }) {
-                r = Get(p); check(r.Code != 200 && !r.Body.Contains("TOPSECRET"), "binds page: " + (p.Contains(":") ? "a full path" : p) + " can't leave the folder (" + r.Code + ")");
-            }
-
-            File.WriteAllText(Path.Combine(web, "a b.js"), "SPACED"); File.WriteAllText(Path.Combine(web, "100%25.txt"), "PERCENT"); File.WriteAllText(Path.Combine(web, "\u00e9.txt"), "ACCENT");
-            check(Get("/binds/a%20b.js").Body == "SPACED" && Get("/binds/100%2525.txt").Body == "PERCENT" && Get("/binds/%C3%A9.txt").Body == "ACCENT" && Get("/binds/js%2Fa.js").Body == "JS", "binds page: names with spaces, signs and accents are found, decoded once");
-            check(Get("/binds/a%20b.js?v=1").Body == "SPACED" && Http("GET http://" + Good + "/binds/a%20b.js HTTP/1.1\r\nHost: " + Good + "\r\nConnection: close\r\n\r\n", null).Body == "SPACED" && Get("/binds/js%252Fa.js").Code == 404 && Get("/binds/js/%252e%252e/index.html").Code == 404 && Get("/x/../binds/a%20b.js").Code == 404, "binds page: a version mark or full address is fine, a name encoded twice isn't found");
-            foreach (string p in new[] { "/binds/a:b:c", "/binds/index.html::$DATA", "/binds/x%3Cy%3E.js", "/binds/%22.js", "/binds/a%7Cb", "/binds/photos/a:b", "/binds/" + new string('x', 250) }) check(Get(p).Code == 404, "binds page: " + (p.Length > 60 ? "a very long name" : p) + " is not found");
+            // the old editor's page is gone; its address opens the new one
+            foreach (string p in new[] { "/binds", "/binds/" }) { r = Get(p); check(r.Code == 302 && r.Head.Contains("Location: /editor/"), "web: " + p + " goes to the editor"); }
+            foreach (string p in new[] { "/binds/index.html", "/binds/photos/a.png", "/api/binds/profile", "/api/binds/status" }) check(Get(p).Code == 404, "web: " + p + " is gone");
+            check(Post("/api/binds/save", "binds", edit).Code == 405 && Post("/api/binds/deploy", "binds", new byte[0]).Code == 405 && File.ReadAllText(profile) == xml && Directory.GetFiles(live).Length == 0, "web: nor can the old one save or deploy");
 
             // StarMaster's own editor
             check(Get("/api/editor/devices").Body == "{}" && Post("/api/editor/devices", "binds", A("{\"231d:0200\":{\"x\":1}}")).Code == 200 && Get("/api/editor/devices").Body.Contains("231d:0200"), "editor: stick layouts are kept");
@@ -488,7 +468,7 @@ namespace StarMaster {
                 string live1 = "GET /api/stream HTTP/1.1\r\nHost: " + Good + "\r\n\r\n", codes = ""; for (int i = 0; i < 9; i++) codes += code3(from(1, live1)) + " "; check(codes == "200 200 200 200 200 200 200 200 503 " && code3(from(2, live1)) == "200", "stream: eight pages from one device, and another still gets in (" + codes + ")");
                 foreach (TcpClient tc in pages) tc.Close(); pages.Clear(); check(Until(delegate { return SecondScreen.Clients == 0; }), "stream: that device's pages are closed");
                 // big uploads that never arrive: no memory for them, no more than a browser needs, and the rest goes on
-                string stuck = "POST /api/binds/save HTTP/1.1\r\nHost: " + Good + "\r\nX-StarMaster: binds\r\nContent-Length: " + BindsServer.MaxSaveBytes + "\r\n\r\n<"; long mem = GC.GetTotalMemory(true); for (int i = 0; i < 6; i++) from(3, stuck); check(Until(delegate { return SecondScreen.bodies.Total == 6; }), "upload: six under way"); Thread.Sleep(200);
+                string stuck = "POST /api/editor/save HTTP/1.1\r\nHost: " + Good + "\r\nX-StarMaster: binds\r\nContent-Length: " + BindsEdit.MaxBody + "\r\n\r\n<"; long mem = GC.GetTotalMemory(true); for (int i = 0; i < 6; i++) from(3, stuck); check(Until(delegate { return SecondScreen.bodies.Total == 6; }), "upload: six under way"); Thread.Sleep(200);
                 mem = GC.GetTotalMemory(true) - mem; check(mem < 8 << 20, "upload: what hasn't arrived takes no memory (" + mem / 1024 + " KB)");
                 check(code3(from(3, stuck)) == "503" && Post("/api/layouts", "layouts", A("{}")).Code == 200 && Get("/api/keys").Code == 200, "upload: a seventh from there is refused, others can still save");
                 foreach (TcpClient tc in pages) tc.Close(); check(Until(delegate { return SecondScreen.bodies.Total == 0; }), "upload: given up when the sender is gone"); check(File.ReadAllText(profile) == xml, "upload: half a profile is never saved");
@@ -497,7 +477,7 @@ namespace StarMaster {
             Func<IPAddress, IPAddress, bool> open1 = SecondScreen.May; string before = File.ReadAllText(layouts); SecondScreen.Press = delegate (string id) { lock (pressed) pressed.Add(id); return null; }; pressed.Clear(); updates = 0;
             try {
                 SecondScreen.May = delegate { return false; }; r = Get("/"); check(r.Code == 403 && r.Head.Contains("Refresh: 10") && r.Body.Contains("Allow this network") && !r.Body.Contains("v9999"), "net: a page on another network says what to do, and tries again by itself");
-                foreach (string p in new[] { "/editor/", "/binds/", "/api/state", "/api/stream", "/api/layouts", "/api/keys", "/api/update", "/api/binds/profile" }) { r = Get(p); check(r.Code == 403 && r.Body.Contains("isn't allowed yet"), "net: " + p + " is closed there"); }
+                foreach (string p in new[] { "/editor/", "/binds", "/api/state", "/api/stream", "/api/layouts", "/api/keys", "/api/update", "/api/editor/open" }) { r = Get(p); check(r.Code == 403 && r.Body.Contains("isn't allowed yet"), "net: " + p + " is closed there"); }
                 foreach (string[] q in writes) check(Post(q[0], q[1], edit).Code == 403, "net: " + q[0] + " is closed there"); check(pressed.Count == 0 && updates == 0 && File.ReadAllText(profile) == xml && File.ReadAllText(layouts) == before, "net: and nothing was done");
             } finally { SecondScreen.May = open1; }
             using (TcpClient tc = Caller()) {

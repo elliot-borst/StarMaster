@@ -71,13 +71,6 @@ Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "lib\THIRD-PARTY.txt"; DestDir: "{app}\lib"; Flags: ignoreversion
 ; Voice Alerts (v146): SC Betty's sounds (CC BY 4.0) + ship / weapon tables + credits
 Source: "voice\*"; DestDir: "{app}\voice"; Flags: ignoreversion recursesubdirs
-; The binding editor page (v201): StarBinding\web, synced into web-bundle\ by
-; build-installer.ps1. Only bundled when that script found a StarBinding checkout;
-; BindsServer falls back to it when Documents\StarMaster\Bindings has no web\, and
-; without it the app serves an explanatory page at /binds/ instead of a bare 404.
-#ifdef BundleWeb
-Source: "web-bundle\*"; DestDir: "{app}\web-bundle"; Flags: ignoreversion recursesubdirs
-#endif
 ; config.txt is intentionally NOT bundled - the app creates it on first run,
 ; so your settings survive a reinstall/upgrade.
 

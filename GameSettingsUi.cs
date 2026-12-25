@@ -163,24 +163,17 @@ namespace StarMaster {
             s.Children.Add(MfdRow());
             s.Children.Add(visor);   // last (owner)
 
-            // The full editor is served from StarMaster's bindings folder. Nothing here
-            // pointed at it, so the only way to find the page was to already know the address.
             // v201: the editor and the Claude connection go in a second column, so the tab gets shorter, not taller
             StackPanel edCol = new StackPanel(); Grid two = new Grid { MaxWidth = 1500, HorizontalAlignment = HorizontalAlignment.Left };
             two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) }); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); two.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(edCol, 2); two.Children.Add(s); two.Children.Add(edCol); s = edCol;
-            s.Children.Add(new TextBlock { Text = "Keybinding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "Binding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
                 Text = "The whole control profile, not just the keys on the left: browse every action, see conflicts, rebind, and push it to the game. Save to game puts your binds straight into the game while it is closed, ready for the next start. A backup is kept every time." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
-            Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/binds/"); });
+            Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { OpenEditor(); });
             edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
-            // v202: our own editor, beside the old page until the owner is happy with it (docs/superpowers/specs); players without the old page don't see it yet
-            if (BindsServer.WebDir() != null) {
-                Border edNew = Btn("Try the new editor", Ui.Card2, Ui.Text, false, delegate { Elevate.OpenApp("http://localhost:" + SecondScreen.Port + "/editor/"); });
-                edNew.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edNew); edRow.Children.Add(Sp(10));
-            }
             Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
                 string home = BindsServer.Home();
                 if (string.IsNullOrEmpty(home)) return;
@@ -331,23 +324,17 @@ namespace StarMaster {
             t.Foreground = s == ClaudeLink.State.Yes ? (Brush)Ui.Good : s == ClaudeLink.State.Off ? Ui.Warn : Ui.Faint;
         }
         TextBlock kbEditorStatus;
-        // Says what the editor would actually find, so a dead link is visible before it is clicked.
+        void OpenEditor() {
+            if (SecondScreen.Running) { string url = "http://localhost:" + SecondScreen.Port + "/editor/"; if (Seam.Headless) Seam.Open(url); else Elevate.OpenApp(url); }
+            else ShowAlert("The editor isn't running", !screenOn ? "The editor is a web page from StarMaster. Switch on Web page on the Telemetry tab, then open it again." : "StarMaster's web page isn't running: " + (SecondScreen.Error ?? "unknown error") + ".");
+        }
+        // Says which binds the editor will work on
         void KbEditorStatus() {
             if (kbEditorStatus == null) return;
             try {
                 string home = BindsServer.Home();
-                if (string.IsNullOrEmpty(home) || !File.Exists(Path.Combine(home, "web", "index.html"))) {
-                    kbEditorStatus.Text = "The editor's files are not on this PC (they are not part of the download). StarMaster looks for them in " + home;
-                    kbEditorStatus.Foreground = Ui.Warn;
-                    return;
-                }
-                string profile = Path.Combine(home, BindsServer.ProfileName);
-                if (!File.Exists(profile)) {
-                    kbEditorStatus.Text = "No layout_ShadowHound.xml in the bindings folder yet - the editor opens, but empty.";
-                    kbEditorStatus.Foreground = Ui.Warn;
-                    return;
-                }
-                kbEditorStatus.Text = "Reads " + profile;
+                string profile = string.IsNullOrEmpty(home) ? null : Path.Combine(home, BindsServer.ProfileName);
+                kbEditorStatus.Text = profile != null && File.Exists(profile) ? "Works on your profile, " + profile : "Works on the binds in the game itself";
                 kbEditorStatus.Foreground = Ui.Faint;
             } catch (Exception ex) {
                 kbEditorStatus.Text = "Could not check the bindings folder: " + ex.Message;

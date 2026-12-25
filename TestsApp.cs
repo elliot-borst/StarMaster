@@ -140,7 +140,7 @@ namespace StarMaster {
             static int n;
             public readonly string Dir, Sc, Cache, Backups;
             public readonly List<string> Opened = new List<string>(), Pressed = new List<string>(), Asked = new List<string>();
-            public MainWindow W;
+            public MainWindow W; public int Starts; public readonly List<ScreenNets.Net> Nets = new List<ScreenNets.Net>();
             public World(string config = "", bool game = true) {
                 Dir = Path.Combine(root, "w" + ++n); Sc = Path.Combine(Dir, "sc"); Cache = Path.Combine(Dir, "cache"); Backups = Path.Combine(Dir, "bindbackups");
                 Directory.CreateDirectory(Dir);
@@ -154,6 +154,7 @@ namespace StarMaster {
                 BindBackups.Root = null;   // the window sets its own
                 BackupOps.Root = Path.Combine(Dir, "Backups"); BindsEdit.GameRunning = delegate { return Seam.GameRunning; };
                 Updater.BlockedTag = null; Updater.LastError = ""; Updater.LastDownloadError = ""; Updater.LastDownloadDefinite = false; LiveState.Connected = false;
+                ScreenNets.Reset(); ScreenNets.Adapters = delegate { return Nets.ToList(); }; ScreenNets.Identify = delegate { }; MainWindow.ScreenStart = delegate { Starts++; };   // never this PC's networks or the real port
                 if (game) {
                     Write(P("LIVE", Keybinds.Rel), Maps); Write(P("LIVE", GameSettings.Rel), Attrs); Write(P("LIVE", @"data\Localization\english\global.ini"), Ini, new UTF8Encoding(true));
                     Write(P("LIVE", "user.cfg"), "r_foo = 1\r\n"); Write(P("LIVE", "build_manifest.id"), "{ \"Data\": { \"Branch\": \"sc-alpha-5.0\" } }"); Directory.CreateDirectory(P("HOTFIX", "user"));
@@ -748,16 +749,40 @@ namespace StarMaster {
                 File.WriteAllText(hot, ""); Call(w.W, "TelRefresh"); Has("telemetry: half on", Txt(w.W, "telCfgLine"), "on for LIVE"); Check("telemetry: half on isn't on", !On(sw)); Seam.GameRunning = true; Up(sw2); Has("telemetry: not while the game runs", w.DialogText, "Close Star Citizen first"); Click(w.Card, "OK"); Eq("telemetry: untouched", File.ReadAllText(hot), ""); Seam.GameRunning = false;
                 Up(sw2); Has("telemetry: done, from Settings", w.DialogText, "Done for 2 channels"); Click(w.Card, "OK"); Up(sw2); Check("telemetry: off again", !Telemetry.CfgOn(File.ReadAllText(live)) && !Seam.TelemetryEnv && !On(sw));
                 File.WriteAllText(live, Telemetry.SetCfg("r_foo = 1\r\n", true)); File.SetAttributes(hot, FileAttributes.ReadOnly); try { Call(w.W, "TelPassMigrate"); Check("telemetry: older settings gain the passphrase", Telemetry.ReadPass(File.ReadAllText(live)) == pass); Up(sw); Has("telemetry: a read-only file", Txt(w.W, "telStatus"), "Couldn't change everything - HOTFIX: "); } finally { File.SetAttributes(hot, FileAttributes.Normal); }
-                Click(tel, "Open here"); Eq("screen: opens here", w.Opened.Last(), "http://localhost:8420/"); Border web = Switch(tel, "Web page"); Up(web); Eq("screen: saved", w.Conf("screen_on"), "1"); if (!Elevate.IsAdmin()) Has("screen: needs setup", Txt(w.W, "scrLine"), "Not running: needs StarMaster's one-time admin setup"); Check("screen: no server in a test", !SecondScreen.Running); Up(web); Eq("screen: off", Txt(w.W, "scrLine"), "Off"); Eq("screen: game data off", Txt(w.W, "scrGameLine"), "Game data: off");
+                Click(tel, "Open here"); Eq("screen: opens here", w.Opened.Last(), "http://localhost:8420/"); Border web = Switch(tel, "Web page"); SecondScreen.Error = SecondScreen.Why(new HttpListenerException(5)); Up(web); Eq("screen: saved", w.Conf("screen_on"), "1"); Eq("screen: started without admin rights", w.Starts, 1); Has("screen: needs setup", Txt(w.W, "scrLine"), "Not running: needs StarMaster's one-time setup (Overlay tab > CPU temp tile)"); Check("screen: no server in a test", !SecondScreen.Running); Up(web); Eq("screen: off", Txt(w.W, "scrLine"), "Off"); Eq("screen: game data off", Txt(w.W, "scrGameLine"), "Game data: off");
                 Call(w.W, "ScreenInit"); Has("screen: the page is there", SecondScreen.Page, "<html"); Has("screen: the editor too", SecondScreen.EditorPage, "<svg"); SecondScreen.Error = null;
             }
             using (World w = new World(game: false).Open()) { Call(w.W, "TelRefresh"); Eq("telemetry: no game", Txt(w.W, "telCfgLine"), "user.cfg: no channels found"); Eq("telemetry: no passphrase", Call(w.W, "TelPassForGame"), null); }
+        }
+        // which networks the second screen answers on, and starting it once the setup is done
+        static void TestScreenNetworks() {
+            Func<string, ScreenNets.Net> net = delegate (string id) { return new ScreenNets.Net { Adapter = "lan", Name = "Net | " + id, Id = id, Subnet = "192.168.86.0/24", Gateway = "192.168.86.1", Own = new List<IPAddress> { IPAddress.Parse("192.168.86.148") } }; };
+            Func<bool> tablet = delegate { return ScreenNets.May(IPAddress.Parse("192.168.86.20"), IPAddress.Parse("192.168.86.148")); }; Action<World> look = delegate (World w) { ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { foreach (ScreenNets.Net n in l) n.Id = w.Nets[0].Id; }; ScreenNets.Run(); Pump(); };
+            using (World w = new World("screen_on=1\r\n")) {   // from a version without the list
+                w.Nets.Add(net("home")); w.Open(); Call(w.W, "ScreenInit"); Eq("nets: starts at launch", w.Starts, 1); Eq("nets: nothing known yet", w.Conf("screen_nets"), null); look(w); Check("nets: the network of the update is allowed", tablet()); Until("nets: and saved", delegate { return w.Conf("screen_nets") == "net:home=Net _ home"; });
+                FrameworkElement row = F<FrameworkElement>(w.W, "scrNetRow"); Call(w.W, "ScreenRefresh"); Eq("nets: nothing to ask", row.Visibility, Visibility.Collapsed);
+                w.Nets[0] = net("hotel"); look(w); Check("nets: another network isn't", !tablet()); Call(w.W, "ScreenRefresh"); Eq("nets: the question shows", row.Visibility, Visibility.Visible); Eq("nets: with its name", Txt(w.W, "scrNetLine"), "The network \"Net | hotel\" isn't allowed yet: devices on it can't open the page.");
+                Click(row, "Allow this network"); Pump(); Check("nets: allowed", tablet()); Until("nets: allowed and saved", delegate { return w.Conf("screen_nets") == "net:home=Net _ home;net:hotel=Net _ hotel"; }); Eq("nets: the question is gone", row.Visibility, Visibility.Collapsed);
+                ScreenNets.Reset(); w.Reopen(); Check("nets: read back", ScreenNets.Text == "net:home=Net _ home;net:hotel=Net _ hotel"); w.Nets[0] = net("cafe"); look(w); Check("nets: only the first time by itself", !tablet());
+            }
+            using (World w = new World().Open()) {   // never used the second screen
+                w.Nets.Add(net("home")); Call(w.W, "ScreenInit"); look(w); Check("nets: off: nothing is allowed by itself", !tablet()); Eq("nets: off: not started", w.Starts, 0);
+                Up(Switch(F<DependencyObject>(w.W, "telPanel"), "Web page")); Until("nets: switched on: this network is allowed", delegate { Pump(); return tablet() && w.Conf("screen_nets") == "net:home=Net _ home"; });
+                // refused by Windows until the setup is done: tried again now and then, without a restart
+                Eq("retry: tried once", w.Starts, 1); for (int i = 0; i < 4; i++) Call(w.W, "ScreenRetry"); Eq("retry: every other time", w.Starts, 3); Check("retry: no game data for a page nobody can open", !Seam.Stream);
+                int port = SecondScreen.Port; string host = SecondScreen.Host; SecondScreen.tsAt = Environment.TickCount | 1; Random rnd = new Random();
+                try { MainWindow.ScreenStart = delegate { SecondScreen.Host = "localhost"; SecondScreen.Port = rnd.Next(20000, 45000); SecondScreen.Start(); }; for (int i = 0; i < 20 && !SecondScreen.Running; i++) Call(w.W, "ScreenRetry"); Check("retry: runs as soon as it may", SecondScreen.Running && Seam.Stream); Has("retry: and says so", Txt(w.W, "scrLine"), "Running on port "); }
+                finally { Up(Switch(F<DependencyObject>(w.W, "telPanel"), "Web page")); SecondScreen.Port = port; SecondScreen.Host = host; SecondScreen.tsAt = 0; }
+                Check("retry: off", !SecondScreen.Running && !Seam.Stream); int n = w.Starts; Call(w.W, "ScreenRetry"); Call(w.W, "ScreenRetry"); Eq("retry: not while it's off", w.Starts, n); SecondScreen.Error = null;
+            }
+            ScreenNets.Reset();
         }
         static void TestScreenButtons() {
             using (World w = new World().Open()) {
                 Func<string, object> press = delegate (string id) { return Call(w.W, "ScreenPress", id); }; Eq("button: unknown", press("nope"), "Unknown button"); Eq("button: the game isn't in front", press("gear"), "Star Citizen isn't the active window"); Eq("button: nothing sent", w.Pressed.Count, 0);
                 Seam.Process = "StarCitizen"; Eq("button: works", press("gear"), null); Eq("button: the player's own key", w.Pressed.Single(), "47"); Eq("button: with a modifier", press("lamp"), null); Eq("button: right Alt + L", w.Pressed.Last(), "A5+4C"); Has("button: no key", (string)press("doors"), "Doors has no key in the game"); File.WriteAllText(w.P("LIVE", Keybinds.Rel), Keybinds.SetKb(Maps, "lights_controller", "v_lights", "mwheel")); Has("button: a key we can't press", (string)press("lights"), "is bound to mwheel");
                 string k = (string)Call(w.W, "ScreenKeys"); Check("keys: JSON", JsonCheck.IsObject(k)); Has("keys: gear", k, "\"gear\":{\"k\":\"G\",\"ok\":true}"); Has("keys: doors", k, "\"doors\":{\"k\":\"\",\"ok\":false}");
+                object again = Call(w.W, "ScreenKeys"); Check("keys: the file is read once", ReferenceEquals(again, Call(w.W, "ScreenKeys"))); string binds = w.P("LIVE", Keybinds.Rel); File.WriteAllText(binds, Keybinds.SetKb(File.ReadAllText(binds), "seat_general", "v_toggle_landing_system", "f9")); File.SetLastWriteTimeUtc(binds, DateTime.UtcNow.AddMinutes(1)); Check("keys: and again when it changed", !ReferenceEquals(again, Call(w.W, "ScreenKeys"))); File.Delete(binds); Check("keys: no file, the defaults", JsonCheck.IsObject((string)Call(w.W, "ScreenKeys")));
                 Eq("names", Call(w.W, "ScreenNames", "GUN_S3_123456789,nope"), "{\"GUN_S3\":{\"n\":\"Big Gun\",\"s\":\"Gun\"}}"); File.Delete(w.P("LIVE", @"data\Localization\english\global.ini")); Eq("names: no file", Call(w.W, "ScreenNames", "GUN_S3"), "{}");
             }
         }

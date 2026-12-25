@@ -268,7 +268,7 @@ namespace StarMaster {
                 .OrderBy(kv => -kv.Key.Length).ToList();
         }
         public static int? SizeOf(string feedName) {
-            Match m = Regex.Match(feedName, @"_S(\d+)(?:_|$)");
+            Match m = Regex.Match(feedName, @"_S(\d{1,2})(?:_|$)");
             return m.Success ? (int?)int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
         }
         public static string ClassOf(string feedName) { return Regex.Replace(feedName, @"_\d{6,}$", ""); }
@@ -289,6 +289,7 @@ namespace StarMaster {
 
     public class GunWatch {
         public const double InopAfterS = 5.0;
+        const int MaxGuns = 100, MaxName = 128, MaxKept = 200;   // far beyond any ship; what is remembered stays small whatever is sent
         Dictionary<string, double> since; HashSet<string> inop;
         public List<string> Queue;
         public GunWatch() { Reset(); }
@@ -297,17 +298,18 @@ namespace StarMaster {
             List<object> guns = gunsObj as List<object>;
             if (guns == null) return;
             List<Dictionary<string, object>> powered = new List<Dictionary<string, object>>();
-            foreach (object o in guns) { Dictionary<string, object> g = o as Dictionary<string, object>; if (g != null && VD.Truthy(VD.G(g, "is_powered"))) powered.Add(g); }
+            foreach (object o in guns.Take(MaxGuns)) { Dictionary<string, object> g = o as Dictionary<string, object>; if (g != null && VD.Truthy(VD.G(g, "is_powered"))) powered.Add(g); }
             int ready = powered.Count(g => VD.Truthy(VD.G(g, "ready_to_fire")));
             HashSet<string> present = new HashSet<string>();
             foreach (Dictionary<string, object> g in powered) {
-                string name = VD.S(VD.G(g, "name"));
+                string name = VD.S(VD.G(g, "name")); if (name.Length > MaxName) name = name.Substring(0, MaxName);
                 present.Add(name);
                 if (VD.Truthy(VD.G(g, "ready_to_fire"))) { since.Remove(name); inop.Remove(name); continue; }
                 if (!since.ContainsKey(name)) since[name] = t;
-                if (settled && !inop.Contains(name) && t - since[name] >= InopAfterS && ready >= 1) { inop.Add(name); Queue.Add(name); }
+                if (settled && !inop.Contains(name) && t - since[name] >= InopAfterS && ready >= 1) { inop.Add(name); if (Queue.Count < MaxKept) Queue.Add(name); }
             }
             foreach (string name in since.Keys.ToList()) if (!present.Contains(name)) since.Remove(name);
+            if (inop.Count > MaxKept) inop.IntersectWith(present);
         }
     }
 
@@ -317,7 +319,7 @@ namespace StarMaster {
             new[] { "powerplants", "power_plant" }, new[] { "engines", "engines" }, new[] { "shield_generators", "shields" },
             new[] { "weapons", "weapons" }, new[] { "life_support", "life_support" }, new[] { "sensors", "sensors" }, new[] { "coolers", "coolers" } };
         const double GroupGapS = 0.7, QuantumShieldQuietS = 3.0, JumpMinS = 1.0;
-        const int GroupMin = 3;
+        const int GroupMin = 3, MaxWaiting = 100;   // callouts still to be spoken
         static readonly string[] Lit = { "NOMINAL", "MINOR_ON", "MINOR_FLASHING", "MAJOR_ON", "MAJOR_FLASHING" };
         static readonly string[] Major = { "MAJOR_ON", "MAJOR_FLASHING" };
 
@@ -363,7 +365,7 @@ namespace StarMaster {
                     foreach (string[] sy in Systems) {
                         if (now[sy[0]] == power[sy[0]]) continue;
                         if (sy[0] == "shield_generators" && (qdrv == true || (qdrvChanged != null && t - qdrvChanged.Value <= QuantumShieldQuietS))) continue;
-                        pending.Add(Tuple.Create(t, sy[1], now[sy[0]]));
+                        if (pending.Count < MaxWaiting) pending.Add(Tuple.Create(t, sy[1], now[sy[0]]));
                     }
                 power = now;
             }
@@ -371,6 +373,7 @@ namespace StarMaster {
         }
         void Flush() {
             List<Tuple<double, string, bool>> group = pending; pending = new List<Tuple<double, string, bool>>();
+            if (Queue.Count >= MaxWaiting) return;
             HashSet<bool> ons = new HashSet<bool>(group.Select(g => g.Item3));
             if (group.Count >= GroupMin && ons.Count == 1) {
                 Queue.Add(new List<string> { ons.First() ? "systems/systems_online.wav" : "systems/systems_offline.wav" }); return;
@@ -447,9 +450,9 @@ namespace StarMaster {
             if (cms != null)
                 foreach (object o in cms) {
                     Dictionary<string, object> c = o as Dictionary<string, object>; if (c == null) continue;
-                    string kind = VFields.EnumName(VD.G(c, "type"), VFields.Cm, "COUNTERMEASURE_TYPE_") ?? "";
+                    string kind = VFields.EnumName(VD.G(c, "type"), VFields.Cm, "COUNTERMEASURE_TYPE_"); if (kind != "DECOY" && kind != "NOISE") continue;   // the only two there are callouts for
                     object am = VD.G(c, "amount");
-                    int amount = VD.Truthy(am) ? (int)Convert.ToDouble(am, CultureInfo.InvariantCulture) : 0;
+                    int amount = VFields.IsNum(am) ? (int)Convert.ToDouble(am, CultureInfo.InvariantCulture) : 0;
                     int[] e; if (!Cm.TryGetValue(kind, out e)) { e = new[] { amount, 0 }; Cm[kind] = e; }
                     e[0] = amount; e[1] = Math.Max(e[1], amount);
                 }
@@ -600,8 +603,10 @@ namespace StarMaster {
 
         public VShipInfo Info(string model) {
             if (string.IsNullOrEmpty(model)) return new VShipInfo { Cls = Default, Source = "no ship" };
+            if (model.Length > 128) model = model.Substring(0, 128);
             VShipInfo r;
             if (cache.TryGetValue(model, out r)) return r;
+            if (cache.Count >= 256) cache.Clear();
             string key = model.ToLowerInvariant(); r = null; string c;
             if (ships.TryGetValue(key, out c)) r = new VShipInfo { Cls = c, Source = "override" };
             else foreach (KeyValuePair<string, string> f in families) if (key.StartsWith(f.Key, StringComparison.Ordinal)) { r = new VShipInfo { Cls = f.Value, Source = "override" }; break; }

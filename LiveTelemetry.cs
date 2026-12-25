@@ -50,6 +50,7 @@ namespace StarMaster {
 
     public static class ProtoDescriptors {
         public const string Prefix = "sc/game/telemetry/";
+        internal const int MaxDepth = 32;   // the game nests a handful; without a limit a damaged file could run the thread out of stack
         // message name -> spec, for every message in every embedded file whose name starts with prefix (null = none found)
         public static Dictionary<string, string> ScanFile(string path, string prefix) {
             byte[] pat = Encoding.ASCII.GetBytes(prefix);
@@ -90,11 +91,11 @@ namespace StarMaster {
             if (wire == 0) V(b, ref p, end);
             else if (wire == 1) p += 8;
             else if (wire == 5) p += 4;
-            else if (wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); p += l; }
+            else if (wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) throw new InvalidDataException("len"); p += l; }
             else throw new InvalidDataException("wire");
             if (p > end) throw new InvalidDataException("end");
         }
-        static string Str(byte[] b, ref int p, int end) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); string s = Encoding.UTF8.GetString(b, p, l); p += l; return s; }
+        static string Str(byte[] b, ref int p, int end) { int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) throw new InvalidDataException("len"); string s = Encoding.UTF8.GetString(b, p, l); p += l; return s; }
         // a FileDescriptorProto from b[0..]: stops at the first thing that can't be part of one (the bytes after it are
         // whatever the linker put there - often the next file's descriptor, which starts with another field 1)
         public static Dictionary<string, string> ParseFile(byte[] b, int end, out string name) {
@@ -109,9 +110,9 @@ namespace StarMaster {
                 try {
                     if (num == 1) { name = Str(b, ref p, end); continue; }
                     if (num == 4 || num == 5) {
-                        int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) break;
+                        int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) break;
                         Dictionary<string, string> one = new Dictionary<string, string>();
-                        if (num == 4) Message(b, p, p + l, one); else Enum(b, p, p + l, one);
+                        if (num == 4) Message(b, p, p + l, one, 0); else Enum(b, p, p + l, one);
                         p += l;
                         foreach (KeyValuePair<string, string> kv in one) Put(msgs, kv.Key, kv.Value);
                         continue;
@@ -121,14 +122,15 @@ namespace StarMaster {
             }
             return msgs;
         }
-        static void Message(byte[] b, int p, int end, Dictionary<string, string> into) {
+        static void Message(byte[] b, int p, int end, Dictionary<string, string> into, int depth) {
+            if (depth > MaxDepth) throw new InvalidDataException("nested too deep");
             string name = null; List<string> fields = new List<string>(); List<int[]> nested = new List<int[]>();
             while (p < end) {
                 ulong tag = V(b, ref p, end); int num = (int)(tag >> 3), wire = (int)(tag & 7);
                 if (num == 1 && wire == 2) { name = Str(b, ref p, end); continue; }
-                if (num == 4 && wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len"); Enum(b, p, p + l, into); p += l; continue; }
+                if (num == 4 && wire == 2) { int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) throw new InvalidDataException("len"); Enum(b, p, p + l, into); p += l; continue; }
                 if ((num == 2 || num == 3) && wire == 2) {
-                    int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len");
+                    int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) throw new InvalidDataException("len");
                     if (num == 2) { string f = Field(b, p, p + l); if (f != null) fields.Add(f); } else nested.Add(new[] { p, p + l });
                     p += l; continue;
                 }
@@ -136,7 +138,7 @@ namespace StarMaster {
             }
             if (string.IsNullOrEmpty(name)) throw new InvalidDataException("message without a name");
             into[name] = string.Join(",", fields.ToArray());
-            foreach (int[] n in nested) Message(b, n[0], n[1], into);
+            foreach (int[] n in nested) Message(b, n[0], n[1], into, depth + 1);
         }
         static void Enum(byte[] b, int p, int end, Dictionary<string, string> into) {
             string name = null; List<string> names = new List<string>(); List<long> nums = new List<long>();
@@ -144,7 +146,7 @@ namespace StarMaster {
                 ulong tag = V(b, ref p, end); int num = (int)(tag >> 3), wire = (int)(tag & 7);
                 if (num == 1 && wire == 2) { name = Str(b, ref p, end); continue; }
                 if (num == 2 && wire == 2) {
-                    int l = (int)V(b, ref p, end); if (l < 0 || p + l > end) throw new InvalidDataException("len");
+                    int l = (int)V(b, ref p, end); if (l < 0 || l > end - p) throw new InvalidDataException("len");
                     int q = p, qe = p + l; string vn = null; long vv = 0;
                     while (q < qe) { ulong tg = V(b, ref q, qe); int n2 = (int)(tg >> 3), w2 = (int)(tg & 7);
                         if (n2 == 1 && w2 == 2) vn = Str(b, ref q, qe); else if (n2 == 2 && w2 == 0) vv = (long)V(b, ref q, qe); else Skip(b, ref q, qe, w2); }
@@ -278,10 +280,11 @@ namespace StarMaster {
         public static string EnumsJson() {
             Dictionary<string, object> o = new Dictionary<string, object>();
             Dictionary<string, Dictionary<int, F>> m = map; Dictionary<string, Dictionary<long, string>> en = enums;
-            Action<string, string, int> walk = null;
+            Action<string, string, int> walk = null; int left = 20000;   // fields to visit: messages that contain each other would multiply without end
             walk = delegate(string msg, string path, int depth) {
                 Dictionary<int, F> fs; if (depth > 12 || !m.TryGetValue(msg, out fs)) return;
                 foreach (F f in fs.Values) {
+                    if (--left < 0) return;
                     string p = path.Length == 0 ? f.Name : path + "." + f.Name;
                     if (f.Kind == 'm' && f.Msg != null) walk(f.Msg, p, depth + 1);
                     else if (f.Kind == 'e' && !f.Named && f.Msg != null) {
@@ -309,7 +312,9 @@ namespace StarMaster {
         }
         // Decodes one message into name -> value (bool, double, long, string, Dictionary, List). Unknown fields are skipped,
         // so a newer game build that adds fields doesn't break anything. proto3 leaves out zero/false values.
-        public static Dictionary<string, object> Decode(byte[] b, int start, int end, string msg) {
+        public static Dictionary<string, object> Decode(byte[] b, int start, int end, string msg) { return Decode(b, start, end, msg, 0); }
+        static Dictionary<string, object> Decode(byte[] b, int start, int end, string msg, int depth) {
+            if (depth > ProtoDescriptors.MaxDepth) throw new InvalidDataException("nested too deep");
             Dictionary<string, object> o = new Dictionary<string, object>();
             Dictionary<int, F> fs; Dictionary<string, Dictionary<int, F>> mp = map; if (msg != null) mp.TryGetValue(msg, out fs); else fs = null;
             int p = start;
@@ -331,7 +336,7 @@ namespace StarMaster {
                     p += 8;
                 } else if (wire == 2) {
                     int len = (int)Varint(b, ref p, end);
-                    if (len < 0 || p + len > end) throw new InvalidDataException("bad length");
+                    if (len < 0 || len > end - p) throw new InvalidDataException("bad length");
                     if (f != null && f.Rep && f.Kind != 's' && f.Kind != 'm' && f.Kind != 'x') {
                         // v182: a packed list of numbers (proto3 packs repeated scalars), e.g. 5.0's VehicleShields.faces
                         List<object> l; object have; if (o.TryGetValue(f.Name, out have)) l = (List<object>)have; else { l = new List<object>(); o[f.Name] = l; }
@@ -343,7 +348,7 @@ namespace StarMaster {
                         }
                         p += len; continue;
                     }
-                    if (f != null) val = f.Kind == 's' ? (object)Encoding.UTF8.GetString(b, p, len) : f.Kind == 'm' ? (object)Decode(b, p, p + len, f.Msg) : null;
+                    if (f != null) val = f.Kind == 's' ? (object)Encoding.UTF8.GetString(b, p, len) : f.Kind == 'm' ? (object)Decode(b, p, p + len, f.Msg, depth + 1) : null;
                     p += len;
                 } else throw new InvalidDataException("unsupported wire type " + wire);
                 if (f == null || val == null) continue;
@@ -711,6 +716,31 @@ namespace StarMaster {
         static IOException Unreadable() { return new IOException("the game sent something StarMaster can't read"); }
         static void ReadExact(Stream s, byte[] buf, int n) { int got = 0; while (got < n) { int r = s.Read(buf, got, n - got); if (r <= 0) throw new IOException("connection closed"); got += r; } }
 
+        // Only the game gets the passphrase: any program can listen on this port while the game doesn't. True = the game, false = another
+        // program, null = Windows doesn't say. Asked per connection, so it can't change hands in between.
+        internal static string GameProcess = "StarCitizen";   // tests stand in for the game
+        static bool? ToGame(TcpClient tc) {
+            try {
+                int pid = OwnerOf(((IPEndPoint)tc.Client.RemoteEndPoint).Port, ((IPEndPoint)tc.Client.LocalEndPoint).Port); if (pid <= 0) return null;
+                string exe = ProcPath.Of(pid); if (string.IsNullOrEmpty(exe)) return null;
+                return string.Equals(System.IO.Path.GetFileNameWithoutExtension(exe), GameProcess, StringComparison.OrdinalIgnoreCase);
+            } catch { return null; }
+        }
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] static extern int GetExtendedTcpTable(byte[] table, ref int size, bool order, int family, int kind, int reserved);
+        internal static Func<int, int, int> OwnerOf = Owner;   // tests answer for Windows
+        // the process at the other end of our connection: the row whose own port is the server's and whose remote port is ours
+        static int Owner(int server, int ours) {
+            int size = 32768;
+            for (int tries = 0; tries < 5; tries++) {
+                byte[] t = new byte[size]; int e = GetExtendedTcpTable(t, ref size, false, 2, 5, 0);   // IPv4, every state, with process ids
+                if (e == 122) { size += 4096; continue; } if (e != 0) return 0;   // 122 = the table grew
+                int n = BitConverter.ToInt32(t, 0);
+                for (int i = 0, o = 4; i < n && o + 24 <= t.Length; i++, o += 24) if ((t[o + 8] << 8 | t[o + 9]) == server && (t[o + 16] << 8 | t[o + 17]) == ours) return BitConverter.ToInt32(t, o + 20);
+                return 0;
+            }
+            return 0;
+        }
+
         static void RunOnce(int g) {
             using (TcpClient tc = new TcpClient()) {
                 IAsyncResult ar = tc.BeginConnect(Host, Port, null, null);
@@ -718,7 +748,8 @@ namespace StarMaster {
                 tc.EndConnect(ar); tc.NoDelay = true; tc.ReceiveTimeout = 10000;
                 NetworkStream s = tc.GetStream();
                 object wlock = new object();
-                string pass = null; try { if (PassSource != null) pass = PassSource(); } catch { }
+                bool? game = ToGame(tc); if (game == false) throw new IOException("another program is using the game's telemetry port");
+                string pass = null; try { if (game == true && PassSource != null) pass = PassSource(); } catch { }
                 bool gotData = false;
                 lock (wlock) {
                     byte[] pre = Encoding.ASCII.GetBytes("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"); s.Write(pre, 0, pre.Length);
@@ -774,6 +805,7 @@ namespace StarMaster {
                     IAsyncResult ar = tc.BeginConnect(Host, Port, null, null);
                     if (!ar.AsyncWaitHandle.WaitOne(1000)) return null;
                     tc.EndConnect(ar); tc.NoDelay = true; tc.ReceiveTimeout = timeoutMs; tc.SendTimeout = timeoutMs;
+                    bool? game = ToGame(tc); if (game == false) return null; if (game == null) pass = null;
                     NetworkStream s = tc.GetStream();
                     byte[] pre = Encoding.ASCII.GetBytes("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"); s.Write(pre, 0, pre.Length);
                     Frame(s, 4, 0, 0, new byte[] { 0, 2, 0, 0, 0, 0 });
@@ -827,12 +859,181 @@ namespace StarMaster {
         }
     }
 
+    // v229: on which networks the second screen answers. This PC always; Tailscale addresses only when they come in through the Tailscale
+    // adapter; other private addresses only on a network the player has allowed, because every hotel or campus network has private addresses
+    // too. (Windows' own private / public label is no help: many home networks are "public" there.) A network is known by the id Windows
+    // gives it or by its router's hardware address, whichever matches, so one of them changing doesn't lock anyone out.
+    public static class ScreenNets {
+        public sealed class Net {
+            public string Adapter = "", Name = "", Subnet = "", Gateway = "", Id, Router;   // Id / Router: null = not known
+            public bool Tailscale, Asked; public List<IPAddress> Own = new List<IPAddress>();
+            public bool Known { get { return Id != null || Router != null; } }
+            // what the allowed list holds. Address range and gateway are the same in countless homes: only for a network with nothing better
+            public List<string> Keys() {
+                List<string> k = new List<string>(); if (Id != null) k.Add("net:" + Id); if (Router != null) k.Add("router:" + Router);
+                if (k.Count == 0 && Asked && Subnet != "") k.Add("range:" + Subnet + "@" + Gateway); return k;
+            }
+        }
+        sealed class Entry { public string Name; public List<string> Keys; }
+        static readonly object gate = new object();
+        static volatile List<Entry> allowed;   // null = never set: the network this PC is on is allowed once
+        static volatile List<Net> now; static volatile string refused; static int at, adoptUntil, eagerUntil, busy, asking, watching; static volatile bool again;
+        public static Action Changed;   // the allowed list or the networks changed
+        internal static Func<List<Net>> Adapters = ReadAdapters; internal static Action<List<Net>> Identify = AskWindows;   // tests replace them
+
+        // ---- the allowed list, as config.txt keeps it: key,key=name;key=name ----
+        public static string Text {
+            get { List<Entry> l = allowed; if (l == null) return null; List<string> p = new List<string>(); foreach (Entry e in l) p.Add(string.Join(",", e.Keys.ToArray()) + "=" + e.Name); return string.Join(";", p.ToArray()); }
+            set {
+                List<Entry> l = new List<Entry>();
+                foreach (string s in (value ?? "").Split(';')) {
+                    int eq = s.IndexOf('='); List<string> k = new List<string>(); foreach (string x in (eq < 0 ? s : s.Substring(0, eq)).Split(',')) if (x.Trim() != "") k.Add(x.Trim());
+                    if (k.Count > 0) l.Add(new Entry { Keys = k, Name = eq < 0 ? "" : s.Substring(eq + 1).Trim() });
+                }
+                allowed = value == null ? null : l;
+            }
+        }
+        static string Plain(string name) { string n = System.Text.RegularExpressions.Regex.Replace(name ?? "", @"[^\w \-.()']", "_").Trim(); return n.Length > 60 ? n.Substring(0, 60) : n; }
+        static bool Match(Entry e, List<string> keys) { foreach (string k in keys) if (e.Keys.Contains(k)) return true; return false; }
+        static bool IsAllowed(Net n) { List<Entry> l = allowed; if (l != null) { List<string> k = n.Keys(); foreach (Entry e in l) if (Match(e, k)) return true; } return false; }
+        public static void Allow(Net n) { lock (gate) Add(n); Tell(); }
+        static void Add(Net n) {
+            List<string> k = n.Keys(); if (k.Count == 0) return;
+            List<Entry> l = new List<Entry>(); foreach (Entry e in allowed ?? new List<Entry>()) if (!Match(e, k)) l.Add(e); else foreach (string x in e.Keys) if (!k.Contains(x)) k.Add(x);
+            l.Add(new Entry { Name = Plain(n.Name), Keys = k }); allowed = l;
+        }
+        static void Tell() { Action c = Changed; if (c != null) c(); }
+
+        // ---- may this address connect? ----
+        static IPAddress V4(IPAddress a) { return a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a; }
+        static bool Same(IPAddress a, IPAddress b) {
+            byte[] x = a.GetAddressBytes(), y = b.GetAddressBytes(); if (x.Length != y.Length) return false; for (int i = 0; i < x.Length; i++) if (x[i] != y[i]) return false;
+            return x.Length == 4 || !a.IsIPv6LinkLocal || a.ScopeId == 0 || b.ScopeId == 0 || a.ScopeId == b.ScopeId;
+        }
+        public static bool TailscaleRange(IPAddress a) {   // 100.64.0.0/10 and fd7a:115c:a1e0::/48
+            byte[] b = V4(a).GetAddressBytes(); if (b.Length == 4) return b[0] == 100 && (b[1] & 0xC0) == 64;
+            return b[0] == 0xFD && b[1] == 0x7A && b[2] == 0x11 && b[3] == 0x5C && b[4] == 0xA1 && b[5] == 0xE0;
+        }
+        // peer = who asks, local = the address of this PC it came to. Never waits: what isn't known yet is refused and looked up beside it.
+        public static bool May(IPAddress peer, IPAddress local) {
+            peer = V4(peer); local = V4(local);
+            if (IPAddress.IsLoopback(peer) || Same(peer, local)) return true;   // this PC, also under its own network address
+            if (!SecondScreen.LocalPeer(peer)) return false;
+            Look(); Net n = null; List<Net> l = now; if (l != null) foreach (Net x in l) foreach (IPAddress o in x.Own) if (Same(o, local)) n = x;
+            if (n == null) { Look(1000); return false; }
+            if (n.Tailscale || TailscaleRange(peer)) return n.Tailscale && TailscaleRange(peer);
+            if (IsAllowed(n)) return true;
+            refused = n.Adapter; return false;
+        }
+        // the network to ask the player about: one a device was refused on, else one with a router. null = nothing to ask
+        public static Net Blocked() {
+            List<Net> l = now; if (l == null) return null; Net first = null;
+            foreach (Net n in l) { if (n.Tailscale || n.Keys().Count == 0 || IsAllowed(n)) continue; if (n.Adapter == refused) return n; if (first == null && n.Gateway != "") first = n; }
+            return first;
+        }
+
+        // ---- looking ----
+        static bool Before(int t) { return t != 0 && unchecked(Environment.TickCount - t) < 0; }
+        static bool Unsettled { get { if (allowed == null || Before(adoptUntil) || Before(eagerUntil)) return true; List<Net> l = now; if (l != null) foreach (Net n in l) if (!n.Tailscale && n.Gateway != "" && !n.Known) return true; return false; } }
+        // looks again in the background when the last look is too old: sooner while something isn't known yet
+        public static void Look() { Look(Unsettled ? 2000 : 10000); }
+        static void Look(int age) { if (now == null || at == 0 || unchecked(Environment.TickCount - at) >= age) Refresh(); }
+        public static void Watch() {
+            if (Interlocked.Exchange(ref watching, 1) == 0) System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged += delegate { eagerUntil = Later(30000); if (SecondScreen.Running) Refresh(); };
+            Look();
+        }
+        static int Later(int ms) { return unchecked(Environment.TickCount + ms) | 1; }
+        // the player switched the second screen on: the network this PC is on now is allowed
+        public static void AllowCurrent() { lock (gate) { if (allowed == null) allowed = new List<Entry>(); adoptUntil = Later(60000); } Refresh(); }
+        static void Refresh() {
+            again = true; if (Interlocked.Exchange(ref busy, 1) != 0) return;
+            ThreadPool.QueueUserWorkItem(delegate { try { while (again) { again = false; Run(); at = Environment.TickCount | 1; } } catch { } finally { at = Environment.TickCount | 1; busy = 0; } });
+        }
+        static string Places(List<Net> l) { List<string> p = new List<string>(); foreach (Net n in l) foreach (IPAddress a in n.Own) p.Add(n.Adapter + n.Gateway + a); p.Sort(StringComparer.Ordinal); return string.Join(" ", p.ToArray()); }
+        static readonly object running = new object();
+        internal static void Run() { lock (running) RunOnce(); }
+        static void RunOnce() {
+            List<Net> l = Adapters(), old = now;
+            if (old == null || Places(old) != Places(l)) now = l;   // moved: what was known about the old network ends here, Tailscale works at once
+            List<Net> full = new List<Net>(); foreach (Net n in l) full.Add(new Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Own = n.Own });
+            Identify(full); foreach (Net n in full) n.Asked = true;
+            if (Places(Adapters()) != Places(l)) { again = true; return; }   // moved while asking: the answers may be the next network's
+            bool changed = false;
+            lock (gate) {
+                if (allowed == null || Before(adoptUntil)) foreach (Net n in full) if (!n.Tailscale && n.Gateway != "" && n.Known) { adoptUntil = 0; if (!IsAllowed(n)) { Add(n); changed = true; } }
+                // an allowed network known by one of the two learns the other
+                foreach (Net n in full) if (n.Known && IsAllowed(n)) foreach (Entry e in allowed) if (Match(e, n.Keys())) {
+                    if (n.Id != null && !e.Keys.Exists(delegate (string k) { return k.StartsWith("net:"); }) || n.Router != null && !e.Keys.Exists(delegate (string k) { return k.StartsWith("router:"); })) { Add(n); changed = true; } break; }
+                now = full;
+            }
+            if (changed) Tell();
+        }
+        internal static bool Looking { get { return busy != 0; } }
+        internal static void Reset() { lock (gate) { allowed = null; now = null; refused = null; at = adoptUntil = eagerUntil = 0; Changed = null; } }
+
+        // ---- this PC's adapters and what Windows knows about their networks; none of it needs admin rights ----
+        internal static List<Net> ReadAdapters() {
+            List<Net> l = new List<Net>();
+            foreach (System.Net.NetworkInformation.NetworkInterface ni in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()) {
+                if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
+                try {
+                    Net n = new Net { Adapter = ni.Id.Trim('{', '}').ToLowerInvariant(), Name = ni.Name, Tailscale = ni.Name.IndexOf("Tailscale", StringComparison.OrdinalIgnoreCase) >= 0 || ni.Description.IndexOf("Tailscale", StringComparison.OrdinalIgnoreCase) >= 0 };
+                    System.Net.NetworkInformation.IPInterfaceProperties p = ni.GetIPProperties();
+                    foreach (System.Net.NetworkInformation.UnicastIPAddressInformation u in p.UnicastAddresses) { n.Own.Add(u.Address); if (n.Subnet == "" && u.Address.AddressFamily == AddressFamily.InterNetwork) n.Subnet = Range(u.Address, u.IPv4Mask); }
+                    foreach (System.Net.NetworkInformation.GatewayIPAddressInformation g in p.GatewayAddresses) if (!g.Address.Equals(IPAddress.Any) && !g.Address.Equals(IPAddress.IPv6Any) && (n.Gateway == "" || n.Gateway.IndexOf(':') >= 0)) n.Gateway = g.Address.ToString();
+                    l.Add(n);
+                } catch { }   // an adapter that is just going away
+            }
+            return l;
+        }
+        internal static string Range(IPAddress a, IPAddress mask) { byte[] b = a.GetAddressBytes(), m = mask.GetAddressBytes(); int bits = 0; for (int i = 0; i < 4; i++) { b[i] &= m[i]; for (int v = m[i]; v != 0; v >>= 1) bits += v & 1; } return new IPAddress(b) + "/" + bits; }
+
+        [System.Runtime.InteropServices.DllImport("iphlpapi.dll")] static extern int SendARP(uint ip, uint source, byte[] mac, ref int size);
+        internal static void AskWindows(List<Net> l) {
+            foreach (Net n in l) try {
+                IPAddress g; if (n.Tailscale || !IPAddress.TryParse(n.Gateway, out g) || g.AddressFamily != AddressFamily.InterNetwork) continue;
+                byte[] mac = new byte[8]; int size = mac.Length; if (SendARP(BitConverter.ToUInt32(g.GetAddressBytes(), 0), 0, mac, ref size) != 0 || size != 6) continue;
+                string m = BitConverter.ToString(mac, 0, 6).Replace("-", "").ToLowerInvariant(); if (m != "000000000000") n.Router = m;
+            } catch { }
+            // Windows' Network List Manager: only on a thread of this kind does it say whether it really knows the network. It gets five
+            // seconds; while an earlier question is still open it isn't asked again.
+            if (Interlocked.Exchange(ref asking, 1) != 0) return;
+            Dictionary<string, string[]> found = null; Thread t = new Thread(delegate () { try { found = Windows(); } catch { } finally { asking = 0; } }) { IsBackground = true, Name = "StarMaster networks" };
+            t.SetApartmentState(ApartmentState.STA); t.Start(); if (!t.Join(5000) || found == null) return;
+            foreach (Net n in l) { string[] w; if (n.Gateway == "" || !found.TryGetValue(n.Adapter, out w)) continue; n.Id = w[0]; if (w[1] != "") n.Name = w[1]; }
+        }
+        // adapter -> the id and name of its network. A network Windows hasn't identified shares its id with others, so it is left out
+        static Dictionary<string, string[]> Windows() {
+            Dictionary<string, string[]> d = new Dictionary<string, string[]>(); IConnections all = (IConnections)((IManager)new Manager()).GetNetworkConnections(); IConnection c; int got;
+            while (all.Next(1, out c, out got) == 0 && got == 1) {
+                INetwork n = c.GetNetwork(); object kind = null; if (((IBag)n).Read("NA_NetworkClass", ref kind, IntPtr.Zero) != 0 || !(kind is int || kind is uint) || Convert.ToInt32(kind) != 2) continue;
+                d[c.GetAdapterId().ToString()] = new[] { n.GetNetworkId().ToString(), n.GetName() ?? "" };
+            }
+            return d;
+        }
+        // netlistmgr.h, as far as the methods used here
+        const System.Runtime.InteropServices.UnmanagedType Unk = System.Runtime.InteropServices.UnmanagedType.IUnknown, Bstr = System.Runtime.InteropServices.UnmanagedType.BStr;
+        const System.Runtime.InteropServices.ComInterfaceType Dual = System.Runtime.InteropServices.ComInterfaceType.InterfaceIsDual;
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B")] class Manager { }
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("DCB00000-570F-4A9B-8D69-199FDBA5723B"), System.Runtime.InteropServices.InterfaceType(Dual)]
+        interface IManager { [return: System.Runtime.InteropServices.MarshalAs(Unk)] object GetNetworks(int which); [return: System.Runtime.InteropServices.MarshalAs(Unk)] object GetNetwork(Guid id); [return: System.Runtime.InteropServices.MarshalAs(Unk)] object GetNetworkConnections(); }
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("DCB00006-570F-4A9B-8D69-199FDBA5723B"), System.Runtime.InteropServices.InterfaceType(Dual)]
+        interface IConnections { [return: System.Runtime.InteropServices.MarshalAs(Unk)] object NewEnum(); [System.Runtime.InteropServices.PreserveSig] int Next(int n, out IConnection c, out int got); }
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("DCB00005-570F-4A9B-8D69-199FDBA5723B"), System.Runtime.InteropServices.InterfaceType(Dual)]
+        interface IConnection { INetwork GetNetwork(); bool OnInternet(); bool Connected(); int GetConnectivity(); Guid GetConnectionId(); Guid GetAdapterId(); }
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("DCB00002-570F-4A9B-8D69-199FDBA5723B"), System.Runtime.InteropServices.InterfaceType(Dual)]
+        interface INetwork { [return: System.Runtime.InteropServices.MarshalAs(Bstr)] string GetName(); void SetName([System.Runtime.InteropServices.MarshalAs(Bstr)] string s); [return: System.Runtime.InteropServices.MarshalAs(Bstr)] string GetDescription(); void SetDescription([System.Runtime.InteropServices.MarshalAs(Bstr)] string s); Guid GetNetworkId(); }
+        [System.Runtime.InteropServices.ComImport, System.Runtime.InteropServices.Guid("55272A00-42CB-11CE-8135-00AA004BB851"), System.Runtime.InteropServices.InterfaceType(System.Runtime.InteropServices.ComInterfaceType.InterfaceIsIUnknown)]
+        interface IBag { [System.Runtime.InteropServices.PreserveSig] int Read([System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.LPWStr)] string name, ref object value, IntPtr log); }
+    }
+
     // The web server the second screen / iPad opens: GET / (the page), /api/state (JSON), /api/stream (live, Server-Sent
-    // Events). Reachable from the home network + Tailscale only (`LocalPeer`). Served by http.sys (HttpListener) since v116, so it needs admin (it only starts elevated).
+    // Events). Reachable from allowed networks + Tailscale only (`ScreenNets`). Served by http.sys (HttpListener) since v116. Listening
+    // without admin rights needs Windows' permission for this address (a URL reservation), which the one-time setup makes.
 
     public static class SecondScreen {
         public static int Port = 8420;
-        public static string Host = "+";   // tests use localhost (no admin needed)
+        public static string Host = "+";   // tests use localhost (no reservation needed)
         public static string Code = "";
         public static string Page = "";
         public static string Version = "";   // the app version; the page reloads itself when it changes (v110)
@@ -840,7 +1041,7 @@ namespace StarMaster {
         // our process opens makes Windows ask "allow this app?" on every update whatever rules exist (proven on the
         // owner's PC: even an allow-everything program rule still got a prompt + a Query User block rule); http.sys
         // owns the socket in the kernel (the System process), so no app prompt is possible - a port rule lets it in.
-        static HttpListener listener; static volatile bool run; static int clients; static int lastHit;
+        static HttpListener listener; static volatile bool run; static int lastHit;
         public static volatile string Error;
         public static Func<string, string> Press;   // v119: POST /api/press?id=<RemoteAction.Id> -> null = pressed, else why not
         public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
@@ -878,21 +1079,44 @@ namespace StarMaster {
             }
         }   // v112: GET /api/update from this PC only -> StarMaster checks for an update now
         public static bool Running { get { return run && listener != null; } }
-        public static int Clients { get { return clients; } }
+        public static int Clients { get { return streams.Total; } }
         // someone's watching (an open live stream, or a request in the last 10 s) - the System Monitor keeps sampling for them
-        public static bool Watching { get { return clients > 0 || (lastHit != 0 && unchecked(Environment.TickCount - lastHit) < 10000); } }
+        public static bool Watching { get { return Clients > 0 || (lastHit != 0 && unchecked(Environment.TickCount - lastHit) < 10000); } }
 
         public static void Start() {
             if (run) return;
             try {
                 listener = new HttpListener();
-                listener.Prefixes.Add("http://" + Host + ":" + Port + "/");   // "+" = all addresses; needs admin (or a URL ACL)
-                listener.Start(); run = true; Error = null;
+                listener.Prefixes.Add("http://" + Host + ":" + Port + "/");   // "+" = all addresses; has to match the setup's reservation exactly
+                Limits(listener.TimeoutManager); ScreenNets.Watch(); listener.Start(); run = true; Error = null;
                 Thread t = new Thread(AcceptLoop) { IsBackground = true, Name = "StarMaster second screen" }; t.Start();
                 HttpListener mine = listener; new Thread(delegate () { ContractLog.Watch(delegate { return run && listener == mine; }); }) { IsBackground = true, Name = "StarMaster contract log" }.Start();
-            } catch (Exception ex) { Error = ex.Message; try { if (listener != null) listener.Close(); } catch { } listener = null; run = false; }
+            } catch (Exception ex) { Error = Why(ex); try { if (listener != null) listener.Close(); } catch { } listener = null; run = false; }
         }
         public static void Stop() { run = false; try { if (listener != null) listener.Close(); } catch { } listener = null; }
+
+        internal static Func<IPAddress, IPAddress, bool> May = ScreenNets.May;   // tests answer for other networks
+        internal static string Why(Exception ex) {
+            HttpListenerException h = ex as HttpListenerException;
+            return h != null && h.ErrorCode == 5 ? "needs StarMaster's one-time setup (Overlay tab > CPU temp tile)" : ex.Message;
+        }
+        // a connection that stops halfway doesn't stay open
+        internal static void Limits(HttpListenerTimeoutManager t) { t.HeaderWait = TimeSpan.FromSeconds(10); t.EntityBody = TimeSpan.FromSeconds(30); t.DrainEntityBody = TimeSpan.FromSeconds(10); t.IdleConnection = TimeSpan.FromSeconds(30); }
+        // So many at once, and so many from one address: one device can't use up what the others need.
+        internal sealed class Share {
+            readonly int all, each; readonly Dictionary<IPAddress, int> by = new Dictionary<IPAddress, int>(); volatile int total;
+            public Share(int all, int each) { this.all = all; this.each = each; }
+            public int Total { get { return total; } }
+            public bool Take(IPAddress a) { lock (by) { int n; by.TryGetValue(a, out n); if (total >= all || n >= each) return false; by[a] = n + 1; total++; return true; } }
+            public void Give(IPAddress a) { lock (by) { int n = by[a] - 1; if (n == 0) by.Remove(a); else by[a] = n; total--; } }
+        }
+        // Live pages: far more than anyone has, as a closed tablet's connection can linger.
+        internal static readonly Share streams = new Share(32, 8);
+        // Requests that send something. A browser has at most 6 on the way to one server.
+        internal static readonly Share bodies = new Share(16, 6);
+        static void Busy(HttpListenerContext c, string why) {
+            c.Response.Headers["Retry-After"] = "10"; if (c.Request.Url.AbsolutePath == "/api/stream") Send(c, 503, "text/plain", why); else Send(c, 503, "application/json", JsonMsg(why));
+        }
 
         static void AcceptLoop() {
             HttpListener l = listener;
@@ -902,53 +1126,59 @@ namespace StarMaster {
             }
         }
         static void Handle(HttpListenerContext c) {
+            IPAddress from = null;
             try {
-                IPAddress peer = c.Request.RemoteEndPoint.Address;
-                // the firewall rule is port-only, so the scope lives here: this PC, the home network and Tailscale
-                if (!LocalPeer(peer)) { c.Response.Abort(); return; }
-                string path = c.Request.Url.AbsolutePath;
-                c.Response.Headers["X-Frame-Options"] = "SAMEORIGIN"; c.Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";   // every answer: no other site may show our pages inside its own
-                // every request, pages and reads included: only under a name that is this PC's, so a page on another site can't use our answers
-                if (!HostOk(c.Request.UserHostName)) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
-                if (path == "/api/press") { DoPress(c); return; }
-                if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
-                // the binding editor's writes. POST has to be matched before the GET-only guard
-                // below, the same reason /api/press and /api/layouts are up here.
-                if (path == "/api/binds/save") { DoBindsSave(c); return; }
-                if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
-                if (path == "/api/binds/photo") { DoBindsPhoto(c); return; }
-                if (path == "/api/binds/photo-delete") { DoBindsPhotoDelete(c); return; }
-                if (path.StartsWith("/api/editor/")) { DoEditor(c, path.Substring(12)); return; }
-                if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
-                lastHit = Environment.TickCount;
-                if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
-                if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
-                if (path == "/editor") { c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
-                if (path == "/editor/") { Send(c, 200, "text/html; charset=utf-8", EditorPage); return; }
-                // the old binding editor, served from disk out of the bindings folder. Matched before
-                // the /api/ guard because these are not API paths.
-                if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
-                if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
-                if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
-                if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
-                if (path == "/api/binds/check") { Send(c, 200, "application/json", BindsCheck.Json()); return; }
-                if (path == "/api/binds/photos") { Send(c, 200, "application/json", BindsServer.PhotosJson()); return; }
-                // v107: no pairing code (owner decision) - the page is only reachable from the home network and Tailscale
-                if (path == "/api/update") {
-                    if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
-                    if (FromWebsite(c.Request)) { Send(c, 403, "application/json", "{\"error\":\"not from a website\"}"); return; }
-                    Action a = UpdateRequested; if (a != null) a();
-                    Send(c, 200, "application/json", "{\"checking\":true}"); return;
-                }
-                if (path == "/api/layouts") { Send(c, 200, "application/json", ReadLayouts()); return; }
-                if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
-                if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
-                if (path == "/api/theme") { Func<string> tf = Theme; if (tf == null) Send(c, 404, "application/json", "{}"); else Send(c, 200, "application/json", tf()); return; }
-                if (path == "/api/enums") { Send(c, 200, "application/json", TelemetrySchema.EnumsJson()); return; }
-                if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
-                if (path == "/api/stream") { OpenStream(c); return; }
-                Send(c, 404, "text/plain", "not found");
-            } catch { try { c.Response.Abort(); } catch { } }
+                if (c.Request.HasEntityBody) { IPAddress a = c.Request.RemoteEndPoint.Address; if (LocalPeer(a)) { if (!bodies.Take(a)) { Busy(c, "StarMaster is busy. Try again in a moment."); return; } from = a; } }
+                Answer(c);
+            } catch { try { c.Response.Abort(); } catch { } } finally { if (from != null) bodies.Give(from); }
+        }
+        static void Answer(HttpListenerContext c) {
+            IPAddress peer = c.Request.RemoteEndPoint.Address;
+            // never from the internet. Which of the rest may connect is up to ScreenNets, below.
+            if (!LocalPeer(peer)) { c.Response.Abort(); return; }
+            string path = c.Request.Url.AbsolutePath;
+            c.Response.Headers["X-Frame-Options"] = "SAMEORIGIN"; c.Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";   // every answer: no other site may show our pages inside its own
+            // every request, pages and reads included: only under a name that is this PC's, so a page on another site can't use our answers
+            if (!May(peer, c.Request.LocalEndPoint.Address)) { const string no = "This network isn't allowed yet. On the PC, open StarMaster's Telemetry tab and press Allow this network."; if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg(no)); else { c.Response.Headers["Refresh"] = "10"; Send(c, 403, "text/plain", no); } return; }
+            if (!HostOk(c.Request.UserHostName)) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
+            if (path == "/api/press") { DoPress(c); return; }
+            if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
+            // the binding editor's writes. POST has to be matched before the GET-only guard
+            // below, the same reason /api/press and /api/layouts are up here.
+            if (path == "/api/binds/save") { DoBindsSave(c); return; }
+            if (path == "/api/binds/deploy") { DoBindsDeploy(c); return; }
+            if (path == "/api/binds/photo") { DoBindsPhoto(c); return; }
+            if (path == "/api/binds/photo-delete") { DoBindsPhotoDelete(c); return; }
+            if (path.StartsWith("/api/editor/")) { DoEditor(c, path.Substring(12)); return; }
+            if (c.Request.HttpMethod != "GET") { Send(c, 405, "text/plain", "GET only"); return; }
+            lastHit = Environment.TickCount;
+            if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
+            if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
+            if (path == "/editor") { c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
+            if (path == "/editor/") { Send(c, 200, "text/html; charset=utf-8", EditorPage); return; }
+            // the old binding editor, served from disk out of the bindings folder. Matched before
+            // the /api/ guard because these are not API paths.
+            if (path == "/binds" || path.StartsWith("/binds/")) { DoBinds(c, path); return; }
+            if (!path.StartsWith("/api/")) { Send(c, 404, "text/plain", "not found"); return; }
+            if (path == "/api/binds/status") { Send(c, 200, "application/json", BindsServer.StatusJson()); return; }
+            if (path == "/api/binds/profile") { Send(c, 200, "application/json", BindsProfileJson()); return; }
+            if (path == "/api/binds/check") { Send(c, 200, "application/json", BindsCheck.Json()); return; }
+            if (path == "/api/binds/photos") { Send(c, 200, "application/json", BindsServer.PhotosJson()); return; }
+            // v107: no pairing code (owner decision) - the page is only reachable from allowed networks and Tailscale
+            if (path == "/api/update") {
+                if (!IPAddress.IsLoopback(peer)) { Send(c, 403, "application/json", "{\"error\":\"only from this PC\"}"); return; }
+                if (FromWebsite(c.Request)) { Send(c, 403, "application/json", "{\"error\":\"not from a website\"}"); return; }
+                Action a = UpdateRequested; if (a != null) a();
+                Send(c, 200, "application/json", "{\"checking\":true}"); return;
+            }
+            if (path == "/api/layouts") { Send(c, 200, "application/json", ReadLayouts()); return; }
+            if (path == "/api/keys") { Func<string> kf = Keys; Send(c, 200, "application/json", kf == null ? "{}" : kf()); return; }
+            if (path == "/api/names") { Func<string, string> nf = Names; Send(c, 200, "application/json", nf == null ? "{}" : nf(c.Request.QueryString["c"] ?? "")); return; }
+            if (path == "/api/theme") { Func<string> tf = Theme; if (tf == null) Send(c, 404, "application/json", "{}"); else Send(c, 200, "application/json", tf()); return; }
+            if (path == "/api/enums") { Send(c, 200, "application/json", TelemetrySchema.EnumsJson()); return; }
+            if (path == "/api/state") { Send(c, 200, "application/json", LiveState.Json()); return; }
+            if (path == "/api/stream") { OpenStream(c); return; }
+            Send(c, 404, "text/plain", "not found");
         }
         // a browser says where a request comes from: another site's page isn't allowed. A command line (curl, PowerShell) sends neither header.
         static bool FromWebsite(HttpListenerRequest r) {
@@ -969,15 +1199,8 @@ namespace StarMaster {
         // v171: Screen Designer save - same guards as a key press (POST + our header), size-capped
         static void DoSaveLayouts(HttpListenerContext c) {
             if (c.Request.Headers["X-StarMaster"] != "layouts") { Send(c, 403, "application/json", "{\"error\":\"refused\"}"); return; }
-            if (c.Request.ContentLength64 > MaxLayouts) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-            string body;
-            using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
-                char[] buf = new char[MaxLayouts + 1]; int n = 0, k;
-                while (n < buf.Length && (k = rd.Read(buf, n, buf.Length - n)) > 0) n += k;
-                if (n > MaxLayouts) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-                body = new string(buf, 0, n);
-            }
-            string why = SaveLayouts(body);
+            byte[] b = ReadBodyBytes(c, MaxLayouts); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+            string why = SaveLayouts(Text(b));
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
         // v202: StarMaster's own binding editor (BindsEdit.cs). Reads are GETs; everything with a body needs the same guards as a key press.
@@ -1058,15 +1281,8 @@ namespace StarMaster {
         static void DoBindsSave(HttpListenerContext c) {
             if (c.Request.HttpMethod != "POST") { Send(c, 405, "application/json", "{\"ok\":false,\"msg\":\"POST only\"}"); return; }
             if (c.Request.Headers["X-StarMaster"] != "binds") { Send(c, 403, "application/json", "{\"ok\":false,\"msg\":\"refused\"}"); return; }
-            if (c.Request.ContentLength64 > BindsServer.MaxSaveBytes) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-            string body;
-            using (StreamReader rd = new StreamReader(c.Request.InputStream, Encoding.UTF8)) {
-                char[] buf = new char[BindsServer.MaxSaveBytes + 1]; int n = 0, k;
-                while (n < buf.Length && (k = rd.Read(buf, n, buf.Length - n)) > 0) n += k;
-                if (n > BindsServer.MaxSaveBytes) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
-                body = new string(buf, 0, n);
-            }
-            string why = BindsServer.SaveProfile(body);
+            byte[] b = ReadBodyBytes(c, BindsServer.MaxSaveBytes); if (b == null) { Send(c, 413, "application/json", JsonMsg("too big")); return; }
+            string why = BindsServer.SaveProfile(Text(b));
             Send(c, why == null ? 200 : 400, "application/json",
                  why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
@@ -1111,16 +1327,18 @@ namespace StarMaster {
             string why = BindsServer.DeletePhoto(c.Request.QueryString["name"] ?? "");
             Send(c, why == null ? 200 : 400, "application/json", why == null ? "{\"ok\":true}" : JsonMsg(why));
         }
+        static string Text(byte[] b) { using (StreamReader rd = new StreamReader(new MemoryStream(b), Encoding.UTF8)) return rd.ReadToEnd(); }   // drops a byte order mark
         // Read the request body into memory, refusing anything over max. ContentLength64 is
         // the honest size when the browser sends one; the running total catches a lie.
+        // Memory is only taken as the bytes arrive, and a body that trickles in for minutes is given up on.
         static byte[] ReadBodyBytes(HttpListenerContext c, long max) {
             if (c.Request.ContentLength64 > max) return null;
             try {
-                using (MemoryStream ms = new MemoryStream(c.Request.ContentLength64 > 0 ? (int)c.Request.ContentLength64 : 65536)) {
+                using (MemoryStream ms = new MemoryStream((int)Math.Min(65536, Math.Max(0, c.Request.ContentLength64)))) {
                     byte[] chunk = new byte[81920];
-                    int n;
+                    int n, began = Environment.TickCount;
                     while ((n = c.Request.InputStream.Read(chunk, 0, chunk.Length)) > 0) {
-                        if (ms.Length + n > max) return null;
+                        if (ms.Length + n > max || unchecked(Environment.TickCount - began) > 120000) return null;
                         ms.Write(chunk, 0, n);
                     }
                     return ms.ToArray();
@@ -1167,14 +1385,13 @@ namespace StarMaster {
             foreach (string e in HomeNames) if (h.EndsWith(e, StringComparison.Ordinal)) return true;
             return !string.IsNullOrEmpty(magicDns) && h == magicDns.Trim().TrimEnd('.').ToLowerInvariant();
         }
-        // Live pages: far more than anyone has, as a closed tablet's connection can linger. Each gets a small thread of its own, so
-        // open pages never hold up the shared threads that answer everything else.
-        const int MaxStreams = 32;
+        // Each live page gets a small thread of its own, so open pages never hold up the shared threads that answer everything else.
         static void OpenStream(HttpListenerContext c) {
-            if (Interlocked.Increment(ref clients) > MaxStreams) { Interlocked.Decrement(ref clients); c.Response.Headers["Retry-After"] = "10"; Send(c, 503, "text/plain", "Too many screens are open. Close one and try again."); return; }
-            try { new Thread(delegate () { Stream(c); }, 256 * 1024) { IsBackground = true, Name = "StarMaster live page" }.Start(); } catch { Interlocked.Decrement(ref clients); throw; }
+            IPAddress a = c.Request.RemoteEndPoint.Address;
+            if (!streams.Take(a)) { Busy(c, "Too many screens are open. Close one and try again."); return; }
+            try { new Thread(delegate () { Stream(c, a); }, 256 * 1024) { IsBackground = true, Name = "StarMaster live page" }.Start(); } catch { streams.Give(a); throw; }
         }
-        static void Stream(HttpListenerContext c) {
+        static void Stream(HttpListenerContext c, IPAddress a) {
             HttpListenerResponse r = c.Response;
             try {
                 r.StatusCode = 200; r.ContentType = "text/event-stream"; r.SendChunked = true;
@@ -1187,7 +1404,7 @@ namespace StarMaster {
                     Thread.Sleep(200);   // 5 updates a second
                 }
                 r.Close();
-            } catch { try { r.Abort(); } catch { } } finally { Interlocked.Decrement(ref clients); }
+            } catch { try { r.Abort(); } catch { } } finally { streams.Give(a); }
         }
         static void Send(HttpListenerContext c, int code, string type, string body) {
             byte[] b = Encoding.UTF8.GetBytes(body ?? "");
@@ -1243,27 +1460,6 @@ namespace StarMaster {
                     return m.Success ? m.Groups[1].Value.TrimEnd('.') : null;
                 }
             } catch { return null; }
-        }
-        // let the port through Windows Firewall from the home network and Tailscale only (needs admin)
-        public static void AllowFirewall() {
-            try { AllowFirewall(System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName); } catch { }
-        }
-        public const string RuleName = "StarMaster Second Screen";
-        // v116: one port rule (TCP 8420, any program - the socket belongs to http.sys / the System process now).
-        // Also removes every rule naming our exe: the "StarMaster" Query User BLOCK rules Windows added while we
-        // listened ourselves (v106-v115), and v114/v115's program rules. netsh's deletes never took effect here and
-        // the COM API's Remove fails on duplicate names, so this uses the NetSecurity cmdlets (by unique ID). Needs admin.
-        public static void AllowFirewall(string exe) {
-            string q = exe.Replace("'", "''");
-            string ps =
-                "$exe='" + q + "'\n" +
-                "$old = @(Get-NetFirewallRule -DisplayName '" + RuleName + "' -ErrorAction SilentlyContinue) + @(Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Where-Object { $_.Program -eq $exe } | Get-NetFirewallRule)\n" +
-                "$old | Sort-Object Name -Unique | Remove-NetFirewallRule -ErrorAction SilentlyContinue\n" +
-                "New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen, served by Windows (http.sys); StarMaster refuses anything but this PC, the local network and Tailscale' -Direction Inbound -Action Allow -Protocol TCP -LocalPort " + Port + " -Profile Any | Out-Null\n";
-            string sys = Environment.GetFolderPath(Environment.SpecialFolder.System);
-            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(sys, @"WindowsPowerShell\v1.0\powershell.exe"),
-                "-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(ps))) { UseShellExecute = false, CreateNoWindow = true };
-            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(30000);
         }
         // loopback, private LAN (RFC 1918), link-local and Tailscale/CGNAT (100.64.0.0/10)
         public static bool LocalPeer(IPAddress a) {

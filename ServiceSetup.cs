@@ -1,1 +1,1 @@
-namespace StarMaster { public static class ServiceSetup { } }
+namespace StarMaster { public static class ServiceSetup { public static int RunRemove() { return 1; } } }

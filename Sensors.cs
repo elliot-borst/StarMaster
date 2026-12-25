@@ -2,14 +2,13 @@ using System;
 using LibreHardwareMonitor.Hardware;
 
 namespace StarMaster {
-    // ===== CPU temperature + package watts via LibreHardwareMonitor (v93; replaces the HWiNFO shared-memory reader) =====
+    // ===== CPU temperature + package watts via LibreHardwareMonitor (v93; in the sensor service since v229) =====
     // LibreHardwareMonitorLib 0.9.6 (MPL-2.0, vendored in lib\ - no NuGet at build time) reads the CPU through the
-    // PawnIO kernel driver, so it only returns real values when StarMaster runs elevated AND PawnIO is installed;
+    // PawnIO kernel driver, so it only returns real values with admin rights AND PawnIO installed;
     // otherwise its sensors read 0, which we treat as "no reading" (-1 -> "--" on the overlay).
     // CPU only: GPU/RAM/VRAM/CPU% keep their driver-free sources (NVML / Windows), and IsMemoryEnabled would add
     // ~5 s of SMBus probing of the RAM sticks' SPD chips for numbers we don't show.
-    // status flags in an LHM-free class, so the UI can read them even when lib\ is missing (touching CpuSensors
-    // would need LibreHardwareMonitorLib.dll loaded)
+    // status flags in an LHM-free class: touching CpuSensors needs LibreHardwareMonitorLib.dll loaded
     public static class SensorState {
         public static volatile bool Ready, Failed;
         public static volatile string Error = "";
@@ -20,10 +19,7 @@ namespace StarMaster {
         static IHardware cpu;
 
 
-        // (the DLLs load from <exe dir>\lib via App.HookLibResolve, hooked first thing in Main - not here, so
-        // that hooking it never makes the runtime load this class and its LHM-typed fields)
-
-        // off the UI thread. Safe to call again (after PawnIO gets installed) - it reopens.
+        // Safe to call again (after PawnIO gets installed) - it reopens.
         public static void Init() {
             try { InitCore(); } catch (Exception ex) { SensorState.Failed = true; SensorState.Error = ex.GetType().Name + ": " + ex.Message; }
         }
@@ -41,7 +37,7 @@ namespace StarMaster {
             lock (gate) { SensorState.Ready = false; if (pc != null) { try { pc.Close(); } catch { } pc = null; cpu = null; } }
         }
 
-        // ~1.5 ms; once per monitor tick. -1 = no reading.
+        // ~1.5 ms; once a second. -1 = no reading.
         public static void Read(out int tempC, out int watts) {
             tempC = -1; watts = -1;
             if (!SensorState.Ready) return;

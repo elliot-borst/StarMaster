@@ -14,7 +14,7 @@ try {
     if ($Pdb) { $csc += '/debug:full' }
     $csc += @([regex]::Matches($call, '/re(?:ference|source):\S+|(?<=\s)\w+\.cs(?=\s|$)') | ForEach-Object { $_.Value })
     New-Item -ItemType Directory -Force dist | Out-Null
-    & "$fw\csc.exe" @csc TestsApp.cs
+    & "$fw\csc.exe" @csc /reference:lib\LibreHardwareMonitorLib.dll Sensors.cs TestsApp.cs
     if ($LASTEXITCODE -ne 0) { throw 'csc failed (app tests)' }
     if ($BuildOnly) { exit 0 }
     & dist\StarMaster.AppTests.exe

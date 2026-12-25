@@ -684,10 +684,22 @@ namespace StarMaster {
                 Call(w.W, "UpdateStats", s, 61); string dot = 0.0.ToString(".0"); Eq("tiles", string.Join("|", t.Select(x => x.Val.Text)), "off|13%|7%|55°C|44°C|20" + dot + "/64GB|2" + dot + "/24GB|61W|90W"); s.CpuPowerW = 70; Call(w.W, "UpdateStats", s, -1); Eq("tiles: Windows' watts", t[7].Val.Text + t[7].Src.Text, "70WWindows");
                 Seam.Installed = true; Set(w.W, "monFpsOn", true); SysMon.Sample none = new SysMon.Sample { CpuTotal = -1 }; Call(w.W, "UpdateStats", none, -1); Eq("tiles: nothing reads", string.Join("|", t.Select(x => x.Val.Text)), "--|--|n/a|--|n/a|--|n/a|--|n/a"); Check("tiles: red with a reason", t[1].Dot.Background == Ui.Crit && t[1].Root.ToolTip != null); Up(t[3].Root);
                 Set(w.W, "sensorSetupBusy", true); Call(w.W, "UpdateStats", none, -1); Eq("tiles: setting up", t[3].Src.Text, "setting up..."); Set(w.W, "sensorSetupBusy", false); Set(w.W, "lastSmp", s); Call(w.W, "RefreshStats"); Eq("tiles: refreshed", t[1].Val.Text, "13%");
-                // each state of the sensors: needs admin rights to see them all, so only what this PC allows
-                bool admin = Elevate.IsAdmin(); object[] a = new object[4]; MethodInfo m = typeof(MainWindow).GetMethod("SensorStatus", All); Seam.Installed = false; m.Invoke(w.W, a); if (!admin) { Eq("sensors: a loose copy without rights", a[1], "needs admin rights"); Seam.Installed = true; m.Invoke(w.W, a); Eq("sensors: the installed copy offers setup", a[1], "needs setup - click"); }
-                else try { Eq("sensors: no driver", a[1], "PawnIO missing - click"); Set(w.W, "pawnIoNow", true); m.Invoke(w.W, a); Eq("sensors: starting", a[1], "starting..."); SensorState.Failed = true; m.Invoke(w.W, a); Eq("sensors: failed", a[1], "library failed"); SensorState.Failed = false; SensorState.Ready = true; m.Invoke(w.W, a); Eq("sensors: fine", a[1], "LibreHardwareMonitor"); Call(w.W, "UpdateStats", none, -1); Eq("sensors: none found", t[3].Src.Text + t[7].Src.Text, "no sensor foundno sensor found"); } finally { SensorState.Ready = SensorState.Failed = false; }
-                if (FpsMon.Access()) { m = typeof(MainWindow).GetMethod("FpsStatus", All); m.Invoke(w.W, a); Has("fps: ready", (string)a[2], "Ready"); Seam.GameRunning = true; m.Invoke(w.W, a); Eq("fps: waiting", a[1], "waiting for frames"); FpsMon.Status = "download failed"; m.Invoke(w.W, a); Eq("fps: failed", a[1], "failed to start"); FpsMon.Status = ""; }
+                // each state of the sensor service
+                object[] a = new object[4]; MethodInfo cpu = typeof(MainWindow).GetMethod("SensorStatus", All), fps = typeof(MainWindow).GetMethod("FpsStatus", All);
+                Func<MethodInfo, string> say = delegate (MethodInfo m) { m.Invoke(w.W, a); return a[0] + " " + a[1] + ((bool)a[3] ? " +setup" : ""); };
+                Func<bool> installed = SensorLink.InstalledCheck;
+                try {
+                    SensorLink.InstalledCheck = delegate { return false; };
+                    foreach (MethodInfo m in new[] { cpu, fps }) { Seam.Installed = false; Eq(m.Name + ": a loose copy, no service", say(m), "0 needs setup"); Seam.Installed = true; Eq(m.Name + ": the installed copy offers setup", say(m), "0 needs setup - click +setup"); }
+                    SensorLink.InstalledCheck = delegate { return true; }; Eq("sensors: the service is there, nothing yet", say(cpu), "2 starting..."); Eq("fps: the service is there, nothing yet", say(fps), "2 starting...");
+                    SensorReading r = new SensorReading { State = "nodriver", FpsState = "failed", FpsText = "PresentMon isn't installed" }; SensorLink.TestReading = r;
+                    Eq("sensors: no driver", say(cpu), "0 PawnIO missing - click +setup"); Eq("fps: failed", say(fps), "0 failed to start"); Eq("fps: the reason", a[2], r.FpsText);
+                    r.State = "starting"; Eq("sensors: starting", say(cpu), "2 starting..."); r.State = "failed"; r.StateText = "boom"; Eq("sensors: failed", say(cpu), "0 library failed"); Has("sensors: the reason", (string)a[2], "boom");
+                    r.State = "ok"; Eq("sensors: fine", say(cpu), "1 LibreHardwareMonitor"); Call(w.W, "UpdateStats", none, -1); Eq("tiles: no sensor found", t[3].Src.Text + t[7].Src.Text, "no sensor foundno sensor found");
+                    r.FpsState = "ok"; Eq("fps: ready", say(fps), "1 PresentMon"); Has("fps: ready", (string)a[2], "Ready"); Seam.GameRunning = true; Eq("fps: waiting", say(fps), "2 waiting for frames");
+                    r.TempC = 61; r.Watts = 88; r.Tick = Environment.TickCount; r.Apps.Add(new SensorApp { Pid = 999999, Fps = 120, Name = "StarCitizen.exe" }); FpsMon.Start(); FpsMon.Pick(r, 0); Eq("fps: reading", say(fps), "1 PresentMon"); Eq("fps: of the game", a[2], "FPS of StarCitizen.exe");
+                    Set(w.W, "monOverlayOn", false); w.W.Visibility = Visibility.Hidden; Call(w.W, "MonTick", null, null);   // off screen: does nothing, and must not throw
+                } finally { SensorLink.InstalledCheck = installed; SensorLink.TestReading = null; FpsMon.Stop(); }
             }
         }
 
@@ -703,19 +715,28 @@ namespace StarMaster {
                 Up(F<Border>(w.W, "pfSetBtn")); Has("page file: asks or explains, never writes by itself", w.DialogText, Elevate.IsAdmin() ? "Windows applies it after a restart" : "needs admin rights"); Call(w.W, "HideOverlay");
             }
         }
-        static void TestFpsReader() {
-            string csv = Path.Combine(root, "fps.csv"); StringBuilder sb = new StringBuilder("Application,ProcessID,SwapChainAddress,Runtime,msBetweenPresents\r\n"); int me = System.Diagnostics.Process.GetCurrentProcess().Id;
-            for (int i = 0; i < 300; i++) sb.Append("StarCitizen.exe,999999,0x1,DXGI,10.0\r\ngame.exe,999998,0x2,DXGI,5.0\r\nme.exe," + me + ",0x3,DXGI,1.0\r\n"); sb.Append("junk\r\nx,y,z,w,NA\r\nhalf a li");
-            Thread th = null;
+        static void TestFpsPick() {
+            int me = System.Diagnostics.Process.GetCurrentProcess().Id; Func<int, int, string, SensorApp> app = delegate (int pid, int fps, string name) { return new SensorApp { Pid = pid, Fps = fps, Name = name }; };
+            Func<int, SensorApp[], string> pick = delegate (int front, SensorApp[] apps) { SensorReading r = new SensorReading { Tick = Environment.TickCount }; r.Apps.AddRange(apps); FpsMon.Pick(r, front); return FpsMon.Fps + " " + FpsMon.TargetName; };
+            SensorApp sc = app(7, 100, "StarCitizen.exe"), other = app(8, 200, "game.exe"), mine = app(me, 60, "StarMaster.exe");
             try {
-                foreach (Encoding e in new[] { Encoding.Unicode, (Encoding)new UTF8Encoding(false) }) {
-                    File.WriteAllText(csv, sb.ToString(), e); Set(typeof(FpsMon), "csvPath", csv); Set(typeof(FpsMon), "running", true); Set(typeof(FpsMon), "gotFrames", false); Set(typeof(FpsMon), "targetPid", 0);
-                    th = new Thread(delegate () { Call(typeof(FpsMon), "ReadLoop"); }) { IsBackground = true }; th.Start(); Until("fps: Star Citizen's rate, from " + e.EncodingName, delegate { return FpsMon.Fps == 100; }); Eq("fps: whose", FpsMon.TargetName, "StarCitizen.exe"); Check("fps: live", FpsMon.GotFrames && !FpsMon.Stale && FpsMon.MsSinceActivity < 5000);
-                    Set(typeof(FpsMon), "running", false); th.Join(3000); File.Delete(csv);
-                }
-                Set(typeof(FpsMon), "lastFrameTick", unchecked(Environment.TickCount - 5000)); Check("fps: an old number isn't shown", FpsMon.Stale && FpsMon.Fps == 0 && !FpsMon.GotFrames); FpsMon.TargetAlive();
-            } finally { Set(typeof(FpsMon), "running", false); if (th != null) th.Join(3000); Set(typeof(FpsMon), "gotFrames", false); Set(typeof(FpsMon), "csvPath", null); Set(typeof(FpsMon), "targetPid", 0); FpsMon.TargetName = ""; }
-            FpsMon.Start(); Check("fps: nothing is started in a test", !FpsMon.Running);
+                FpsMon.Stop(); FpsMon.Pick(new SensorReading { Tick = Environment.TickCount, Apps = { sc } }, 7); Check("fps: off means off", !FpsMon.Running && FpsMon.Fps == 0 && !FpsMon.GotFrames);
+                FpsMon.Start(); Eq("fps: the program in front", pick(8, new[] { sc, other, mine }), "200 game.exe"); Eq("fps: else the last one while it presents", pick(5, new[] { other, mine }), "200 game.exe"); Eq("fps: Star Citizen goes before the last one", pick(5, new[] { other, sc }), "100 StarCitizen.exe");
+                Eq("fps: never our own window", pick(me, new[] { mine, sc }), "100 StarCitizen.exe"); Eq("fps: nothing presents any more", pick(5, new[] { mine }), "0 StarCitizen.exe"); Check("fps: no frames", !FpsMon.GotFrames);
+                SensorReading old = new SensorReading { Tick = unchecked(Environment.TickCount - 5000) }; old.Apps.Add(sc); FpsMon.Pick(old, 7); Check("fps: an old number isn't shown", FpsMon.Fps == 0 && !FpsMon.GotFrames);
+                pick(7, new[] { sc }); FpsMon.Pick(null, 7); Eq("fps: a missed second doesn't blank it", FpsMon.Fps, 100); FpsMon.Stop(); Check("fps: stopped", FpsMon.Fps == 0);
+            } finally { FpsMon.Stop(); }
+            string t = Path.Combine(root, "left-temp"), d = Path.Combine(root, "left-app"); Directory.CreateDirectory(t); Directory.CreateDirectory(d);
+            string csv = Path.Combine(t, "StarMaster-fps-1a2b3c4d.csv"), keep = Path.Combine(t, "other.csv"), pm = Path.Combine(d, "PresentMon.exe"), cfg = Path.Combine(d, "config.txt");
+            foreach (string f in new[] { csv, keep, pm, cfg }) File.WriteAllText(f, "x"); FpsMon.DropLeftovers(t, d); Check("fps: only our own leftovers go", !File.Exists(csv) && !File.Exists(pm) && File.Exists(keep) && File.Exists(cfg)); FpsMon.DropLeftovers(Path.Combine(t, "gone"), Path.Combine(d, "gone"));
+        }
+        static void TestSystemDlls() {
+            DefaultDllImportSearchPathsAttribute p = typeof(MainWindow).Assembly.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
+            Check("Windows DLLs come from System32 only", p != null && p.Paths == DllImportSearchPath.System32);
+            foreach (Type c in typeof(MainWindow).Assembly.GetTypes()) foreach (MethodInfo m in c.GetMethods(All | BindingFlags.DeclaredOnly)) {
+                DllImportAttribute i = m.GetCustomAttribute<DllImportAttribute>(); if (i == null) continue; DefaultDllImportSearchPathsAttribute own = m.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
+                Check("no import of its own looks elsewhere: " + i.Value, i.Value.IndexOf('\\') < 0 && (own == null || own.Paths == DllImportSearchPath.System32));
+            }
         }
         // LibreHardwareMonitor's own objects need a driver and admin rights, so these stand in for them
         class Fake : System.Runtime.Remoting.Proxies.RealProxy {
@@ -735,7 +756,7 @@ namespace StarMaster {
                 SensorState.Ready = false; Eq("cpu: not ready", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50)), "-1/-1"); SensorState.Ready = true;
                 Eq("cpu: AMD", ReadCpu(Sensor("CCD1", SensorType.Temperature, 90), Sensor("Core (Tctl/Tdie)", SensorType.Temperature, 61.6f), Sensor("Package", SensorType.Power, 88.4f), Sensor("Core", SensorType.Power, 5)), "62/88"); Eq("cpu: Intel", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50), Sensor("Core #1", SensorType.Temperature, 60)), "50/-1");
                 Eq("cpu: else the hottest", ReadCpu(Sensor("Core #1", SensorType.Temperature, 40), Sensor("Core #2", SensorType.Temperature, 45), Sensor("CPU Package", SensorType.Temperature, null)), "45/-1"); Eq("cpu: 0 means no driver", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 0), Sensor("Package", SensorType.Power, 0)), "-1/-1"); Eq("cpu: nonsense is dropped", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 500), Sensor("Package", SensorType.Power, 5000)), "-1/-1"); Eq("cpu: no sensors", ReadCpu(), "-1/-1"); Eq("cpu: an error is no reading", ReadCpu(null), "-1/-1");
-                object[] a = new object[2]; ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50)); typeof(MainWindow).GetMethod("ReadCpuSensors", All).Invoke(null, a); Eq("cpu: the window's way in", a[0], 50); Set(typeof(CpuSensors), "cpu", null); int t, w; CpuSensors.Read(out t, out w); Eq("cpu: none", t, -1); Call(typeof(MainWindow), "CloseCpuSensors"); Check("cpu: closed", !SensorState.Ready);
+                Set(typeof(CpuSensors), "cpu", null); int t, w; CpuSensors.Read(out t, out w); Eq("cpu: none", t, -1); CpuSensors.Close(); Check("cpu: closed", !SensorState.Ready);
             } finally { SensorState.Ready = false; Set(typeof(CpuSensors), "cpu", null); }
         }
 

@@ -813,7 +813,7 @@ namespace StarMaster {
             EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
             VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)
-            FilesTests.Run(Check); SecurityTests.Run(Check); ServerTests.Run(Check);
+            FilesTests.Run(Check); SecurityTests.Run(Check); ServerTests.Run(Check); ServiceTests.Run(Check); SetupTests.Run(Check);
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");
             return failed == 0 ? 0 : 1;

@@ -173,8 +173,8 @@ namespace StarMaster {
             s.Append("$old=@(NetSecurity\\Get-NetFirewallRule -DisplayName '" + RuleName + "' -ErrorAction SilentlyContinue)\n");
             // the "allow this app?" prompts of v106-v115 left rules that block our exe, and a block wins
             if (exe != null) s.Append("$exe=" + Quote(exe) + "\n$old+=@(NetSecurity\\Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue | Microsoft.PowerShell.Core\\Where-Object { $_.Program -eq $exe } | NetSecurity\\Get-NetFirewallRule -ErrorAction SilentlyContinue)\n");
-            // any program: the listening socket belongs to Windows (http.sys). Home network and Tailscale only.
-            if (add) s.Append("$null=NetSecurity\\New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen: this PC''s network and Tailscale only' -Direction Inbound -Action Allow -Protocol TCP -LocalPort " + Port + " -RemoteAddress 'LocalSubnet','100.64.0.0/10','fd7a:115c:a1e0::/48' -Profile Any\n");
+            // only for Windows' own web server (http.sys, "System"), which holds the socket for us: another program on this port stays closed
+            if (add) s.Append("$null=NetSecurity\\New-NetFirewallRule -DisplayName '" + RuleName + "' -Description 'StarMaster second screen: this PC''s network and Tailscale only' -Direction Inbound -Action Allow -Program System -Protocol TCP -LocalPort " + Port + " -RemoteAddress 'LocalSubnet','100.64.0.0/10','fd7a:115c:a1e0::/48' -Profile Any\n");
             s.Append("foreach($r in $old){ $r | NetSecurity\\Remove-NetFirewallRule -ErrorAction SilentlyContinue }\nexit 0\n");
             return s.ToString();
         }

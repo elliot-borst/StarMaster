@@ -902,6 +902,10 @@ namespace StarMaster {
             List<Entry> l = new List<Entry>(); foreach (Entry e in allowed ?? new List<Entry>()) if (!Match(e, k)) l.Add(e); else foreach (string x in e.Keys) if (!k.Contains(x)) k.Add(x);
             l.Add(new Entry { Name = Plain(n.Name), Keys = k }); allowed = l;
         }
+        // keeps only the networks this PC is on now
+        public static int Others { get { List<Entry> l = allowed; int n = 0; if (l != null && now != null) foreach (Entry e in l) if (!Here(e)) n++; return n; } }
+        static bool Here(Entry e) { List<Net> l = now; if (l != null) foreach (Net n in l) if (Match(e, n.Keys())) return true; return false; }
+        public static void ForgetOthers() { lock (gate) { if (allowed == null || now == null) return; List<Entry> l = new List<Entry>(); foreach (Entry e in allowed) if (Here(e)) l.Add(e); allowed = l; } Tell(); }
         static void Tell() { Action c = Changed; if (c != null) c(); }
 
         // ---- may this address connect? ----
@@ -1103,14 +1107,16 @@ namespace StarMaster {
             return h != null && h.ErrorCode == 5 ? NoRight : ex.Message;
         }
         // a connection that stops halfway doesn't stay open
-        internal static void Limits(HttpListenerTimeoutManager t) { t.HeaderWait = TimeSpan.FromSeconds(10); t.EntityBody = TimeSpan.FromSeconds(30); t.DrainEntityBody = TimeSpan.FromSeconds(10); t.IdleConnection = TimeSpan.FromSeconds(30); }
+        internal static void Limits(HttpListenerTimeoutManager t) { t.HeaderWait = TimeSpan.FromSeconds(10); t.EntityBody = TimeSpan.FromSeconds(30); t.DrainEntityBody = TimeSpan.FromSeconds(10); t.IdleConnection = TimeSpan.FromSeconds(30); t.MinSendBytesPerSecond = 1000; }
         // So many at once, and so many from one address: one device can't use up what the others need.
         internal sealed class Share {
             readonly int all, each; readonly Dictionary<IPAddress, int> by = new Dictionary<IPAddress, int>(); volatile int total;
             public Share(int all, int each) { this.all = all; this.each = each; }
             public int Total { get { return total; } }
-            public bool Take(IPAddress a) { lock (by) { int n; by.TryGetValue(a, out n); if (total >= all || n >= each) return false; by[a] = n + 1; total++; return true; } }
-            public void Give(IPAddress a) { lock (by) { int n = by[a] - 1; if (n == 0) by.Remove(a); else by[a] = n; total--; } }
+            // one device has countless IPv6 addresses, but they share their first half
+            internal static IPAddress Device(IPAddress a) { if (a.IsIPv4MappedToIPv6) return a.MapToIPv4(); byte[] b = a.GetAddressBytes(); if (b.Length == 4 || a.IsIPv6LinkLocal) return a; Array.Clear(b, 8, 8); return new IPAddress(b); }
+            public bool Take(IPAddress a) { a = Device(a); lock (by) { int n; by.TryGetValue(a, out n); if (total >= all || n >= each) return false; by[a] = n + 1; total++; return true; } }
+            public void Give(IPAddress a) { a = Device(a); lock (by) { int n = by[a] - 1; if (n == 0) by.Remove(a); else by[a] = n; total--; } }
         }
         // Live pages: far more than anyone has, as a closed tablet's connection can linger.
         internal static readonly Share streams = new Share(32, 8);

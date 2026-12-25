@@ -291,7 +291,7 @@ namespace StarMaster {
                 string kept = ScreenNets.Text; on(new[] { Tail(), Lan("hotel", "9999", "Hotel \"x\"; y=z") }); check(!tablet() && !may("fe80::7", "fe80::5") && !may("10.0.0.1", "192.168.86.148") && ScreenNets.Text == kept, "net: another network with the same addresses isn't allowed");
                 check(ScreenNets.Blocked() != null && ScreenNets.Blocked().Id == "hotel" && may("100.97.213.52", "100.75.142.31"), "net: it can be asked about, and Tailscale goes on"); check(may("192.168.86.148", "192.168.86.148"), "net: this PC under its own address");
                 ScreenNets.Allow(ScreenNets.Blocked()); check(tablet() && ScreenNets.Blocked() == null && ScreenNets.Text.Split(';').Length == 2 && ScreenNets.Text.StartsWith(kept), "net: allowed by the player (" + ScreenNets.Text + ")");
-                string all = ScreenNets.Text; ScreenNets.Text = all; check(ScreenNets.Text == all && tablet(), "net: the list survives the config file"); on(new[] { Lan("a1", "0011") }); check(tablet(), "net: and home is still allowed");
+                string all = ScreenNets.Text; ScreenNets.Text = all; check(ScreenNets.Text == all && tablet(), "net: the list survives the config file"); check(ScreenNets.Others == 1, "net: one other network is allowed"); ScreenNets.ForgetOthers(); check(ScreenNets.Others == 0 && tablet() && ScreenNets.Text.IndexOf("a1") < 0, "net: forgotten, this one stays"); ScreenNets.Text = all; on(new[] { Lan("a1", "0011") }); check(tablet(), "net: and home is still allowed");
                 // Tailscale addresses only through Tailscale, and only those
                 check(!may("100.97.213.52", "192.168.86.148") && !may("fd7a:115c:a1e0::5", "fe80::5"), "net: a Tailscale address on the home network is refused"); on(new[] { Tail(), Lan("a1", "0011") });
                 check(may("fd7a:115c:a1e0::5", "fd7a:115c:a1e0::9") && !may("192.168.86.20", "100.75.142.31") && !may("fd00::5", "fd7a:115c:a1e0::9") && !may("100.128.0.1", "100.75.142.31"), "net: through Tailscale only its own addresses");
@@ -319,6 +319,7 @@ namespace StarMaster {
 
         // ---- one device can't use up the server ----
         static void Limits() {
+            { SecondScreen.Share v6 = new SecondScreen.Share(9, 2); check(v6.Take(Ip("fd00:1:2:3::1")) && v6.Take(Ip("fd00:1:2:3::2")) && !v6.Take(Ip("fd00:1:2:3::3")) && v6.Take(Ip("fd00:1:2:4::1")), "limits: one device's IPv6 addresses count together"); v6.Give(Ip("fd00:1:2:3::9")); check(v6.Total == 2 && v6.Take(Ip("fd00:1:2:3::4")), "limits: and are given back together"); }
             SecondScreen.Share s = new SecondScreen.Share(5, 2); IPAddress a = Ip("10.0.0.1"), b = Ip("10.0.0.2"), c = Ip("10.0.0.3"), d = Ip("10.0.0.4");
             check(s.Take(a) && s.Take(a) && !s.Take(a) && s.Take(b) && s.Total == 3, "share: so many from one address, others still get theirs"); check(s.Take(b) && s.Take(c) && !s.Take(c) && !s.Take(d) && s.Total == 5, "share: and so many altogether");
             s.Give(a); check(s.Take(d) && !s.Take(a) && s.Total == 5, "share: what is given back can be taken again");

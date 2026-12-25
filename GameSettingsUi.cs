@@ -471,13 +471,15 @@ namespace StarMaster {
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/"); });
             open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
+            scrForget = Btn("Forget other networks", Ui.Card2, Ui.Text, false, delegate { ScreenNets.ForgetOthers(); }); scrForget.Padding = new Thickness(12, 5, 12, 5); scrForget.Margin = new Thickness(8, 0, 0, 0); scrForget.Visibility = Visibility.Collapsed;
+            scrForget.ToolTip = "Networks you allowed before and aren't on now can't open the page any more, until you allow them again."; codeRow.Children.Add(scrForget);
             info.Children.Add(codeRow);
             s.Children.Add(info);
             card.Child = s; return card;
         }
 
         // ---------- second screen (v106) ----------
-        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr, scrNetRow; TextBlock scrNetLine; ScreenNets.Net scrNet; int screenTries;
+        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr, scrNetRow; TextBlock scrNetLine; Border scrForget; ScreenNets.Net scrNet; int screenTries;
         internal static Action ScreenStart = SecondScreen.Start;   // tests replace it: they never open the real port
         // v119: a Controls button on the second screen (runs on the web server's worker thread). Presses the action's key
         // only while Star Citizen is the active window; the key is the player's own bind from that game's actionmaps.xml.
@@ -591,6 +593,7 @@ namespace StarMaster {
             if (screenOn && SecondScreen.Running) ScreenNets.Look();
             scrNet = screenOn ? ScreenNets.Blocked() : null; scrNetRow.Visibility = scrNet == null ? Visibility.Collapsed : Visibility.Visible;
             if (scrNet != null) scrNetLine.Text = "The network \"" + scrNet.Name + "\" isn't allowed yet: devices on it can't open the page.";
+            scrForget.Visibility = screenOn && SecondScreen.Running && ScreenNets.Others > 0 ? Visibility.Visible : Visibility.Collapsed;
             scrAddr.Children.Clear();
             if (screenOn && SecondScreen.Running)
                 foreach (string a in SecondScreen.Addresses()) {

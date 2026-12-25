@@ -670,7 +670,7 @@ namespace StarMaster {
             Deactivated += delegate { if (titleText != null) titleText.Foreground = Ui.Faint; };
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += Tick;
-            if (!Seam.Headless) System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); FpsMon.DropLeftovers(Path.GetTempPath(), Elevate.AppData); });   // NVML init is slow - do it off the UI thread
+            if (!Seam.Headless) System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); if (!Elevate.CanDrop()) FpsMon.DropLeftovers(Path.GetTempPath(), Elevate.AppData); });   // NVML init is slow - do it off the UI thread
             // Normal priority, NOT DispatcherTimer's Background default (v73): a Background tick is only
             // delivered once nothing else is queued, so the overlay skipped seconds and looked frozen exactly
             // when it needed to be right - the machine flat out under a game.

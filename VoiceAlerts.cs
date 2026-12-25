@@ -976,7 +976,7 @@ namespace StarMaster {
         public List<string> ActiveAlerts() { return Priority.Where(n => Tracks[n].Confirmed).ToList(); }
 
         double[] ShipLimits(VGameState s) {
-            string model = s.Str("ship_model");
+            string model = s.Str("ship_model"); if (model != null && model.Length > 128) model = model.Substring(0, 128);
             ShipModel = string.IsNullOrEmpty(model) ? null : model;
             ShipClass = Ships != null ? Ships.Info(model).Cls : ShipClasses.Default;
             return VAlerts.ClassLimits[ShipClass];

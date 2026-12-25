@@ -33,7 +33,9 @@ namespace StarMaster {
     }
 
     public partial class MainWindow {
-        bool voiceOn; int voiceMaster = 100;
+        bool voiceOn, telOn;   // telOn: the game sends telemetry in at least one version (TelRefresh)
+        bool VoiceRuns { get { return voiceOn && telOn; } }   // the player's choice is kept while telemetry is off
+        Border voiceTelDot, voiceTelBtn, voiceSwitch; TextBlock voiceTelLine; int voiceMaster = 100;
         readonly Dictionary<string, int> voiceVols = new Dictionary<string, int>();
         readonly HashSet<string> voiceMutes = new HashSet<string>();
         FrameworkElement voicePanel; Action<bool> voiceSet; Border voiceDot, voiceDot2; TextBlock voiceLine, voiceLine2, voiceMasterPct;
@@ -64,10 +66,10 @@ namespace StarMaster {
             VoiceApply(false);
         }
         void VoiceApply(bool user) {
-            VoiceHost.SetOn(voiceOn);
-            if (voiceOn) Stream(true);
+            VoiceHost.SetOn(VoiceRuns);
+            if (VoiceRuns) Stream(true);
             else if (user && !(screenOn && SecondScreen.Running) && !SpawnWanted) Stream(false);   // the second screen may still need it
-            if (voiceSet != null) voiceSet(voiceOn);
+            if (voiceSet != null) voiceSet(VoiceRuns);
             VoiceRefresh();
         }
 
@@ -76,7 +78,6 @@ namespace StarMaster {
             Grid root = new Grid();
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
             // ---- top: title + switch + master on the left, status on the right
             Grid top = new Grid();
@@ -95,7 +96,8 @@ namespace StarMaster {
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sw.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Border t = Toggle(voiceOn, delegate (bool v) { voiceOn = v; VoiceApply(true); SaveConfig(); }, out voiceSet); Grid.SetColumn(t, 1); sw.Children.Add(t);
+            voiceSwitch = Toggle(false, delegate (bool v) { if (telOn) { voiceOn = v; SaveConfig(); } VoiceApply(true); }, out voiceSet); Grid.SetColumn(voiceSwitch, 1); sw.Children.Add(voiceSwitch);
+            voiceSwitch.ToolTip = "Turn off the ship computer voice in the game if you don't want to hear both";
             TextBlock ml = new TextBlock { Text = "Master volume", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(ml, 3); sw.Children.Add(ml);
             voiceMasterSlider = new MonSlider(voiceMaster / 2, 5, delegate (int pct) { voiceMaster = pct * 2; if (VoiceHost.Audio != null) VoiceHost.Audio.Master = voiceMaster / 100.0; voiceMasterPct.Text = voiceMaster + " %"; SaveConfig(); }, 160);
             voiceMasterSlider.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(voiceMasterSlider, 4); sw.Children.Add(voiceMasterSlider);
@@ -103,6 +105,8 @@ namespace StarMaster {
             l.Children.Add(sw);
             top.Children.Add(l);
             StackPanel r = new StackPanel { Margin = new Thickness(24, 4, 0, 0) };
+            StackPanel tel = (StackPanel)StatusLine(out voiceTelDot, out voiceTelLine); voiceTelLine.MaxWidth = 460; r.Children.Add(tel);
+            voiceTelBtn = Btn("Switch it on", Ui.AccentGrad(), Ui.Ink, true, delegate { TelWrite(true, true); }); voiceTelBtn.Padding = new Thickness(12, 4, 12, 4); voiceTelBtn.Margin = new Thickness(12, 0, 0, 0); tel.Children.Add(voiceTelBtn);
             r.Children.Add(StatusLine(out voiceDot, out voiceLine)); voiceLine.MaxWidth = 620;
             r.Children.Add(StatusLine(out voiceDot2, out voiceLine2)); voiceLine2.MaxWidth = 620;
             Border reset = Btn("Reset audio", Ui.Card2, Ui.Text, false, VoiceReset); reset.Padding = new Thickness(12, 5, 12, 5); reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(17, 4, 0, 0);
@@ -133,8 +137,6 @@ namespace StarMaster {
                 cols.Children.Add(col);
             }
             root.Children.Add(cols);
-            TextBlock note = Note("Needs Game telemetry switched on (Telemetry tab, or Settings). Turn off the in-game ship computer voice if you don't want to hear both. Ground warnings switch themselves off on foot, in a gunner seat, in ground vehicles and while landing.");
-            note.Margin = new Thickness(0, 10, 0, 0); Grid.SetRow(note, 2); root.Children.Add(note);
             card.Child = root;
             return card;
         }
@@ -194,17 +196,17 @@ namespace StarMaster {
             string ship, cls, groundOff; List<string> active;
             bool live = VoiceHost.Snapshot(out ship, out cls, out groundOff, out active);
             if (VoiceHost.Audio == null) { voiceDot.Background = Ui.Crit; voiceLine.Text = "Voice alerts couldn't start: " + (VoiceHost.LastError ?? "the voice folder is missing"); }
-            else if (!voiceOn) { voiceDot.Background = Ui.Faint; voiceLine.Text = "Off"; }
+            else if (!VoiceRuns) { voiceDot.Background = Ui.Faint; voiceLine.Text = "Off"; }
             else if (!LiveState.Connected) { voiceDot.Background = Ui.Warn; voiceLine.Text = "Listening - waiting for game data (" + LiveState.Status + ")"; }
             else if (!live || ship == null) { voiceDot.Background = Ui.Good; voiceLine.Text = "Listening - game data live, not in a ship"; }
             else { voiceDot.Background = Ui.Good; voiceLine.Text = "Listening - " + ship + " (" + cls + " ship)"; }
             string err = VoiceHost.Audio != null ? VoiceHost.Audio.LastError : null;
             if (err == null) err = VoiceHost.LastError;
             if (err != null) { voiceDot2.Background = Ui.Crit; voiceLine2.Text = err; }
-            else if (voiceOn && active.Count > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Now: " + string.Join(", ", active.Select(n => AlertLabels[n])); }
-            else if (voiceOn && groundOff != null && live) { voiceDot2.Background = Ui.Faint; voiceLine2.Text = "Ground warnings off: " + groundOff; }
+            else if (VoiceRuns && active.Count > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Now: " + string.Join(", ", active.Select(n => AlertLabels[n])); }
+            else if (VoiceRuns && groundOff != null && live) { voiceDot2.Background = Ui.Faint; voiceLine2.Text = "Ground warnings off: " + groundOff; }
             else if (VoiceHost.Audio != null && VoiceHost.Audio.MissingFiles.Length > 0) { voiceDot2.Background = Ui.Warn; voiceLine2.Text = "Missing sound files (a beep plays instead): " + string.Join(", ", VoiceHost.Audio.MissingFiles); }
-            else { voiceDot2.Background = Ui.Faint; voiceLine2.Text = voiceOn ? "No alerts right now" : "Switch on to hear the callouts in game"; }
+            else { voiceDot2.Background = Ui.Faint; voiceLine2.Text = VoiceRuns ? "No alerts right now" : !telOn ? "Needs game telemetry" : "Switch on to hear the callouts in game"; }
         }
     }
 }

@@ -125,7 +125,7 @@ namespace StarMaster {
             gsWrite.Visibility = g ? Visibility.Visible : Visibility.Collapsed;
             gsSide.Visibility = wide ? Visibility.Collapsed : Visibility.Visible;
             Grid.SetColumnSpan(gsMain, wide ? 2 : 1); ((Grid)gsMain).Margin = new Thickness(0, 0, wide ? 0 : 18, 0);
-            if (voice) VoiceRefresh();
+            if (voice) { TelRefresh(); VoiceRefresh(); }
             if (name == "Bindings") { KbRefresh(); MfdRefresh(); KbEditorStatus(); }
             if (name == "Telemetry") TelRefresh();
         }
@@ -363,7 +363,7 @@ namespace StarMaster {
         static void KbSay(TextBlock t, string text, Brush c) { t.Text = text; t.Foreground = c; t.Visibility = text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; }
         void SpawnChanged() {
             if (SpawnWanted) Stream(true);
-            else if (!voiceOn && !(screenOn && SecondScreen.Running)) Stream(false);
+            else if (!VoiceRuns && !(screenOn && SecondScreen.Running)) Stream(false);
             SaveConfig();
         }
         // every second (MonTick): once per game process, after the player's data has been arriving for 8 s
@@ -565,7 +565,7 @@ namespace StarMaster {
         }
         void ScreenApply() {
             if (screenOn) { ScreenStart(); if (SecondScreen.Running) Stream(true); }
-            else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) Stream(false); }   // v146: voice alerts read the same stream
+            else { SecondScreen.Stop(); if (!VoiceRuns && !SpawnWanted) Stream(false); }   // v146: voice alerts read the same stream
             ScreenRefresh();
         }
         // every 3 s: a server that couldn't start is tried again now and then, so it runs as soon as the one-time setup is done
@@ -610,6 +610,12 @@ namespace StarMaster {
             }
             bool env = Seam.Headless ? Seam.TelemetryEnv : Telemetry.EnvOn(), cfgAll = on.Count > 0 && off.Count == 0;
             if (telHeaderSet != null) telHeaderSet(cfgAll && env);
+            bool was = telOn; telOn = on.Count > 0 && env;   // one version is enough for voice alerts
+            if (voiceTelLine != null) {
+                voiceTelDot.Background = telOn ? Ui.Good : Ui.Warn; voiceSwitch.Opacity = telOn ? 1 : 0.4; voiceTelBtn.Visibility = telOn ? Visibility.Collapsed : Visibility.Visible;
+                voiceTelLine.Text = "Game telemetry: " + (!telOn ? "off" : off.Count == 0 ? "on" : "on for " + string.Join(", ", on.ToArray()) + ", off for " + string.Join(", ", off.ToArray()));
+                if (was != telOn) VoiceApply(true);
+            }
             if (telCfgDot == null) return;
             telCfgDot.Background = cfgAll ? Ui.Good : (on.Count > 0 ? Ui.Warn : Ui.Faint);
             telCfgLine.Text = "user.cfg: " + (on.Count + off.Count == 0 ? "no channels found" : (on.Count > 0 ? "on for " + string.Join(", ", on.ToArray()) : "off") + (on.Count > 0 && off.Count > 0 ? "  ·  off for " + string.Join(", ", off.ToArray()) : ""));

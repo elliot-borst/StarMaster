@@ -1096,9 +1096,11 @@ namespace StarMaster {
         public static void Stop() { run = false; try { if (listener != null) listener.Close(); } catch { } listener = null; }
 
         internal static Func<IPAddress, IPAddress, bool> May = ScreenNets.May;   // tests answer for other networks
+        const string NoRight = "needs StarMaster's one-time setup (Overlay tab > CPU temp tile)";
+        public static bool NeedsSetup { get { return !run && Error == NoRight; } }   // the CPU temp tile then offers the setup, even while the sensors work
         internal static string Why(Exception ex) {
             HttpListenerException h = ex as HttpListenerException;
-            return h != null && h.ErrorCode == 5 ? "needs StarMaster's one-time setup (Overlay tab > CPU temp tile)" : ex.Message;
+            return h != null && h.ErrorCode == 5 ? NoRight : ex.Message;
         }
         // a connection that stops halfway doesn't stay open
         internal static void Limits(HttpListenerTimeoutManager t) { t.HeaderWait = TimeSpan.FromSeconds(10); t.EntityBody = TimeSpan.FromSeconds(30); t.DrainEntityBody = TimeSpan.FromSeconds(10); t.IdleConnection = TimeSpan.FromSeconds(30); }

@@ -300,7 +300,7 @@ namespace StarMaster {
                 try {
                     string app = ClaudeLink.DesktopExe();
                     if (app != null) { Elevate.RunAsUser(app, "\"" + ext + "\"", "Add StarMaster to Claude.lnk"); say("Claude is opening. Press Install when it asks.", true); return; }
-                    System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Couldn't find the Claude desktop app. If you have it, open its Settings \u203a Desktop app \u203a Extensions and drag StarMaster.mcpb in.", false);
+                    System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + ext + "\""); say("Couldn't find the Claude desktop app. If you have it, open its Settings \u203a Desktop app \u203a Extensions and drag StarMaster.mcpb in.", false);
                 } catch (Exception ex) { say("Could not open Claude: " + ex.Message, false); }
             });
             Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {

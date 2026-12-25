@@ -1399,7 +1399,8 @@ namespace StarMaster {
             bool cpuOk = smp.CpuTotal >= 0;
             SetStat(1, cpuOk ? (int)(smp.CpuTotal + 0.5) + "%" : "--", "Windows", cpuOk ? 1 : 0);
             SetStat(2, smp.GpuOk ? smp.GpuPct + "%" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
-            if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
+            if (screenOn && SecondScreen.NeedsSetup && !sset && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "screen setup - click", 2, "The second screen needs the one-time setup again: Windows doesn't let StarMaster use port " + SecondScreen.Port + " yet.\n" + SetupTip, true);
+            else if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
             else if (ss == 1) SetStat(3, "--", "no sensor found", 0, "LibreHardwareMonitor doesn't recognise this CPU's temperature sensor yet.", false);
             else SetStat(3, "--", ssub, ss, stip, sset);
             bool gt = smp.GpuOk && smp.GpuTempC > 0;

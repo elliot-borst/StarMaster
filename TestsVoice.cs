@@ -30,6 +30,17 @@ namespace StarMaster {
             check(VAlerts.Priority.All(fired.Contains), "voice: the scripted flight covers all " + VAlerts.Priority.Length + " callouts");
             check(VAlerts.Catalog().Count == VAlerts.Priority.Length && VAlerts.Catalog().All(a => File.Exists(Path.Combine("voice", a.Sound.Replace('/', Path.DirectorySeparatorChar)))), "voice: every alert has its sound file");
             // small units
+            // names the game would never send: nothing breaks and nothing piles up
+            check(WeaponVoice.SizeOf("X_S99999999999999999999_1") == null && WeaponVoice.SizeOf("X_S100") == null && WeaponVoice.SizeOf("X_S10") == 10, "voice: an impossible weapon size is no size");
+            GunWatch gw = new GunWatch(); for (int fr0 = 0; fr0 < 60; fr0++) for (int late = 0; late < 2; late++) { List<object> gs = new List<object>(); for (int n = 0; n < 300; n++) { Dictionary<string, object> g = new Dictionary<string, object>(); g["name"] = "f" + fr0 + "n" + n + new string('x', 5000); g["is_powered"] = true; g["ready_to_fire"] = n == 0; gs.Add(g); } gw.Update(gs, fr0 * 100 + late * 10, true); }
+            System.Reflection.BindingFlags priv = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance; int kept = ((HashSet<string>)typeof(GunWatch).GetField("inop", priv).GetValue(gw)).Count;
+            check(gw.Queue.Count == 200 && gw.Queue.TrueForAll(delegate (string q) { return q.Length <= 128; }) && kept <= 300, "voice: weapon names don't pile up (" + gw.Queue.Count + ", " + kept + ")");
+            ShipClasses sc0 = ShipClasses.Standard(null); for (int n = 0; n < 2000; n++) sc0.Info("made_up_" + n); sc0.Info(new string('y', 100000)); System.Collections.ICollection cached = (System.Collections.ICollection)typeof(ShipClasses).GetField("cache", priv).GetValue(sc0); bool shortNames = true; foreach (string k in ((System.Collections.IDictionary)cached).Keys) if (k.Length > 128) shortNames = false;
+            check(cached.Count <= 256 && shortNames, "voice: nor do ship names (" + cached.Count + ")");
+            VGameState gst = new VGameState(null, null); VSignals sig = gst.Signals; List<object> cms = new List<object>(); for (int n = 0; n < 500; n++) { Dictionary<string, object> cm = new Dictionary<string, object>(); cm["type"] = "KIND" + n; cm["amount"] = 3L; cms.Add(cm); }
+            Dictionary<string, object> dec = new Dictionary<string, object>(); dec["type"] = 1L; dec["amount"] = "many"; cms.Add(dec); Dictionary<string, object> noi = new Dictionary<string, object>(); noi["type"] = 2L; noi["amount"] = 7L; cms.Add(noi);
+            Dictionary<string, object> wpn = new Dictionary<string, object>(), fr = new Dictionary<string, object>(); wpn["countermeasures"] = cms; fr["weapons"] = wpn; gst.Update(fr, 1);
+            check(sig.Cm.Count == 2 && sig.Cm["DECOY"][0] == 0 && sig.Cm["NOISE"][0] == 7, "voice: only decoys and noise are counted, an amount that is no number counts as none (" + sig.Cm.Count + ")");
             check(WeaponVoice.SizeOf("GATS_BallisticCannon_S2_2000000123") == 2 && WeaponVoice.SizeOf("X_Gun") == null, "voice: weapon size from the name");
             check(new WeaponVoice(wn).NameClip("AMRS_LaserCannon_S3_2000000123") == "omnisky" && new WeaponVoice(wn).NameClip("Nope_S1") == "weapon", "voice: weapon name clip by longest prefix");
             check(ShipMatcher.Tokens("Hornet_F7C_Mk2").SetEquals(ShipMatcher.Tokens("F7C Hornet Mk II")), "voice: ship tokens match feed and matrix names");

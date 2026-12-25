@@ -140,7 +140,7 @@ namespace StarMaster {
             static int n;
             public readonly string Dir, Sc, Cache, Backups;
             public readonly List<string> Opened = new List<string>(), Pressed = new List<string>(), Asked = new List<string>();
-            public MainWindow W;
+            public MainWindow W; public int Starts; public readonly List<ScreenNets.Net> Nets = new List<ScreenNets.Net>();
             public World(string config = "", bool game = true) {
                 Dir = Path.Combine(root, "w" + ++n); Sc = Path.Combine(Dir, "sc"); Cache = Path.Combine(Dir, "cache"); Backups = Path.Combine(Dir, "bindbackups");
                 Directory.CreateDirectory(Dir);
@@ -154,6 +154,7 @@ namespace StarMaster {
                 BindBackups.Root = null;   // the window sets its own
                 BackupOps.Root = Path.Combine(Dir, "Backups"); BindsEdit.GameRunning = delegate { return Seam.GameRunning; };
                 Updater.BlockedTag = null; Updater.LastError = ""; Updater.LastDownloadError = ""; Updater.LastDownloadDefinite = false; LiveState.Connected = false;
+                ScreenNets.Reset(); ScreenNets.Adapters = delegate { return Nets.ToList(); }; ScreenNets.Identify = delegate { }; MainWindow.ScreenStart = delegate { Starts++; };   // never this PC's networks or the real port
                 if (game) {
                     Write(P("LIVE", Keybinds.Rel), Maps); Write(P("LIVE", GameSettings.Rel), Attrs); Write(P("LIVE", @"data\Localization\english\global.ini"), Ini, new UTF8Encoding(true));
                     Write(P("LIVE", "user.cfg"), "r_foo = 1\r\n"); Write(P("LIVE", "build_manifest.id"), "{ \"Data\": { \"Branch\": \"sc-alpha-5.0\" } }"); Directory.CreateDirectory(P("HOTFIX", "user"));
@@ -215,13 +216,63 @@ namespace StarMaster {
                 string got = null; Seam.Download = delegate (string u, string f) { got = f; File.Copy(Self, f); };
                 Check("download: an unsigned installer is refused", Updater.DownloadInstaller(i, cur) == null);
                 Check("download: says why", Updater.LastDownloadError.Length > 0); Check("download: unsigned is definite", Updater.LastDownloadDefinite);
-                Check("download: the refused file is deleted", got != null && !File.Exists(got)); Eq("download: into the update folder", Path.GetDirectoryName(got), w.Dir);
+                Check("download: the refused file is deleted", got != null && !File.Exists(got)); Eq("download: into the update folder", Path.GetDirectoryName(Path.GetDirectoryName(got)), Path.Combine(w.Dir, "updates"));
+                string first = Path.GetDirectoryName(got); Updater.DownloadInstaller(i, cur); Check("download: a new folder with a name nobody can guess each time", Path.GetDirectoryName(got) != first && Path.GetFileName(first).Length == 32);
+                bool swapped = true; Updater.Ready.Checking = delegate { try { using (new FileStream(got, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { } } catch (IOException) { swapped = false; } };
+                try { Check("download: the checks can read a held file", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadDefinite); } finally { Updater.Ready.Checking = delegate { }; }
+                Check("download: can't be changed from the checks on", !swapped);
                 Seam.Download = delegate (string u, string f) { File.WriteAllText(f, "not a program"); };
                 Check("download: junk is refused", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadError.Length > 0);
                 Seam.Download = delegate { };
                 Check("download: a vanished file is refused", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadError.Length > 0); Check("download: a vanished file may be retried", !Updater.LastDownloadDefinite);
-                Eq("download: nothing left behind", Directory.GetFiles(w.Dir, "*.exe").Length, 0);
+                Eq("download: nothing left behind", Directory.GetFileSystemEntries(Updater.UpdateDir()).Length, 0);
+                string left = Path.Combine(Updater.UpdateDir(), "abc"), busy = Path.Combine(Updater.UpdateDir(), "busy"); Write(Path.Combine(left, "StarMaster-Setup.exe"), "x"); Write(Path.Combine(busy, "StarMaster-Setup.exe"), "x");
+                using (new FileStream(Path.Combine(busy, "StarMaster-Setup.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) Updater.Sweep(); Check("sweep: old installers go, one still running stays", !Directory.Exists(left) && File.Exists(Path.Combine(busy, "StarMaster-Setup.exe")));
+                Updater.Sweep(); Check("sweep: and goes the next time", !Directory.Exists(busy));
             }
+        }
+        // ---------- the start of the app: rights ----------
+        static void TestStartWithRights() {
+            string dir = Path.Combine(root, "start"), exe = Path.Combine(dir, "StarMaster.exe"), hop = Path.Combine(dir, "hop.txt"); Directory.CreateDirectory(dir);
+            Func<bool> take = Elevated.Take, running = Elevated.Running, can = Elevate.CanDropNow; Action free = Elevated.Free; Func<string, string, int> install = Elevated.Install; Func<string, string, bool> shell = Elevate.ShellStart;
+            Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> start = Elevate.StartProcess; int ms = Elevated.TaskMs, up = Elevate.UpWaitMs, wait = Elevate.ShellWaitMs, poll = Elevate.PollMs, tryMs = Elevate.ShellTryMs;
+            List<string> did = new List<string>(); bool other = false, next = false, explorer = true, taskOk = true, picksUp = true;
+            try {
+                Elevated.TaskMs = 300; Elevate.UpWaitMs = 300; Elevate.ShellWaitMs = 400; Elevate.PollMs = 20; Elevate.ShellTryMs = 100;
+                Elevated.Take = delegate { did.Add("take"); return !other; }; Elevated.Free = delegate { did.Add("free"); }; Elevated.Running = delegate { return other || next; };
+                Elevated.Install = delegate (string sid, string d) { did.Add("install " + (sid ?? "me") + " " + (d == dir)); return 0; }; Elevate.CanDropNow = delegate { return true; };
+                Elevate.ShellStart = delegate (string e, string a) { if (!explorer) return false; did.Add("explorer " + (e == exe) + " " + a); next = picksUp; return true; };
+                Elevate.StartProcess = delegate (System.Diagnostics.ProcessStartInfo p) {
+                    did.Add(p.Arguments + " hop=" + File.ReadAllText(hop).Split('\n')[1]); if (taskOk && picksUp) File.Delete(hop);
+                    return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit " + (taskOk ? 0 : 1)) { UseShellExecute = false, CreateNoWindow = true });
+                };
+                Func<Elevate.Start, bool, string> go = delegate (Elevate.Start s, bool min) { did.Clear(); next = false; bool on = Elevated.Continue(s, exe, min); return string.Join(", ", did) + (on ? " -> app" : " -> quit"); };
+                const string Task = "/run /tn \"StarMaster (admin)\" hop=";
+                Eq("start: nothing to do", go(Elevate.Start.Run, false), " -> app");
+                Eq("start: the old task takes over", go(Elevate.Start.AskTask, true), Task + "--minimized -> quit"); Eq("start: not minimised", go(Elevate.Start.AskTask, false), Task + " -> quit");
+                taskOk = false; Eq("start: the task won't run, so carry on", go(Elevate.Start.AskTask, true), Task + "--minimized -> app"); Check("start: hop file cleared", !File.Exists(hop));
+                taskOk = true; picksUp = false; Eq("start: the task's copy never came, so carry on", go(Elevate.Start.AskTask, true), Task + "--minimized -> app"); Check("start: hop file cleared again", !File.Exists(hop)); picksUp = true;
+                Eq("move: set up, then normal rights", go(Elevate.Start.Move, true), "take, install me True, free, explorer True --moved --minimized -> quit"); Eq("move: not minimised", go(Elevate.Start.Move, false), "take, install me True, free, explorer True --moved -> quit");
+                Eq("drop: no set up", go(Elevate.Start.Drop, true), "take, free, explorer True --moved --minimized -> quit");
+                explorer = false; Eq("move: no Explorer, so this copy stays", go(Elevate.Start.Move, true), "take, install me True, free -> app");
+                explorer = true; picksUp = false; Eq("move: the new copy never came, so this one stays", go(Elevate.Start.Move, true), "take, install me True, free, explorer True --moved --minimized -> app"); picksUp = true;
+                int tries = 0; Elevate.ShellWaitMs = 5000; Elevate.ShellStart = delegate { if (++tries < 3) return false; if (tries == 3) Thread.Sleep(400); if (tries == 4) throw new Exception("not ready"); next = tries == 5; return true; };
+                Eq("move: a slow, hung or failing Explorer is asked again", go(Elevate.Start.Move, false) + " " + tries, "take, install me True, free -> quit 5");
+                Elevate.CanDropNow = delegate { return false; }; Eq("move: one set of rights only -> set up and stay", go(Elevate.Start.Move, false), "take, install me True, free -> app"); Elevate.CanDropNow = delegate { return true; };
+                other = true; foreach (Elevate.Start s in new[] { Elevate.Start.AskTask, Elevate.Start.Move, Elevate.Start.Drop }) Eq("start: running already, so nothing is started or set up (" + s + ")", go(s, false), " -> app");
+            } finally { Elevated.Take = take; Elevated.Running = running; Elevated.Free = free; Elevated.Install = install; Elevate.CanDropNow = can; Elevate.ShellStart = shell; Elevate.StartProcess = start; Elevated.TaskMs = ms; Elevate.UpWaitMs = up; Elevate.ShellWaitMs = wait; Elevate.PollMs = poll; Elevate.ShellTryMs = tryMs; }
+        }
+        static void TestPageFileHelper() {
+            Func<string, bool> disk = PageFileSetup.Fixed; Action<string[]> write = PageFileSetup.Write; Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> start = Elevate.StartProcess;
+            try {
+                string got = null; PageFileSetup.Write = delegate (string[] l) { got = string.Join("|", l); }; PageFileSetup.Fixed = delegate (string d) { return d != "E:"; };
+                Check("page file helper: a fixed size", PageFileSetup.Run("D", "32") == 0 && got == "D:\\pagefile.sys 32768 32768"); Check("page file helper: Windows managed", PageFileSetup.Run("C", "0") == 0 && got == "?:\\pagefile.sys");
+                got = null; foreach (string[] a in new[] { new[] { "C:", "32" }, new[] { "c", "32" }, new[] { "", "32" }, new[] { "\\", "32" }, new[] { "C", "33" }, new[] { "C", "-1" }, new[] { "C", "032" }, new[] { "C", " 32" }, new[] { "C", "+32" }, new[] { "C", "" }, new[] { "C", "4294967328" }, new[] { "C", "32 1" }, new[] { "E", "32" } })
+                    Check("page file helper: <" + a[0] + "> <" + a[1] + "> is refused", PageFileSetup.Run(a[0], a[1]) == 2 && got == null);
+                PageFileSetup.Write = delegate { throw new UnauthorizedAccessException(); }; Eq("page file helper: Windows says no", PageFileSetup.Run("C", "8"), 3);
+                System.Diagnostics.ProcessStartInfo asked = null; Elevate.StartProcess = delegate (System.Diagnostics.ProcessStartInfo p) { asked = p; throw new System.ComponentModel.Win32Exception(1223); };
+                Eq("page file: prompt declined", PageFileSetup.Ask("x.exe", "d:", 16), -1); Eq("page file: what is asked for", asked.Verb + " " + asked.FileName + " " + asked.Arguments, "runas x.exe --elevated-pagefile D 16");
+            } finally { PageFileSetup.Fixed = disk; PageFileSetup.Write = write; Elevate.StartProcess = start; }
         }
         static void TestUpdateCheckInTheWindow() {
             using (World w = new World().Open()) {
@@ -580,7 +631,7 @@ namespace StarMaster {
                 Eq("save, " + c + ": what isn't saved is still marked", ((List<string>)Call(w.W, "GsChangedKeys")).Count, rend ? 0 : c == "renderer locked" || c.StartsWith("only") ? 1 : 2); if (c == "renderer locked") Eq("save, " + c + ": and shown", Txt(w.W, "gsCount"), "1 setting");
                 if (!rend) continue;
                 string bak = Directory.GetFiles(w.Backups, "GraphicsSettings.LIVE.*.json").FirstOrDefault(); Eq("save, " + c + ": the renderer's old file is kept", bak == null ? null : File.ReadAllText(bak), Old); if (bak != null) Has("save, " + c + ": named", said, Path.GetFileName(bak)); if (set) Whole(w, "Graphics, after a save", 1340, 940); Eq("save, " + c + ": the other backup", Directory.GetFiles(w.Backups, "attributes.LIVE.*.xml").Length, set ? 1 : 0);
-                Eq("save, " + c + ": the restore list holds what it can restore", BindBackups.List().Count, set ? 1 : 0); for (int i = 0; i < BindBackups.Keep; i++) BindBackups.Add(v, "GraphicsSettings", "LIVE"); Eq("save, " + c + ": old ones are cleaned up", Directory.GetFiles(w.Backups, "GraphicsSettings.LIVE.*.json").Length, BindBackups.Keep); Check("save, " + c + ": the oldest first", bak == null || !File.Exists(bak));
+                Eq("save, " + c + ": the restore list holds what it can restore", BindBackups.List().Count, set ? 1 : 0); for (int i = 0; i < BindBackups.Keep; i++) BindBackups.Add(v, "GraphicsSettings", "LIVE"); Eq("save, " + c + ": many saves in a day don't push out the first", Directory.GetFiles(w.Backups, "GraphicsSettings.LIVE.*.json").Length, BindBackups.Keep + 1); Check("save, " + c + ": it is still there", bak != null && File.Exists(bak));
                 int moved, had = Directory.GetFiles(w.Backups).Length; string to = Path.Combine(w.Dir, "moved"); Eq("save, " + c + ": all move along", BindBackups.MoveTo(w.Backups, to, out moved), 0); Eq("save, " + c + ": and arrive", Directory.GetFiles(to).Length, had);
             }
         }
@@ -684,10 +735,23 @@ namespace StarMaster {
                 Call(w.W, "UpdateStats", s, 61); string dot = 0.0.ToString(".0"); Eq("tiles", string.Join("|", t.Select(x => x.Val.Text)), "off|13%|7%|55°C|44°C|20" + dot + "/64GB|2" + dot + "/24GB|61W|90W"); s.CpuPowerW = 70; Call(w.W, "UpdateStats", s, -1); Eq("tiles: Windows' watts", t[7].Val.Text + t[7].Src.Text, "70WWindows");
                 Seam.Installed = true; Set(w.W, "monFpsOn", true); SysMon.Sample none = new SysMon.Sample { CpuTotal = -1 }; Call(w.W, "UpdateStats", none, -1); Eq("tiles: nothing reads", string.Join("|", t.Select(x => x.Val.Text)), "--|--|n/a|--|n/a|--|n/a|--|n/a"); Check("tiles: red with a reason", t[1].Dot.Background == Ui.Crit && t[1].Root.ToolTip != null); Up(t[3].Root);
                 Set(w.W, "sensorSetupBusy", true); Call(w.W, "UpdateStats", none, -1); Eq("tiles: setting up", t[3].Src.Text, "setting up..."); Set(w.W, "sensorSetupBusy", false); Set(w.W, "lastSmp", s); Call(w.W, "RefreshStats"); Eq("tiles: refreshed", t[1].Val.Text, "13%");
-                // each state of the sensors: needs admin rights to see them all, so only what this PC allows
-                bool admin = Elevate.IsAdmin(); object[] a = new object[4]; MethodInfo m = typeof(MainWindow).GetMethod("SensorStatus", All); Seam.Installed = false; m.Invoke(w.W, a); if (!admin) { Eq("sensors: a loose copy without rights", a[1], "needs admin rights"); Seam.Installed = true; m.Invoke(w.W, a); Eq("sensors: the installed copy offers setup", a[1], "needs setup - click"); }
-                else try { Eq("sensors: no driver", a[1], "PawnIO missing - click"); Set(w.W, "pawnIoNow", true); m.Invoke(w.W, a); Eq("sensors: starting", a[1], "starting..."); SensorState.Failed = true; m.Invoke(w.W, a); Eq("sensors: failed", a[1], "library failed"); SensorState.Failed = false; SensorState.Ready = true; m.Invoke(w.W, a); Eq("sensors: fine", a[1], "LibreHardwareMonitor"); Call(w.W, "UpdateStats", none, -1); Eq("sensors: none found", t[3].Src.Text + t[7].Src.Text, "no sensor foundno sensor found"); } finally { SensorState.Ready = SensorState.Failed = false; }
-                if (FpsMon.Access()) { m = typeof(MainWindow).GetMethod("FpsStatus", All); m.Invoke(w.W, a); Has("fps: ready", (string)a[2], "Ready"); Seam.GameRunning = true; m.Invoke(w.W, a); Eq("fps: waiting", a[1], "waiting for frames"); FpsMon.Status = "download failed"; m.Invoke(w.W, a); Eq("fps: failed", a[1], "failed to start"); FpsMon.Status = ""; }
+                SecondScreen.Error = SecondScreen.Why(new System.Net.HttpListenerException(5)); Set(w.W, "screenOn", true); SysMon.Sample warm = new SysMon.Sample { CpuTempC = 55 }; Func<int> version = SensorLink.InstalledVersion; SensorReading fine = new SensorReading { State = "ok", FpsState = "ok" }; SensorLink.TestReading = fine; Call(w.W, "UpdateStats", warm, 60); Eq("tiles: the second screen has no right yet", t[3].Val.Text + t[3].Src.Text + t[3].Setup, "55°Cscreen setup - clickTrue"); Set(w.W, "screenOn", false); SecondScreen.Error = null; Call(w.W, "UpdateStats", warm, 60); Eq("tiles: and has it", t[3].Src.Text + t[3].Setup, "LibreHardwareMonitorFalse"); SensorLink.InstalledVersion = delegate { return ServiceInfo.MinVersion - 1; }; SensorLink.LookAgain(); Call(w.W, "UpdateStats", warm, 60); Eq("tiles: an old service", t[3].Val.Text + t[3].Src.Text + t[3].Setup, "55°Cupdate - clickTrue"); SensorLink.InstalledVersion = version; SensorLink.LookAgain(); SensorLink.TestReading = null;
+                // each state of the sensor service
+                object[] a = new object[4]; MethodInfo cpu = typeof(MainWindow).GetMethod("SensorStatus", All), fps = typeof(MainWindow).GetMethod("FpsStatus", All);
+                Func<MethodInfo, string> say = delegate (MethodInfo m) { m.Invoke(w.W, a); return a[0] + " " + a[1] + ((bool)a[3] ? " +setup" : ""); };
+                Func<bool> installed = SensorLink.InstalledCheck;
+                try {
+                    SensorLink.InstalledCheck = delegate { return false; };
+                    foreach (MethodInfo m in new[] { cpu, fps }) { Seam.Installed = false; Eq(m.Name + ": a loose copy, no service", say(m), "0 needs setup"); Seam.Installed = true; Eq(m.Name + ": the installed copy offers setup", say(m), "0 needs setup - click +setup"); }
+                    SensorLink.InstalledCheck = delegate { return true; }; Eq("sensors: the service is there, nothing yet", say(cpu), "2 starting..."); Eq("fps: the service is there, nothing yet", say(fps), "2 starting...");
+                    SensorReading r = new SensorReading { State = "nodriver", FpsState = "failed", FpsText = "PresentMon isn't installed" }; SensorLink.TestReading = r;
+                    Eq("sensors: no driver", say(cpu), "0 PawnIO missing - click +setup"); Eq("fps: failed", say(fps), "0 failed - click +setup"); Eq("fps: the reason", a[2], r.FpsText);
+                    r.State = "starting"; Eq("sensors: starting", say(cpu), "2 starting..."); r.State = "failed"; r.StateText = "boom"; Eq("sensors: failed", say(cpu), "0 library failed - click +setup"); Has("sensors: the reason", (string)a[2], "boom");
+                    r.State = "ok"; Eq("sensors: fine", say(cpu), "1 LibreHardwareMonitor"); Call(w.W, "UpdateStats", none, -1); Eq("tiles: no sensor found", t[3].Src.Text + t[7].Src.Text, "no sensor foundno sensor found");
+                    r.FpsState = "ok"; Eq("fps: ready", say(fps), "1 PresentMon"); Has("fps: ready", (string)a[2], "Ready"); Seam.GameRunning = true; Eq("fps: waiting", say(fps), "2 waiting for frames");
+                    r.TempC = 61; r.Watts = 88; r.Tick = Environment.TickCount; r.Apps.Add(new SensorApp { Pid = 999999, Fps = 120, Name = "StarCitizen.exe" }); FpsMon.Start(); FpsMon.Pick(r, 0); Eq("fps: reading", say(fps), "1 PresentMon"); Eq("fps: of the game", a[2], "FPS of StarCitizen.exe");
+                    Set(w.W, "monOverlayOn", false); w.W.Visibility = Visibility.Hidden; Call(w.W, "MonTick", null, null);   // off screen: does nothing, and must not throw
+                } finally { SensorLink.InstalledCheck = installed; SensorLink.TestReading = null; FpsMon.Stop(); }
             }
         }
 
@@ -700,22 +764,31 @@ namespace StarMaster {
         static void TestPageFileCard() {
             using (World w = new World().Open()) {
                 Call(w.W, "UpdatePageFile"); Check("page file: a reading", Txt(w.W, "pageFileTxt").Length > 0); Has("page file: a drive", (string)Call(typeof(MainWindow), "PageFileDrive"), ":");
-                Up(F<Border>(w.W, "pfSetBtn")); Has("page file: asks or explains, never writes by itself", w.DialogText, Elevate.IsAdmin() ? "Windows applies it after a restart" : "needs admin rights"); Call(w.W, "HideOverlay");
+                Up(F<Border>(w.W, "pfSetBtn")); Has("page file: asks first", w.DialogText, "Windows applies it after a restart"); Has("page file: says a Windows prompt follows", w.DialogText, "Windows asks for permission first"); Call(w.W, "HideOverlay");
             }
         }
-        static void TestFpsReader() {
-            string csv = Path.Combine(root, "fps.csv"); StringBuilder sb = new StringBuilder("Application,ProcessID,SwapChainAddress,Runtime,msBetweenPresents\r\n"); int me = System.Diagnostics.Process.GetCurrentProcess().Id;
-            for (int i = 0; i < 300; i++) sb.Append("StarCitizen.exe,999999,0x1,DXGI,10.0\r\ngame.exe,999998,0x2,DXGI,5.0\r\nme.exe," + me + ",0x3,DXGI,1.0\r\n"); sb.Append("junk\r\nx,y,z,w,NA\r\nhalf a li");
-            Thread th = null;
+        static void TestFpsPick() {
+            int me = System.Diagnostics.Process.GetCurrentProcess().Id; Func<int, int, string, SensorApp> app = delegate (int pid, int fps, string name) { return new SensorApp { Pid = pid, Fps = fps, Name = name }; };
+            Func<int, SensorApp[], string> pick = delegate (int front, SensorApp[] apps) { SensorReading r = new SensorReading { Tick = Environment.TickCount }; r.Apps.AddRange(apps); FpsMon.Pick(r, front); return FpsMon.Fps + " " + FpsMon.TargetName; };
+            SensorApp sc = app(7, 100, "StarCitizen.exe"), other = app(8, 200, "game.exe"), mine = app(me, 60, "StarMaster.exe");
             try {
-                foreach (Encoding e in new[] { Encoding.Unicode, (Encoding)new UTF8Encoding(false) }) {
-                    File.WriteAllText(csv, sb.ToString(), e); Set(typeof(FpsMon), "csvPath", csv); Set(typeof(FpsMon), "running", true); Set(typeof(FpsMon), "gotFrames", false); Set(typeof(FpsMon), "targetPid", 0);
-                    th = new Thread(delegate () { Call(typeof(FpsMon), "ReadLoop"); }) { IsBackground = true }; th.Start(); Until("fps: Star Citizen's rate, from " + e.EncodingName, delegate { return FpsMon.Fps == 100; }); Eq("fps: whose", FpsMon.TargetName, "StarCitizen.exe"); Check("fps: live", FpsMon.GotFrames && !FpsMon.Stale && FpsMon.MsSinceActivity < 5000);
-                    Set(typeof(FpsMon), "running", false); th.Join(3000); File.Delete(csv);
-                }
-                Set(typeof(FpsMon), "lastFrameTick", unchecked(Environment.TickCount - 5000)); Check("fps: an old number isn't shown", FpsMon.Stale && FpsMon.Fps == 0 && !FpsMon.GotFrames); FpsMon.TargetAlive();
-            } finally { Set(typeof(FpsMon), "running", false); if (th != null) th.Join(3000); Set(typeof(FpsMon), "gotFrames", false); Set(typeof(FpsMon), "csvPath", null); Set(typeof(FpsMon), "targetPid", 0); FpsMon.TargetName = ""; }
-            FpsMon.Start(); Check("fps: nothing is started in a test", !FpsMon.Running);
+                FpsMon.Stop(); FpsMon.Pick(new SensorReading { Tick = Environment.TickCount, Apps = { sc } }, 7); Check("fps: off means off", !FpsMon.Running && FpsMon.Fps == 0 && !FpsMon.GotFrames);
+                FpsMon.Start(); Eq("fps: the program in front", pick(8, new[] { sc, other, mine }), "200 game.exe"); Eq("fps: else the last one while it presents", pick(5, new[] { other, mine }), "200 game.exe"); Eq("fps: Star Citizen goes before the last one", pick(5, new[] { other, sc }), "100 StarCitizen.exe");
+                Eq("fps: never our own window", pick(me, new[] { mine, sc }), "100 StarCitizen.exe"); Eq("fps: nothing presents any more", pick(5, new[] { mine }), "0 StarCitizen.exe"); Check("fps: no frames", !FpsMon.GotFrames);
+                SensorReading old = new SensorReading { Tick = unchecked(Environment.TickCount - 5000) }; old.Apps.Add(sc); FpsMon.Pick(old, 7); Check("fps: an old number isn't shown", FpsMon.Fps == 0 && !FpsMon.GotFrames);
+                pick(7, new[] { sc }); FpsMon.Pick(null, 7); Eq("fps: a missed second doesn't blank it", FpsMon.Fps, 100); FpsMon.Stop(); Check("fps: stopped", FpsMon.Fps == 0);
+            } finally { FpsMon.Stop(); }
+            string t = Path.Combine(root, "left-temp"), d = Path.Combine(root, "left-app"); Directory.CreateDirectory(t); Directory.CreateDirectory(d);
+            string csv = Path.Combine(t, "StarMaster-fps-1a2b3c4d.csv"), keep = Path.Combine(t, "other.csv"), pm = Path.Combine(d, "PresentMon.exe"), cfg = Path.Combine(d, "config.txt");
+            foreach (string f in new[] { csv, keep, pm, cfg }) File.WriteAllText(f, "x"); FpsMon.DropLeftovers(t, d); Check("fps: only our own leftovers go", !File.Exists(csv) && !File.Exists(pm) && File.Exists(keep) && File.Exists(cfg)); FpsMon.DropLeftovers(Path.Combine(t, "gone"), Path.Combine(d, "gone"));
+        }
+        static void TestSystemDlls() {
+            DefaultDllImportSearchPathsAttribute p = typeof(MainWindow).Assembly.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
+            Check("Windows DLLs come from System32 only", p != null && p.Paths == DllImportSearchPath.System32);
+            foreach (Type c in typeof(MainWindow).Assembly.GetTypes()) foreach (MethodInfo m in c.GetMethods(All | BindingFlags.DeclaredOnly)) {
+                DllImportAttribute i = m.GetCustomAttribute<DllImportAttribute>(); if (i == null) continue; DefaultDllImportSearchPathsAttribute own = m.GetCustomAttribute<DefaultDllImportSearchPathsAttribute>();
+                Check("no import of its own looks elsewhere: " + i.Value, i.Value.IndexOf('\\') < 0 && (own == null || own.Paths == DllImportSearchPath.System32));
+            }
         }
         // LibreHardwareMonitor's own objects need a driver and admin rights, so these stand in for them
         class Fake : System.Runtime.Remoting.Proxies.RealProxy {
@@ -735,7 +808,7 @@ namespace StarMaster {
                 SensorState.Ready = false; Eq("cpu: not ready", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50)), "-1/-1"); SensorState.Ready = true;
                 Eq("cpu: AMD", ReadCpu(Sensor("CCD1", SensorType.Temperature, 90), Sensor("Core (Tctl/Tdie)", SensorType.Temperature, 61.6f), Sensor("Package", SensorType.Power, 88.4f), Sensor("Core", SensorType.Power, 5)), "62/88"); Eq("cpu: Intel", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50), Sensor("Core #1", SensorType.Temperature, 60)), "50/-1");
                 Eq("cpu: else the hottest", ReadCpu(Sensor("Core #1", SensorType.Temperature, 40), Sensor("Core #2", SensorType.Temperature, 45), Sensor("CPU Package", SensorType.Temperature, null)), "45/-1"); Eq("cpu: 0 means no driver", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 0), Sensor("Package", SensorType.Power, 0)), "-1/-1"); Eq("cpu: nonsense is dropped", ReadCpu(Sensor("CPU Package", SensorType.Temperature, 500), Sensor("Package", SensorType.Power, 5000)), "-1/-1"); Eq("cpu: no sensors", ReadCpu(), "-1/-1"); Eq("cpu: an error is no reading", ReadCpu(null), "-1/-1");
-                object[] a = new object[2]; ReadCpu(Sensor("CPU Package", SensorType.Temperature, 50)); typeof(MainWindow).GetMethod("ReadCpuSensors", All).Invoke(null, a); Eq("cpu: the window's way in", a[0], 50); Set(typeof(CpuSensors), "cpu", null); int t, w; CpuSensors.Read(out t, out w); Eq("cpu: none", t, -1); Call(typeof(MainWindow), "CloseCpuSensors"); Check("cpu: closed", !SensorState.Ready);
+                Set(typeof(CpuSensors), "cpu", null); int t, w; CpuSensors.Read(out t, out w); Eq("cpu: none", t, -1); CpuSensors.Close(); Check("cpu: closed", !SensorState.Ready);
             } finally { SensorState.Ready = false; Set(typeof(CpuSensors), "cpu", null); }
         }
 
@@ -748,16 +821,41 @@ namespace StarMaster {
                 File.WriteAllText(hot, ""); Call(w.W, "TelRefresh"); Has("telemetry: half on", Txt(w.W, "telCfgLine"), "on for LIVE"); Check("telemetry: half on isn't on", !On(sw)); Seam.GameRunning = true; Up(sw2); Has("telemetry: not while the game runs", w.DialogText, "Close Star Citizen first"); Click(w.Card, "OK"); Eq("telemetry: untouched", File.ReadAllText(hot), ""); Seam.GameRunning = false;
                 Up(sw2); Has("telemetry: done, from Settings", w.DialogText, "Done for 2 channels"); Click(w.Card, "OK"); Up(sw2); Check("telemetry: off again", !Telemetry.CfgOn(File.ReadAllText(live)) && !Seam.TelemetryEnv && !On(sw));
                 File.WriteAllText(live, Telemetry.SetCfg("r_foo = 1\r\n", true)); File.SetAttributes(hot, FileAttributes.ReadOnly); try { Call(w.W, "TelPassMigrate"); Check("telemetry: older settings gain the passphrase", Telemetry.ReadPass(File.ReadAllText(live)) == pass); Up(sw); Has("telemetry: a read-only file", Txt(w.W, "telStatus"), "Couldn't change everything - HOTFIX: "); } finally { File.SetAttributes(hot, FileAttributes.Normal); }
-                Click(tel, "Open here"); Eq("screen: opens here", w.Opened.Last(), "http://localhost:8420/"); Border web = Switch(tel, "Web page"); Up(web); Eq("screen: saved", w.Conf("screen_on"), "1"); if (!Elevate.IsAdmin()) Has("screen: needs setup", Txt(w.W, "scrLine"), "Not running: needs StarMaster's one-time admin setup"); Check("screen: no server in a test", !SecondScreen.Running); Up(web); Eq("screen: off", Txt(w.W, "scrLine"), "Off"); Eq("screen: game data off", Txt(w.W, "scrGameLine"), "Game data: off");
+                Click(tel, "Open here"); Eq("screen: opens here", w.Opened.Last(), "http://localhost:8420/"); Border web = Switch(tel, "Web page"); SecondScreen.Error = SecondScreen.Why(new HttpListenerException(5)); Up(web); Eq("screen: saved", w.Conf("screen_on"), "1"); Eq("screen: started without admin rights", w.Starts, 1); Has("screen: needs setup", Txt(w.W, "scrLine"), "Not running: needs StarMaster's one-time setup (Overlay tab > CPU temp tile)"); Check("screen: no server in a test", !SecondScreen.Running); Up(web); Eq("screen: off", Txt(w.W, "scrLine"), "Off"); Eq("screen: game data off", Txt(w.W, "scrGameLine"), "Game data: off");
                 Call(w.W, "ScreenInit"); Has("screen: the page is there", SecondScreen.Page, "<html"); Has("screen: the editor too", SecondScreen.EditorPage, "<svg"); SecondScreen.Error = null;
             }
             using (World w = new World(game: false).Open()) { Call(w.W, "TelRefresh"); Eq("telemetry: no game", Txt(w.W, "telCfgLine"), "user.cfg: no channels found"); Eq("telemetry: no passphrase", Call(w.W, "TelPassForGame"), null); }
+        }
+        // which networks the second screen answers on, and starting it once the setup is done
+        static void TestScreenNetworks() {
+            Func<string, ScreenNets.Net> net = delegate (string id) { return new ScreenNets.Net { Adapter = "lan", Name = "Net | " + id, Id = id, Subnet = "192.168.86.0/24", Gateway = "192.168.86.1", Own = new List<IPAddress> { IPAddress.Parse("192.168.86.148") } }; };
+            Func<bool> tablet = delegate { return ScreenNets.May(IPAddress.Parse("192.168.86.20"), IPAddress.Parse("192.168.86.148")); }; Action<World> look = delegate (World w) { ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { foreach (ScreenNets.Net n in l) n.Id = w.Nets[0].Id; }; ScreenNets.Run(); Pump(); };
+            using (World w = new World("screen_on=1\r\n")) {   // from a version without the list
+                w.Nets.Add(net("home")); w.Open(); Call(w.W, "ScreenInit"); Eq("nets: starts at launch", w.Starts, 1); Eq("nets: nothing known yet", w.Conf("screen_nets"), null); look(w); Check("nets: the network of the update is allowed", tablet()); Until("nets: and saved", delegate { return w.Conf("screen_nets") == "net:home=Net _ home"; });
+                FrameworkElement row = F<FrameworkElement>(w.W, "scrNetRow"); Call(w.W, "ScreenRefresh"); Eq("nets: nothing to ask", row.Visibility, Visibility.Collapsed);
+                w.Nets[0] = net("hotel"); look(w); Check("nets: another network isn't", !tablet()); Call(w.W, "ScreenRefresh"); Eq("nets: the question shows", row.Visibility, Visibility.Visible); Eq("nets: with its name", Txt(w.W, "scrNetLine"), "The network \"Net | hotel\" isn't allowed yet: devices on it can't open the page.");
+                Click(row, "Allow this network"); Pump(); Check("nets: allowed", tablet()); Until("nets: allowed and saved", delegate { return w.Conf("screen_nets") == "net:home=Net _ home;net:hotel=Net _ hotel"; }); Eq("nets: the question is gone", row.Visibility, Visibility.Collapsed);
+                { string both = ScreenNets.Text; Call(w.W, "ScreenRefresh"); Border forget = (Border)typeof(MainWindow).GetField("scrForget", All).GetValue(w.W); Eq("nets: others can be forgotten", forget.Visibility, Visibility.Visible); Click((FrameworkElement)forget.Parent, "Forget other networks"); Pump(); Eq("nets: only this one is left", ScreenNets.Text, "net:hotel=Net _ hotel"); Call(w.W, "ScreenRefresh"); Eq("nets: nothing more to forget", forget.Visibility, Visibility.Collapsed); ScreenNets.Text = both; Call(w.W, "SaveConfig"); }
+                ScreenNets.Reset(); w.Reopen(); Check("nets: read back", ScreenNets.Text == "net:home=Net _ home;net:hotel=Net _ hotel"); w.Nets[0] = net("cafe"); look(w); Check("nets: only the first time by itself", !tablet());
+            }
+            using (World w = new World().Open()) {   // never used the second screen
+                w.Nets.Add(net("home")); Call(w.W, "ScreenInit"); look(w); Check("nets: off: nothing is allowed by itself", !tablet()); Eq("nets: off: not started", w.Starts, 0);
+                Up(Switch(F<DependencyObject>(w.W, "telPanel"), "Web page")); Until("nets: switched on: this network is allowed", delegate { Pump(); return tablet() && w.Conf("screen_nets") == "net:home=Net _ home"; });
+                // refused by Windows until the setup is done: tried again now and then, without a restart
+                Eq("retry: tried once", w.Starts, 1); for (int i = 0; i < 4; i++) Call(w.W, "ScreenRetry"); Eq("retry: every other time", w.Starts, 3); Check("retry: no game data for a page nobody can open", !Seam.Stream);
+                int port = SecondScreen.Port; string host = SecondScreen.Host; SecondScreen.tsAt = Environment.TickCount | 1; Random rnd = new Random();
+                try { MainWindow.ScreenStart = delegate { SecondScreen.Host = "localhost"; SecondScreen.Port = rnd.Next(20000, 45000); SecondScreen.Start(); }; for (int i = 0; i < 20 && !SecondScreen.Running; i++) Call(w.W, "ScreenRetry"); Check("retry: runs as soon as it may", SecondScreen.Running && Seam.Stream); Has("retry: and says so", Txt(w.W, "scrLine"), "Running on port "); }
+                finally { Up(Switch(F<DependencyObject>(w.W, "telPanel"), "Web page")); SecondScreen.Port = port; SecondScreen.Host = host; SecondScreen.tsAt = 0; }
+                Check("retry: off", !SecondScreen.Running && !Seam.Stream); int n = w.Starts; Call(w.W, "ScreenRetry"); Call(w.W, "ScreenRetry"); Eq("retry: not while it's off", w.Starts, n); SecondScreen.Error = null;
+            }
+            ScreenNets.Reset();
         }
         static void TestScreenButtons() {
             using (World w = new World().Open()) {
                 Func<string, object> press = delegate (string id) { return Call(w.W, "ScreenPress", id); }; Eq("button: unknown", press("nope"), "Unknown button"); Eq("button: the game isn't in front", press("gear"), "Star Citizen isn't the active window"); Eq("button: nothing sent", w.Pressed.Count, 0);
                 Seam.Process = "StarCitizen"; Eq("button: works", press("gear"), null); Eq("button: the player's own key", w.Pressed.Single(), "47"); Eq("button: with a modifier", press("lamp"), null); Eq("button: right Alt + L", w.Pressed.Last(), "A5+4C"); Has("button: no key", (string)press("doors"), "Doors has no key in the game"); File.WriteAllText(w.P("LIVE", Keybinds.Rel), Keybinds.SetKb(Maps, "lights_controller", "v_lights", "mwheel")); Has("button: a key we can't press", (string)press("lights"), "is bound to mwheel");
                 string k = (string)Call(w.W, "ScreenKeys"); Check("keys: JSON", JsonCheck.IsObject(k)); Has("keys: gear", k, "\"gear\":{\"k\":\"G\",\"ok\":true}"); Has("keys: doors", k, "\"doors\":{\"k\":\"\",\"ok\":false}");
+                object again = Call(w.W, "ScreenKeys"); Check("keys: the file is read once", ReferenceEquals(again, Call(w.W, "ScreenKeys"))); string binds = w.P("LIVE", Keybinds.Rel); File.WriteAllText(binds, Keybinds.SetKb(File.ReadAllText(binds), "seat_general", "v_toggle_landing_system", "f9")); File.SetLastWriteTimeUtc(binds, DateTime.UtcNow.AddMinutes(1)); Check("keys: and again when it changed", !ReferenceEquals(again, Call(w.W, "ScreenKeys"))); File.Delete(binds); Check("keys: no file, the defaults", JsonCheck.IsObject((string)Call(w.W, "ScreenKeys")));
                 Eq("names", Call(w.W, "ScreenNames", "GUN_S3_123456789,nope"), "{\"GUN_S3\":{\"n\":\"Big Gun\",\"s\":\"Gun\"}}"); File.Delete(w.P("LIVE", @"data\Localization\english\global.ini")); Eq("names: no file", Call(w.W, "ScreenNames", "GUN_S3"), "{}");
             }
         }

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 
@@ -17,8 +18,7 @@ namespace StarMaster {
     //   2. Line endings must survive a round trip, so a saved profile differs from its backup only
     //      where a bind changed. Every write preserves the ending the file already had.
     //
-    // Deliberately depends on nothing outside the framework and on no other StarMaster file, so
-    // it compiles into the test assembly too (build-installer.ps1 excludes BackupForm.cs there).
+    // UI-free: it compiles into the MCP program and the tests too.
     static class BindsServer {
         public const string ProfileName = "layout_ShadowHound.xml";
         // relative to a channel directory
@@ -145,6 +145,7 @@ namespace StarMaster {
             if (xml == null) return "nothing to write";
             if (xml.Length > MaxSaveBytes) return "profile too large";
             try {
+                Links.Check(path); Links.Check(path + ".tmp");
                 string existing = ReadFile(path);
                 string eol = existing == null ? "\r\n" : DetectEol(existing);
                 string outText = ToEol(xml, eol);
@@ -164,7 +165,7 @@ namespace StarMaster {
         public static string NotAProfile(string xml) {
             if (string.IsNullOrWhiteSpace(xml)) return "the profile is empty";
             try { return BindsCheck.Load(xml).DocumentElement.Name == "ActionMaps" ? null : "the profile is not a Star Citizen binding profile"; }
-            catch (System.Xml.XmlException ex) { return "the profile is damaged (" + ex.Message.TrimEnd('.', ' ') + ")"; }
+            catch (System.Xml.XmlException ex) { return "the profile is damaged (" + BindsCheck.Damage(ex) + ")"; }
         }
 
         // Save from the editor: keep the version being replaced, then write. The folder is not a git
@@ -242,7 +243,7 @@ namespace StarMaster {
         public static string AppliedPath(string channel) { return Path.Combine(Home(), ".applied", channel + ".xml"); }
         static void NoteApplied(string channel, string copy) {
             string f = AppliedPath(channel); if (channel == "iCloud" || File.Exists(f)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(f)); File.Copy(copy, f, false);
+            Links.Check(f); Directory.CreateDirectory(Path.GetDirectoryName(f)); File.Copy(copy, f, false);
         }
 
         // ---- status -----------------------------------------------------------------------
@@ -421,6 +422,7 @@ namespace StarMaster {
                 if (Path.IsPathRooted(relative) || Array.IndexOf(relative.Split('/'), "..") >= 0) return null;
                 string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
                 if (!full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) return null;
+                if (Links.Between(Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd('\\')), full) != null) return null;
                 return File.ReadAllBytes(full);
             } catch { return null; }   // a name Windows can't have, or a locked file
         }
@@ -438,6 +440,7 @@ namespace StarMaster {
         // lists and serves named files under photos\ and never interprets the name.
         public const string PhotosDirName = "photos";
         public const int MaxPhotoBytes = 12 * 1024 * 1024;   // a phone photo; generous
+        public const int MaxPhotos = 32;                     // one per stick
 
         public static string PhotosDir() {
             string r = Home();
@@ -498,6 +501,10 @@ namespace StarMaster {
             lock (photoLock) {
                 bool had = false;
                 try {
+                    Links.Check(path); Links.Check(tmp);
+                    HashSet<string> stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir)) stems.Add(Stem(f));
+                    if (stems.Count >= MaxPhotos && !stems.Contains(Stem(file))) return "there are already " + MaxPhotos + " photos. Remove one first";
                     Directory.CreateDirectory(dir);
                     had = File.Exists(path);
                     File.WriteAllBytes(tmp, bytes);
@@ -514,6 +521,11 @@ namespace StarMaster {
             return null;
         }
 
+        static string Stem(string f) {
+            string fn = Path.GetFileName(f); if (fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) fn = fn.Substring(0, fn.Length - 4);
+            return Path.GetFileNameWithoutExtension(fn);
+        }
+
         // Delete every file under dir whose stem is stem (any extension), except the one named
         // keep (null = none). A "<stem>.<ext>.tmp" left by a crash counts as that stem's file.
         // One file that cannot be deleted does not stop the others.
@@ -521,11 +533,10 @@ namespace StarMaster {
         static string DeletePhotoFiles(string dir, string stem, string keep) {
             StringBuilder failed = new StringBuilder();
             try {
+                Links.Check(dir);
                 foreach (string f in Directory.GetFiles(dir)) {
-                    string fn = Path.GetFileName(f);
-                    if (string.Equals(fn, keep, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) fn = fn.Substring(0, fn.Length - 4);
-                    if (string.Equals(Path.GetFileNameWithoutExtension(fn), stem, StringComparison.OrdinalIgnoreCase)) {
+                    if (string.Equals(Path.GetFileName(f), keep, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (string.Equals(Stem(f), stem, StringComparison.OrdinalIgnoreCase)) {
                         try { File.Delete(f); }
                         catch (Exception ex) { failed.Append(Path.GetFileName(f)).Append(" could not be deleted: ").Append(ex.Message.TrimEnd('.', ' ')).Append(". "); }
                     }
@@ -558,6 +569,7 @@ namespace StarMaster {
             Dictionary<string, DateTime> newest = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
             if (dir != null && Directory.Exists(dir)) {
                 try {
+                    Links.Check(dir);
                     foreach (string f in Directory.GetFiles(dir)) {
                         string fn = Path.GetFileName(f);
                         string ext = (Path.GetExtension(fn) ?? "").ToLowerInvariant();
@@ -599,5 +611,37 @@ namespace StarMaster {
             if (relative.Length == 0) return null;
             return FileUnder(dir, relative);
         }
+    }
+
+    // Junctions and symlinks. The folders a player picks (bindings, backups, Star Citizen) and everything above them may be links;
+    // inside the bindings and backups folders StarMaster makes everything itself, so a link there could only send its files elsewhere.
+    static class Links {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 4)]
+        struct FindData {
+            public uint Attributes; public long Created, Accessed, Written; public uint SizeHigh, SizeLow, Tag, Reserved;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)] public string Name;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 14)] public string Short;
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr FindFirstFileW(string name, out FindData d);
+        [DllImport("kernel32.dll")] static extern bool FindClose(IntPtr h);
+
+        // OneDrive's files are reparse points too, but not links: only the tag tells them apart
+        public static bool IsLink(string path) {
+            FindData d; IntPtr h = FindFirstFileW(path.TrimEnd('\\'), out d); if (h == new IntPtr(-1)) return false; FindClose(h);
+            return (d.Attributes & (uint)FileAttributes.ReparsePoint) != 0 && (d.Tag == 0xA0000003 || d.Tag == 0xA000000C);   // mount point, symlink
+        }
+        // The first link below root on the way to path (path included), or null
+        public static string Between(string root, string path) {
+            string r = Full(root), p = Full(path); if (!p.StartsWith(r, StringComparison.OrdinalIgnoreCase)) return null;
+            string at = r; foreach (string part in p.Substring(r.Length).Split(new[] { '\\' }, StringSplitOptions.RemoveEmptyEntries)) { at = Path.Combine(at, part); if (IsLink(at)) return at; }
+            return null;
+        }
+        static string Full(string p) { return Path.GetFullPath(p).TrimEnd('\\') + "\\"; }
+        // Throws when path is in the bindings or backups folder, but behind a link
+        public static void Check(string path) {
+            string root = null; foreach (string r in new[] { BindsServer.Home(), BindBackups.Dir() }) if (!string.IsNullOrEmpty(r) && Full(path).StartsWith(Full(r), StringComparison.OrdinalIgnoreCase) && (root == null || r.Length > root.Length)) root = r;
+            string l = root == null ? null : Between(root, path); if (l != null) throw new IOException(Say(l));
+        }
+        public static string Say(string link) { return link + " is a link to another place, so StarMaster leaves it alone"; }
     }
 }

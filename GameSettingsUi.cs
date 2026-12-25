@@ -300,7 +300,7 @@ namespace StarMaster {
                 try {
                     string app = ClaudeLink.DesktopExe();
                     if (app != null) { Elevate.RunAsUser(app, "\"" + ext + "\"", "Add StarMaster to Claude.lnk"); say("Claude is opening. Press Install when it asks.", true); return; }
-                    System.Diagnostics.Process.Start("explorer.exe", "/select,\"" + ext + "\""); say("Couldn't find the Claude desktop app. If you have it, open its Settings \u203a Desktop app \u203a Extensions and drag StarMaster.mcpb in.", false);
+                    System.Diagnostics.Process.Start(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "/select,\"" + ext + "\""); say("Couldn't find the Claude desktop app. If you have it, open its Settings \u203a Desktop app \u203a Extensions and drag StarMaster.mcpb in.", false);
                 } catch (Exception ex) { say("Could not open Claude: " + ex.Message, false); }
             });
             Border copy = Btn("Copy the command", Ui.Card2, Ui.Text, false, delegate {
@@ -454,26 +454,37 @@ namespace StarMaster {
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 22, 0, 18) });
             s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
-                Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or your home network). The page fits the screen without scrolling." });
+                Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or a network you allow). The page fits the screen without scrolling." });
             Grid sr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
             sr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); sr.ColumnDefinitions.Add(new ColumnDefinition());
             sr.Children.Add(new TextBlock { Text = "Web page", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Border st = Toggle(screenOn, delegate (bool v) { screenOn = v; ScreenApply(); SaveConfig(); }, out screenSet); st.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(st, 1);
+            Border st = Toggle(screenOn, delegate (bool v) { screenOn = v; if (v) ScreenNets.AllowCurrent(); ScreenApply(); SaveConfig(); }, out screenSet); st.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(st, 1);
             sr.Children.Add(st); s.Children.Add(sr);
             StackPanel info = new StackPanel { Margin = new Thickness(150, 12, 0, 0) };
             info.Children.Add(StatusLine(out scrDot, out scrLine)); scrLine.MaxWidth = 560;
             info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
+            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(12, 0, 0, 0);
+            scrNetRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+            scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = 11.5, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            scrNetRow.Children.Add(scrNetLine); scrNetRow.Children.Add(allow); info.Children.Add(scrNetRow);
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/"); });
             open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
+            scrForget = Btn("Forget other networks", Ui.Card2, Ui.Text, false, delegate { ScreenNets.ForgetOthers(); }); scrForget.Padding = new Thickness(12, 5, 12, 5); scrForget.Margin = new Thickness(8, 0, 0, 0); scrForget.Visibility = Visibility.Collapsed;
+            scrForget.ToolTip = "Networks you allowed before and aren't on now can't open the page any more, until you allow them again."; codeRow.Children.Add(scrForget);
+            if (RunningFromInstallDir()) {   // the way back when a part of the setup failed, e.g. the firewall rule
+                Border again = Btn("Run setup again", Ui.Card2, Ui.Text, false, delegate { SetupSensors(); }); again.Padding = new Thickness(12, 5, 12, 5); again.Margin = new Thickness(8, 0, 0, 0);
+                again.ToolTip = "One Windows prompt: the sensor service, port 8420 and the firewall rule are put in place again."; codeRow.Children.Add(again);
+            }
             info.Children.Add(codeRow);
             s.Children.Add(info);
             card.Child = s; return card;
         }
 
         // ---------- second screen (v106) ----------
-        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr;
+        bool screenOn; Action<bool> screenSet; TextBlock scrLine, scrGameLine; Border scrDot, scrGameDot; StackPanel scrAddr, scrNetRow; TextBlock scrNetLine; Border scrForget; ScreenNets.Net scrNet; int screenTries;
+        internal static Action ScreenStart = SecondScreen.Start;   // tests replace it: they never open the real port
         // v119: a Controls button on the second screen (runs on the web server's worker thread). Presses the action's key
         // only while Star Citizen is the active window; the key is the player's own bind from that game's actionmaps.xml.
         // Returns null when pressed, else a short reason the page shows.
@@ -504,7 +515,7 @@ namespace StarMaster {
         string ScreenDir() {
             string dir = null;
             try { string gx = Seam.Headless ? null : ProcPath.Game(); if (gx != null) dir = Path.GetDirectoryName(Path.GetDirectoryName(gx)); } catch { }
-            if (dir == null) { try { string root = (string)Dispatcher.Invoke(new Func<string>(delegate { return scRoot.Text.Trim(); })); dir = Path.Combine(root, "LIVE"); } catch { } }
+            if (dir == null) { try { dir = Path.Combine(scRootNow, "LIVE"); } catch { } }
             return dir;
         }
         static readonly object namesLock = new object(); static string namesPath; static DateTime namesStamp; static Dictionary<string, string> namesMap;
@@ -535,9 +546,17 @@ namespace StarMaster {
             }
             return sb.Append('}').ToString();
         }
+        // every open page asks twice a minute: the binds are only read again when their file has changed
+        static readonly object keysLock = new object(); static string keysOf, keysJson;
         string ScreenKeys() {
-            string dir = ScreenDir();
-            string xml = null; try { if (dir != null) xml = File.ReadAllText(Path.Combine(dir, Keybinds.Rel)); } catch { }
+            string dir = ScreenDir(), xml = null;
+            lock (keysLock) {
+                string of = "";
+                try { if (dir != null) { FileInfo f = new FileInfo(Path.Combine(dir, Keybinds.Rel)); if (f.Exists) { of = f.FullName + "|" + f.LastWriteTimeUtc.Ticks + "|" + f.Length; if (of == keysOf) return keysJson; xml = File.ReadAllText(f.FullName); } } } catch { of = ""; }
+                string json = KeysJson(xml); keysOf = of == "" ? null : of; keysJson = json; return json;
+            }
+        }
+        static string KeysJson(string xml) {
             System.Text.StringBuilder sb = new System.Text.StringBuilder("{");
             foreach (RemoteAction a in RemoteKeys.Catalog) {
                 string key = RemoteKeys.KeyFor(a, xml);
@@ -552,23 +571,20 @@ namespace StarMaster {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
             try { SecondScreen.EditorPage = BindsEdit.Page(Embedded("StarMaster.Editor.html"), Embedded("StarMaster.StickLeft.svg"), Embedded("StarMaster.StickRight.svg")); } catch { }
             SecondScreen.Version = Version;
+            // only someone who already uses the second screen gets the network this PC is on allowed without asking
+            if (!screenOn && ScreenNets.Text == null) ScreenNets.Text = "";
+            ScreenNets.Changed = delegate { Dispatcher.BeginInvoke(new Action(delegate { SaveConfig(); ScreenRefresh(); })); };
             ScreenApply();
         }
         void ScreenApply() {
-            if (screenOn) {
-                // listening on the network needs a firewall rule, which needs admin - the installed copy normally runs elevated
-                if (!Elevate.IsAdmin()) { SecondScreen.Error = "needs StarMaster's one-time admin setup (Overlay tab > CPU temp tile)"; ScreenRefresh(); return; }
-                if (Seam.Headless) return;
-                // the rule must exist BEFORE we listen, or Windows shows its "allow this app?" prompt
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                    SecondScreen.AllowFirewall();
-                    Dispatcher.BeginInvoke(new Action(delegate {
-                        if (!screenOn) return;
-                        SecondScreen.Start(); GrpcStream.Start(); ScreenRefresh();
-                    }));
-                });
-            } else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) Stream(false); }   // v146: voice alerts read the same stream
+            if (screenOn) { ScreenStart(); if (SecondScreen.Running) Stream(true); }
+            else { SecondScreen.Stop(); if (!voiceOn && !SpawnWanted) Stream(false); }   // v146: voice alerts read the same stream
             ScreenRefresh();
+        }
+        // every 3 s: a server that couldn't start is tried again now and then, so it runs as soon as the one-time setup is done
+        void ScreenRetry() {
+            if (!screenOn || SecondScreen.Running || ++screenTries % 2 != 0) return;
+            ScreenStart(); if (SecondScreen.Running) Stream(true); ScreenRefresh();
         }
         void ScreenRefresh() {
             if (scrLine == null) return;
@@ -578,6 +594,10 @@ namespace StarMaster {
             else { scrDot.Background = Ui.Crit; scrLine.Text = "Not running: " + (SecondScreen.Error ?? "unknown error"); }
             scrGameDot.Background = !screenOn ? Ui.Faint : LiveState.Connected ? Ui.Good : Ui.Warn;
             scrGameLine.Text = "Game data: " + (!screenOn ? "off" : LiveState.Connected ? "live" : LiveState.Status);
+            if (screenOn && SecondScreen.Running) ScreenNets.Look();
+            scrNet = screenOn ? ScreenNets.Blocked() : null; scrNetRow.Visibility = scrNet == null ? Visibility.Collapsed : Visibility.Visible;
+            if (scrNet != null) scrNetLine.Text = "The network \"" + scrNet.Name + "\" isn't allowed yet: devices on it can't open the page.";
+            scrForget.Visibility = screenOn && ScreenNets.Others > 0 ? Visibility.Visible : Visibility.Collapsed;
             scrAddr.Children.Clear();
             if (screenOn && SecondScreen.Running)
                 foreach (string a in SecondScreen.Addresses()) {
@@ -663,6 +683,7 @@ namespace StarMaster {
             // closes (it writes its own files on exit), and once a minute while it stays closed
             visorAutoTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(3) };
             visorAutoTimer.Tick += delegate {
+                ScreenRetry();
                 if (ScRunning()) { autoClosedTicks = 0; return; }
                 autoClosedTicks++;
                 if (autoClosedTicks == 2 || autoClosedTicks % 20 == 0) VisorAutoBind();

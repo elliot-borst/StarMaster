@@ -11,7 +11,8 @@
 # Code signing (v96): StarMaster.exe, the setup and the uninstaller are signed with the Certum
 # "Open Source Developer Elliot Borst" certificate and timestamped. Its key lives in Certum's cloud,
 # so SimplySign Desktop must be running and logged in (phone code) - the build fails otherwise.
-# -Unsigned builds without signing (local testing only; never release an unsigned build).
+# -Unsigned builds without signing (local testing only; never release an unsigned build). Its one-time setup refuses
+# to install the sensor service: the service runs with full rights, so an unsigned one is never accepted.
 param([switch]$WithEditor, [switch]$Unsigned)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot   # csc/ISCC args below are repo-relative
@@ -62,10 +63,14 @@ $csc = "$fw\csc.exe"
 & $csc /nologo /target:winexe /win32icon:StarMaster.ico /win32manifest:app.manifest /out:StarMaster.exe `
     /reference:"$fw\WPF\PresentationFramework.dll" /reference:"$fw\WPF\PresentationCore.dll" /reference:"$fw\WPF\WindowsBase.dll" `
     /reference:"$fw\System.Xaml.dll" /reference:System.Core.dll /reference:System.Web.Extensions.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
-    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll /reference:lib\LibreHardwareMonitorLib.dll `
-    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs Sensors.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindBackups.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs BindsChange.cs BindLog.cs ClaudeLink.cs JsonCheck.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-left.svg,StarMaster.StickLeft.svg /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-right.svg,StarMaster.StickRight.svg
+    /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll `
+    StarMaster.cs BackupForm.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs ServiceInfo.cs SensorLink.cs ServiceSetup.cs GameSettings.cs GameSettingsUi.cs LiveTelemetry.cs BindsServer.cs BindBackups.cs BindsCheck.cs BindsGame.cs BindsTools.cs BindsEdit.cs BindsChange.cs BindLog.cs ClaudeLink.cs JsonCheck.cs VoiceAlerts.cs VoiceAudio.cs VoiceAlertsUi.cs /resource:web\second-screen.html,StarMaster.SecondScreen.html /resource:web\editor.html,StarMaster.Editor.html /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-left.svg,StarMaster.StickLeft.svg /resource:web\sticks\vkb-gladiator-nxt-evo-space-combat-edition-premium-right.svg,StarMaster.StickRight.svg
 if ($LASTEXITCODE -ne 0) { throw 'csc failed' }
 if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'StarMaster.exe') }   # before ISCC embeds it
+
+# ---- the sensor service (v229) ----
+& (Join-Path $PSScriptRoot 'tests\build-service.ps1')
+if (-not $Unsigned) { Sign-File (Join-Path $PSScriptRoot 'dist\StarMasterService.exe') }
 
 # ---- the MCP server Claude starts (v201) + its Claude extension, a zip whose manifest runs the installed copy ----
 New-Item -ItemType Directory -Force (Join-Path $PSScriptRoot 'dist') | Out-Null
@@ -89,7 +94,7 @@ try {
 } finally { $zip.Dispose() }
 
 # ---- tests (dependency-free runner; a failure stops the release build) ----
-& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs BackupForm.cs TestsVoice.cs TestsFiles.cs TestsSecurity.cs TestsServer.cs Tests.cs
+& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs ServiceInfo.cs SensorLink.cs SensorServer.cs ServiceSetup.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs BackupForm.cs TestsVoice.cs TestsFiles.cs TestsService.cs TestsSetup.cs TestsSecurity.cs TestsServer.cs Tests.cs
 if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
@@ -136,7 +141,7 @@ if (-not $Unsigned) {
     & $signtool verify /pa (Join-Path $PSScriptRoot 'dist\StarMaster-Setup.exe') | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'setup signature did not verify' }
     # and the check every installed copy runs on an update must accept it, or nobody would ever get this release
-    & (Join-Path $PSScriptRoot 'tests\signature.ps1') -Checker (Join-Path $PSScriptRoot 'StarMaster.exe') -Files (Join-Path $PSScriptRoot 'StarMaster.exe'), (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe'), (Join-Path $PSScriptRoot 'dist\StarMaster-Setup.exe')
+    & (Join-Path $PSScriptRoot 'tests\signature.ps1') -Checker (Join-Path $PSScriptRoot 'StarMaster.exe') -Files (Join-Path $PSScriptRoot 'StarMaster.exe'), (Join-Path $PSScriptRoot 'dist\StarMasterMcp.exe'), (Join-Path $PSScriptRoot 'dist\StarMasterService.exe'), (Join-Path $PSScriptRoot 'dist\StarMaster-Setup.exe') -Service (Join-Path $PSScriptRoot 'dist\StarMasterService.exe')
 }
 
 # NOT copied to dist for release - the installer already embeds it (v74, installer-only).
@@ -144,4 +149,5 @@ if (-not $Unsigned) {
 Remove-Item (Join-Path $PSScriptRoot 'dist\StarMaster.exe') -Force -ErrorAction SilentlyContinue   # sweep a portable left by an older build
 
 Write-Host "Done: dist\StarMaster-Setup.exe (v$version)"
+if ($Unsigned) { Write-Host 'UNSIGNED test build: its Set up will refuse to install the sensor service (CPU temperature, FPS), as it should. Never release it.' }
 Write-Host "Release: gh release create v$version dist\StarMaster-Setup.exe --title `"StarMaster v$version`" --notes `"...`""

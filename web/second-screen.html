@@ -915,6 +915,8 @@ const untilRead = wait => readLayouts().catch(() => { if (designing && !$("dzBar
 let vpPanels = {}, vpEnums = {}, vpSchema = null, vpLast = null;
 const VP_SIZES = { S: [4, 9], M: [8, 9], L: [16, 9], XL: [32, 9] };
 const vpId = s => String(s || "").toLowerCase().replace(/[^a-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+const VP_TEXT = ["type", "bind", "label", "title", "note", "text", "format", "unit", "field", "value_field", "dim_field", "total", "role", "align", "style", "op"];   // plain text only: anything else there would stop the page
+const vpPlain = v => ["string", "number", "boolean"].includes(typeof v) ? v : undefined;
 // a panel.json (format 3, or the older 2 / 1 with boxes in "panels") -> what we keep
 function vpClean(p, from) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
@@ -922,22 +924,30 @@ function vpClean(p, from) {
   const old = (p.format || 0) < 3 && Array.isArray(p.panels);
   let size = p.size; if (typeof size === "string") size = VP_SIZES[size]; else if (Array.isArray(size) && (p.format || 0) < 2) size = size.map(n => n / 12);
   const strip = w => { if (!w || typeof w !== "object") return null; const o = {};
-    for (const k of Object.keys(w)) if (!["tap", "guard", "icons", "images", "icon", "figure", "parts"].includes(k)) o[k] = w[k];
+    for (const k of Object.keys(w)) if (!["tap", "guard", "icons", "images", "icon", "figure", "parts"].includes(k) && !(VP_TEXT.includes(k) && vpPlain(w[k]) === undefined)) o[k] = w[k];
     if (Array.isArray(o.widgets)) o.widgets = o.widgets.map(strip).filter(Boolean);
     if (o.then) o.then = strip(o.then); if (o.else) o.else = strip(o.else); return o; };
   const box = old && p.panels.length === 1 && (!p.panels[0].rect || p.panels[0].rect.join() === "0,0,1,1") ? p.panels[0] : null;
-  const out = { name: String(p.name || p.title || (box && box.title) || p.id || "Panel").slice(0, 60), title: box ? box.title : p.title, note: box ? box.note : p.note,
-    size: Array.isArray(size) && size.length === 2 && size.every(n => n > 0) ? size : [16, 9], needs: typeof p.needs === "string" ? p.needs : "", idle: p.idle,
+  const out = { name: String(vpPlain(p.name) || vpPlain(p.title) || (box && vpPlain(box.title)) || vpPlain(p.id) || "Panel").slice(0, 60), title: vpPlain(box ? box.title : p.title), note: vpPlain(box ? box.note : p.note),
+    size: Array.isArray(size) && size.length === 2 && size.every(n => n > 0) ? size : [16, 9], needs: typeof p.needs === "string" ? p.needs : "", idle: vpPlain(p.idle),
     widgets: (box ? box.widgets || [] : old ? p.panels.map(frameOf) : p.widgets || []).map(strip).filter(Boolean),
-    author: p.author || (from && from.author) || "", license: p.license || (from && from.license) || "", from: from && from.name || "" };
+    author: vpPlain(p.author) || (from && vpPlain(from.author)) || "", license: vpPlain(p.license) || (from && vpPlain(from.license)) || "", from: from && vpPlain(from.name) || "" };
   const json = JSON.stringify(out); return json.length > 60000 ? null : out;
 }
-// zip reader (stored + deflate; DecompressionStream does the inflating)
+// zip reader (stored + deflate; DecompressionStream does the inflating). A small file can unpack to gigabytes, so it stops at a limit
+// while unpacking; a panel is a few KB (more than 60000 characters is never kept)
+const VP_MAX = 1e6, VP_ALL = 8e6;
+async function vpInflate(raw, max) {
+  const rd = new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader(), parts = []; let n = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; n += value.length; if (n > max) { rd.cancel().catch(() => {}); return null; } parts.push(value); }
+  const out = new Uint8Array(n); let at = 0; parts.forEach(b => { out.set(b, at); at += b.length; }); return out;
+}
 async function vpUnzip(buf) {
   const v = new DataView(buf), u8 = new Uint8Array(buf), files = {};
   let e = -1; for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 66000); i--) if (v.getUint32(i, true) === 0x06054b50) { e = i; break; }
   if (e < 0) throw new Error("not a .vmfd (zip) file");
   let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  let total = 0;
   for (let k = 0; k < n && k < 2000; k++) {
     if (v.getUint32(p, true) !== 0x02014b50) break;
     const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
@@ -946,8 +956,9 @@ async function vpUnzip(buf) {
     const d0 = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = u8.subarray(d0, d0 + csize);
     let data;
     if (method === 0) data = raw;
-    else if (method === 8) data = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    else if (method === 8) data = await vpInflate(raw, VP_MAX);
     else continue;
+    if (!data || data.length > VP_MAX || (total += data.length) > VP_ALL) throw new Error("that file is too big");
     files[name.replace(/^\/+/, "")] = new TextDecoder().decode(data);
   }
   return files;
@@ -1105,21 +1116,24 @@ function vpEl(w, parent) {
 function vpBuild() {
   stash.querySelectorAll(".card.vp").forEach(c => { if (!c.parentNode || c.parentNode === stash) c.remove(); });
   document.querySelectorAll(".card.vp").forEach(c => c.remove());
-  Object.keys(vpPanels).forEach(id => { const p = vpPanels[id];
-    const c = mk("section", "card vp"); c.id = "x_" + id; c.title = p.name + (p.author ? " - by " + p.author : "") + (p.license ? " (" + p.license + ")" : "");
-    const h = mk("h2", "", c); h.append(p.title || p.title === "" ? "" : p.name); const sub = mk("span", "sub", h);
-    const body = mk("div", "vpbody", c), band = mk("div", "vpidle hidden", c);
-    const ups = p.widgets.slice(0, 80).map(w => vpEl(w, body));
-    c._vp = d => { if (p.title) h.firstChild.textContent = vpText(d, p.title); sub.textContent = p.note ? vpText(d, p.note) : "";
-      const need = p.needs ? vpGet(d, p.needs).v : true, missing = !d || !d.connected || need == null || need === false;
-      band.textContent = p.idle || ""; band.classList.toggle("hidden", !(missing && p.idle)); ups.forEach(u => { try { u(d || {}); } catch (e) {} }); };
-    stash.appendChild(c); c._vp(vpLast); });
+  Object.keys(vpPanels).forEach(id => { try { vpCard(id, vpPanels[id]); } catch (e) {} });   // a panel that can't be drawn is left out; the page and the others go on
 }
+function vpCard(id, p) {
+  const c = mk("section", "card vp"); c.id = "x_" + id; c.title = p.name + (p.author ? " - by " + p.author : "") + (p.license ? " (" + p.license + ")" : "");
+  const h = mk("h2", "", c); h.append(p.title || p.title === "" ? "" : p.name); const sub = mk("span", "sub", h);
+  const body = mk("div", "vpbody", c), band = mk("div", "vpidle hidden", c);
+  const ups = p.widgets.slice(0, 80).map(w => vpEl(w, body));
+  c._vp = d => { if (p.title) h.firstChild.textContent = vpText(d, p.title); sub.textContent = p.note ? vpText(d, p.note) : "";
+    const need = p.needs ? vpGet(d, p.needs).v : true, missing = !d || !d.connected || need == null || need === false;
+    band.textContent = p.idle || ""; band.classList.toggle("hidden", !(missing && p.idle)); ups.forEach(u => { try { u(d || {}); } catch (e) {} }); };
+  stash.appendChild(c); vpDraw(c, vpLast);
+}
+function vpDraw(c, d) { try { if (c._vp) c._vp(d); } catch (e) {} }
 function vpRender(d) {
   vpLast = d;
   if (d && d.schema !== vpSchema && location.protocol.startsWith("http")) { vpSchema = d.schema;
     fetch("api/enums", { cache: "no-store" }).then(r => r.ok ? r.json() : {}).then(o => { vpEnums = o && typeof o === "object" ? o : {}; }).catch(() => {}); }
-  document.querySelectorAll(".card.vp").forEach(c => { if (c._vp) c._vp(d); });
+  document.querySelectorAll(".card.vp").forEach(c => vpDraw(c, d));
 }
 
 function startDesign() {

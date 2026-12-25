@@ -16,6 +16,7 @@ namespace StarMaster {
 
         static readonly object cacheLock = new object();
         static readonly Dictionary<string, BindGame> cache = new Dictionary<string, BindGame>();
+        static readonly BindsCheck.Failures failed = new BindsCheck.Failures();
 
         // ---- files --------------------------------------------------------------------------
         static string Root() {
@@ -46,12 +47,14 @@ namespace StarMaster {
             string key = f.FullName + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks + "|" + (own ? File.GetLastWriteTimeUtc(loose).Ticks : 0);
             lock (cacheLock) {
                 BindGame g; if (cache.TryGetValue(key, out g)) return g;
+                string why = failed.Get(key);
                 g = new BindGame(); g.Channel = channel; g.Dir = dir; g.Version = BindsCheck.VersionOf(dir);
-                try {
+                if (why == null) try {
                     Dictionary<string, byte[]> got = BindsCheck.UnpackAll(f.FullName, own ? new[] { BindsCheck.Wanted } : new[] { BindsCheck.Wanted, Names });
                     g.ReadProfile(got[BindsCheck.Wanted]);
                     g.ReadNames(own ? File.ReadAllText(loose) : Encoding.UTF8.GetString(got[Names]));
-                } catch (Exception ex) { throw new ToolError(channel + ": the game's action list could not be read (" + ex.Message.TrimEnd('.') + ")."); }
+                } catch (Exception ex) { why = failed.Add(key, ex); }
+                if (why != null) throw new ToolError(channel + ": the game's action list could not be read (" + why + ").");
                 cache[key] = g; return g;
             }
         }
@@ -61,7 +64,7 @@ namespace StarMaster {
             string xml = BindsServer.ReadFile(f); if (xml == null) throw new ToolError(f + " could not be read.");
             return Read(xml, g, f);
         }
-        internal static PlayerBinds Read(string xml, BindGame g, string from) { try { return PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError(from + " is damaged: " + ex.Message); } }
+        internal static PlayerBinds Read(string xml, BindGame g, string from) { try { return PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError(from + " is damaged: " + BindsCheck.Damage(ex) + "."); } }
 
         // ---- for changing binds (BindsChange.cs)
         internal static string Name(BindGame g, BindAction a) { return Title(a) + " (" + g.SectionLabel(a.Section) + ")"; }
@@ -74,7 +77,7 @@ namespace StarMaster {
         internal static List<string> NewClashes(BindGame g, PlayerBinds before, PlayerBinds after) { HashSet<string> had = new HashSet<string>(AllClashes(g, before)); List<string> l = AllClashes(g, after); l.RemoveAll(had.Contains); return l; }
         static List<string> AllClashes(BindGame g, PlayerBinds p) {
             Dictionary<string, List<LiveBind>> by = new Dictionary<string, List<LiveBind>>(); foreach (LiveBind b in p.Binds) { List<LiveBind> l; if (!by.TryGetValue(b.In.Key, out l)) by[b.In.Key] = l = new List<LiveBind>(); l.Add(b); }
-            List<string> all = new List<string>(); foreach (List<LiveBind> l in by.Values) all.AddRange(Clashes(g, l)); return all;
+            List<string> all = new List<string>(); foreach (List<LiveBind> l in by.Values) if (all.Count < BindRules.MaxClashes) all.AddRange(Clashes(g, l)); return all;
         }
         // One exact input as the game writes it, or an error: a bind is never saved on a guess
         internal static string Exact(BindGame g, PlayerBinds p, string text) {
@@ -146,6 +149,7 @@ namespace StarMaster {
 
         // "js2 button 3", "JS2_BTN_3", "button 3 on joystick 2", "left alt + t", "alt+t" (either side), "mouse wheel up"; without a device "button3" means any stick
         static void Split(string text, out string dev, out int inst, out string[] parts) {
+            if ((text ?? "").Length > 200) throw new ToolError("That is too long to be an input. " + Examples);
             string s = Regex.Replace((text ?? "").Trim().ToLowerInvariant(), @"\s+", " ");
             s = Regex.Replace(s, @"^(.+?) on (?:the )?(?:js|joystick|stick) ?(\d+)$", "js$2 $1");
             Match m = Regex.Match(s, @"^(?:(joystick|stick|js|keyboard|kb|mo|gamepad|gp)\s*(\d+)?(?:[\s_:]+|$|(?=button|btn|hat)))?(.*)$");
@@ -203,7 +207,7 @@ namespace StarMaster {
 
         static List<string> Clashes(BindGame g, List<LiveBind> binds) {
             List<string> l = new List<string>(); HashSet<string> seen = new HashSet<string>();
-            for (int i = 0; i < binds.Count; i++) for (int j = i + 1; j < binds.Count; j++) {
+            for (int i = 0; i < binds.Count; i++) for (int j = i + 1; j < binds.Count && l.Count < BindRules.MaxClashes; j++) {
                 LiveBind x = binds[i], y = binds[j]; string mode = BindRules.Clash(g, x, y); if (mode == null) continue;
                 string a = x.Action.Name, b = y.Action.Name;
                 if (!seen.Add(x.In.Key + "|" + (string.CompareOrdinal(a, b) < 0 ? a + "|" + b : b + "|" + a))) continue;   // the same pair again in another section
@@ -226,10 +230,11 @@ namespace StarMaster {
                 l.Add(b); if (!b.IsDefault) own.Add(b);
             }
             List<string> clash = new List<string>(), dead = new List<string>();
-            int inputs = 0; foreach (string k in order) { List<string> c = Clashes(g, by[k]); if (c.Count > 0) inputs++; clash.AddRange(c); }
+            int inputs = 0; foreach (string k in order) { if (clash.Count >= BindRules.MaxClashes) break; List<string> c = Clashes(g, by[k]); if (c.Count > 0) inputs++; clash.AddRange(c); }
+            HashSet<string> set = new HashSet<string>(); foreach (LiveBind b in own) set.Add(b.Action.Name);
+            Dictionary<string, List<string>> where = new Dictionary<string, List<string>>(); foreach (BindAction a in g.Actions) { List<string> l; if (!where.TryGetValue(a.Name, out l)) where[a.Name] = l = new List<string>(); l.Add(a.Section); }
             foreach (string[] d in p.Dead) {
-                List<string> now = new List<string>(); bool bound = false;   // an old entry is fine when the current one is bound too
-                foreach (BindAction a in g.Actions) if (a.Name == d[1]) { now.Add(a.Section); foreach (LiveBind b in own) if (b.Action == a) bound = true; }
+                List<string> now; if (!where.TryGetValue(d[1], out now)) now = new List<string>(); bool bound = set.Contains(d[1]);   // an old entry is fine when the current one is bound too
                 if (!bound) dead.Add("- " + d[2] + ": " + d[1] + " is saved in " + d[0] + ", but this version " + (now.Count == 0 ? "has no such action." : "has it in " + string.Join(" and ", now.ToArray()) + "."));
             }
             return Head(g, p) + (clash.Count == 0 ? "No clashes found: no press does two different things at once.\n" : clash.Count + (clash.Count == 1 ? " clash" : " clashes") + " on " + inputs + (inputs == 1 ? " input" : " inputs") + ", where one press does two different things:\n" + Cap(clash, 80, "Ask about one input with what_does_input_do."))
@@ -262,7 +267,7 @@ namespace StarMaster {
             foreach (LiveBind b in p.Binds) {
                 if (b.In.Dev != "js") continue;
                 HashSet<int> u; if (!used.TryGetValue(b.In.Inst, out u)) { if (b.IsDefault) continue; used[b.In.Inst] = u = new HashSet<int>(); }   // js1 defaults alone don't mean there is a stick
-                foreach (Match m in Regex.Matches(b.In.Input, @"button(\d+)")) u.Add(int.Parse(m.Groups[1].Value));
+                int no; foreach (Match m in Regex.Matches(b.In.Input, @"button(\d+)")) if (int.TryParse(m.Groups[1].Value, out no) && no >= 1 && no <= 128) u.Add(no);
             }
             StringBuilder sb = new StringBuilder();
             foreach (KeyValuePair<int, HashSet<int>> kv in used) {

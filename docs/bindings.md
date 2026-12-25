@@ -47,7 +47,7 @@ Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound
 doesn't list; Save to game doesn't.
 
 **Backups**: every file is copied before it is changed, into `Documents\StarMaster\Backups\Bindings` or the folder chosen
-on the Bindings tab. The newest 50 of each kind are kept. **Restore** there puts one back.
+on the Bindings tab. The newest 50 of each kind are kept, and older ones for at least 30 days while there is room (then one a day). **Restore** there puts one back.
 
 There are two files per channel, and mixing them up causes most false alarms:
 

@@ -124,6 +124,15 @@ test('Arrange', async (p, m, t) => {
   await open(p, m); await choose(p, 'Device', 's2'); t.eq([await col('a2'), await p.run(() => document.querySelector('.box[data-g=b1] header').textContent)], [1, 'Panic <b>button'], 'kept after a reload'); await p.click('#tools button', 'Arrange'); await p.click('#hint button', 'Put back'); await p.click('#ov button', 'Put back'); await p.until('the starting places', () => !document.querySelector('.stick.placed')); d = await waitSent(9); t.eq([await col('a2'), d], [0, { '231d:0200': { names: { b1: 'Panic <b>button' } } }], 'put back, names kept');
 });
 
+test('odd values in what was kept', async (p, m, t) => {
+  m.editor.profile['player:toggle_flashlight'] = { js: ['js2_constructor'] }; m.editor.game['player:toggle_flashlight'] = { js: ['js2_constructor'] };
+  m.editor.devices = { '231d:0200': { art: 2, box: { a2: [7, 10], a4: ['x', {}], b1: [1, 40], c1: null, d1: [0, 1e300] }, at: { a2: 5, a4: [null, 'x'], b1: [.5, .5] }, side: { a2: 'x" onload="', b1: 'top' }, names: { b1: 'Panic', a2: { x: 1 }, a4: 'x'.repeat(5000) }, pic: 'x' }, '231d:0201': 5, 'stick-3': null };
+  await open(p, m); await choose(p, 'Device', 's2'); await p.click('#top .seg button', 'Everything'); await p.until('the drawing', () => document.querySelector('.stick.placed .wires path'));
+  t.eq(await p.run(() => ({ ...devs['231d:0200'], side: { ...devs['231d:0200'].side } })), { art: 2, pic: 0, at: { b1: [.5, .5] }, box: { b1: [1, 40] }, side: { b1: 'top' }, names: { b1: 'Panic' } }, 'only what can be drawn is used');
+  t.eq([await p.run(() => document.querySelector('.box[data-g=b1] header').textContent), await key(p, 'js2_constructor'), await p.run(() => document.querySelector('.key[data-key=js2_constructor] b').textContent)], ['Panic', 'Flashlight', 'constructor'], 'the good ones still count, and a button with an odd name is drawn'); t.eq(await p.run(fit), [], 'it fits');
+  await p.click('#tools button', 'Arrange'); await p.click('.box[data-g=b1] .sides button', 'left'); await p.until('the new side', () => devs['231d:0200'].side.b1 === 'left');
+});
+
 test('zoom, pan and line colour', async (p, m, t) => {
   await open(p, m); const Z = () => p.run(() => { const r = document.getElementById('sheet').getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round); }), z = await Z(), m0 = await p.run(() => { const r = document.getElementById('mid').getBoundingClientRect(); return [r.left + 8, r.top + r.height / 2]; });
   await p.click('#tools button', 'Zoom in'); t.ok((await Z())[2] > z[2] * 1.15, 'zoom in'); await p.click('#tools button', 'Zoom out'); await p.mouse('mouseWheel', ...m0, { button: 'none', deltaX: 0, deltaY: -300 }); await p.until('the wheel to zoom', w => document.getElementById('sheet').getBoundingClientRect().width > w * 1.2, z[2]); const y = await Z(); await (await p.drag(m0, [m0[0] + 100, m0[1] + 60]))(); const y2 = await Z(); t.eq([y2[0] - y[0], y2[1] - y[1]], [100, 60], 'dragging moves it'); await p.click('#tools button', 'Fit'); t.eq(await Z(), z, 'Fit');

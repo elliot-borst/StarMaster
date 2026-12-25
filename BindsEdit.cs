@@ -29,7 +29,7 @@ namespace StarMaster {
             return html.Replace("<!--STICKS-->", "<template data-art=\"left\">" + left + "</template><template data-art=\"right\">" + right + "</template>");
         }
         const string DevicesName = "editor-devices.json";
-        static readonly Regex InputRx = new Regex(@"^(kb|mo|gp|js)([1-9]\d?)_([a-z0-9_+\[\]]{1,60})$", RegexOptions.CultureInvariant);
+        const int MaxChanges = 1000, MaxDevices = 64, MaxDevicesSize = 1024 * 1024;
 
         // ---- the file being edited ----------------------------------------------------------------
         static bool HasProfile() { string p = BindsServer.ProfilePath(); return p != null && File.Exists(p); }
@@ -53,27 +53,29 @@ namespace StarMaster {
         // single = the file holds one rebind per action (a profile: the game's import keeps only the last one).
         public static string Apply(string xml, List<BindChange> changes, BindGame g, bool single) {
             if (changes.Count == 0) return xml;
-            XmlReaderSettings st = new XmlReaderSettings(); st.DtdProcessing = DtdProcessing.Prohibit; st.XmlResolver = null;
-            XmlDocument d = new XmlDocument(); d.XmlResolver = null; d.PreserveWhitespace = true;
-            using (XmlReader rd = XmlReader.Create(new StringReader(xml.TrimStart('\uFEFF')), st)) d.Load(rd);
+            XmlDocument d = BindsCheck.Load(xml, true);
             XmlElement root = d.SelectSingleNode("//ActionProfiles") as XmlElement ?? d.DocumentElement;   // the game's file wraps its maps, a profile doesn't
-            foreach (BindChange c in changes) {
-                BindAction a = g.Find(c.Section, c.Action);
+            // the sections each action is in that this version has no use for
+            Dictionary<string, List<string>> old = new Dictionary<string, List<string>>();
+            foreach (XmlElement m in Kids(root, "actionmap")) foreach (XmlElement e in Kids(m, "action")) {
+                string s = m.GetAttribute("name"), n = e.GetAttribute("name"); if (!BindText.IsId(s) || !BindText.IsId(n) || g.Find(s, n) != null) continue;
+                List<string> l; if (!old.TryGetValue(n, out l)) old[n] = l = new List<string>(); l.Add(s);
+            }
+            foreach (BindChange c0 in changes) {
+                BindChange c = c0; BindAction a = g.Find(c.Section, c.Action); List<string> also;
+                if (!string.IsNullOrEmpty(c.Mode) && !g.Modes.ContainsKey(c.Mode)) { c = Copy(c0); c.Mode = null; }   // no press type of this game: the action's own
                 if (a == null && c.Input == null && Has(root, c)) { Set(d, root, c, null, single, false); continue; }   // clearing out an entry this version has no use for
                 if (a == null) throw new ToolError("This version of the game has no action " + c.Section + ":" + c.Action + ".");
                 Set(d, root, c, a, single, true);
                 // the same action kept in a section only another game version uses follows along
-                foreach (XmlElement m in Kids(root, "actionmap")) {
-                    string s = m.GetAttribute("name"); if (s == c.Section || g.Find(s, c.Action) != null) continue;
-                    BindChange o = new BindChange(); o.Section = s; o.Action = c.Action; o.Dev = c.Dev; o.Input = c.Input; o.Mode = c.Mode;
-                    if (Child(m, "action", c.Action) != null) Set(d, root, o, a, single, false);
-                }
+                if (old.TryGetValue(c.Action, out also)) foreach (string s in also) { BindChange o = Copy(c); o.Section = s; Set(d, root, o, a, single, false); }
             }
             string t = d.OuterXml;
             return xml.Contains("\"/>") ? t.Replace("\" />", "\"/>") : t;   // .NET adds a space the game doesn't write
         }
         static List<XmlElement> Kids(XmlElement p, string tag) { List<XmlElement> l = new List<XmlElement>(); foreach (XmlNode n in p.ChildNodes) { XmlElement e = n as XmlElement; if (e != null && e.Name == tag) l.Add(e); } return l; }
-        static XmlElement Child(XmlElement p, string tag, string name) { foreach (XmlElement e in Kids(p, tag)) if (e.GetAttribute("name") == name) return e; return null; }
+        static XmlElement Child(XmlElement p, string tag, string name) { foreach (XmlNode n in p.ChildNodes) { XmlElement e = n as XmlElement; if (e != null && e.Name == tag && e.GetAttribute("name") == name) return e; } return null; }
+        static BindChange Copy(BindChange c) { BindChange o = new BindChange(); o.Section = c.Section; o.Action = c.Action; o.Dev = c.Dev; o.Input = c.Input; o.Mode = c.Mode; return o; }
         static bool Has(XmlElement root, BindChange c) { XmlElement m = Child(root, "actionmap", c.Section); return m != null && Child(m, "action", c.Action) != null; }
         static bool Same(string dev, string other) { return dev == other || (dev == "kb" || dev == "mo") && (other == "kb" || other == "mo"); }   // keyboard and mouse share one slot
 
@@ -125,12 +127,16 @@ namespace StarMaster {
         public static List<BindChange> Changes(Dictionary<string, object> body, BindGame g) {
             List<BindChange> l = new List<BindChange>(); object v; IEnumerable list = body.TryGetValue("changes", out v) ? v as IEnumerable : null;
             if (list == null || v is string) return l;
+            HashSet<string> seen = new HashSet<string>();
             foreach (object o in list) {
                 Dictionary<string, object> e = o as Dictionary<string, object>; if (e == null) throw new ToolError("A change is not in the right form.");
                 BindChange c = new BindChange(); c.Section = S(e, "section"); c.Action = S(e, "action"); c.Dev = S(e, "dev"); c.Input = S(e, "input"); c.Mode = S(e, "mode");
-                if (c.Section == null || c.Action == null || Array.IndexOf(new[] { "kb", "mo", "gp", "js" }, c.Dev) < 0) throw new ToolError("A change is not in the right form.");
-                if (!string.IsNullOrEmpty(c.Input)) { Match m = InputRx.Match(c.Input); if (!m.Success || !Same(c.Dev, m.Groups[1].Value)) throw new ToolError("\"" + c.Input + "\" is not an input the game knows."); }
-                if (!string.IsNullOrEmpty(c.Mode) && !g.Modes.ContainsKey(c.Mode)) throw new ToolError("This version of the game has no \"" + c.Mode + "\" press type.");
+                if (l.Count == MaxChanges) throw new ToolError("That is more than " + MaxChanges + " changes at once. Save what you have first, then go on.");
+                if (c.Section == null || c.Action == null || !BindText.IsId(c.Section) || !BindText.IsId(c.Action) || Array.IndexOf(new[] { "kb", "mo", "gp", "js" }, c.Dev) < 0) throw new ToolError("A change is not in the right form.");
+                if (!string.IsNullOrEmpty(c.Input)) { BindInput i = BindInput.Read(c.Input); if (i == null || i.Input.Length == 0 || i.Show != c.Input || c.Input != c.Input.ToLowerInvariant() || c.Input.IndexOf(' ') >= 0 || !Same(c.Dev, i.Dev)) throw new ToolError("\"" + BindText.Clean(c.Input, 60) + "\" is not an input the game knows."); }
+                if (c.Mode == BindText.UnknownMode) c.Mode = null;   // moving a bind the page got with one
+                if (!string.IsNullOrEmpty(c.Mode) && !g.Modes.ContainsKey(c.Mode)) throw new ToolError("This version of the game has no \"" + BindText.Clean(c.Mode, 40) + "\" press type.");
+                if (!seen.Add(c.Section + ":" + c.Action + ":" + SlotOf(c.Dev))) throw new ToolError(c.Section + ":" + c.Action + " is in the changes twice for the same device.");
                 l.Add(c);
             }
             return l;
@@ -164,12 +170,12 @@ namespace StarMaster {
             foreach (string x in new[] { xml, game }) {
                 if (x == null) continue; XmlDocument d;
                 try { d = BindsCheck.Load(x); } catch (XmlException) { continue; }
-                foreach (XmlElement o in d.SelectNodes("//options[@type='joystick']")) {
-                    string prod = o.GetAttribute("Product"); int n, to; if (prod.Trim().Length == 0 || !int.TryParse(o.GetAttribute("instance"), out n)) continue;
+                foreach (KeyValuePair<int, string> o in PlayerBinds.Products(d)) {
+                    string prod = o.Value; int n = o.Key, to; if (prod.Trim().Length == 0) continue;
                     if (x != xml && back != null && back.TryGetValue(n, out to)) n = to;
                     if (l.ContainsKey(n)) continue;
                     Match m = Regex.Match(prod, @"\{([0-9A-Fa-f]{4})([0-9A-Fa-f]{4})-");
-                    l[n] = new object[] { n, Regex.Replace(Regex.Replace(prod, @"\{[^}]*\}\s*$", ""), @"\s+", " ").Trim(), m.Success ? (m.Groups[2].Value + ":" + m.Groups[1].Value).ToLowerInvariant() : "" };
+                    l[n] = new object[] { n, BindText.Stick(prod), m.Success ? (m.Groups[2].Value + ":" + m.Groups[1].Value).ToLowerInvariant() : "" };
                 }
             }
             return new List<object>(l.Values);
@@ -178,29 +184,34 @@ namespace StarMaster {
         // binds: [action number, input, how it fires, mode or null, 1 = game default]; clashes: [bind number, bind number, operator mode]
         static void View(Dictionary<string, object> r, string xml, BindGame g) {
             PlayerBinds p;
-            try { p = PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError("The binds file is damaged: " + ex.Message); }
+            try { p = PlayerBinds.Read(xml, g); } catch (XmlException ex) { throw new ToolError("The binds file is damaged: " + BindsCheck.Damage(ex) + "."); }
             Dictionary<BindAction, int> at = new Dictionary<BindAction, int>(); for (int i = 0; i < g.Actions.Count; i++) at[g.Actions[i]] = i;
             List<object> binds = new List<object>(), clashes = new List<object>(), dead = new List<object>(); Dictionary<string, List<int>> by = new Dictionary<string, List<int>>();
             for (int i = 0; i < p.Binds.Count; i++) {
                 LiveBind b = p.Binds[i]; binds.Add(new object[] { at[b.Action], b.In.Show, BindRules.How(g, b), b.IsDefault ? null : b.In.Mode, b.IsDefault ? 1 : 0 });
                 List<int> l; if (!by.TryGetValue(b.In.Key, out l)) by[b.In.Key] = l = new List<int>(); l.Add(i);
             }
-            foreach (List<int> l in by.Values) for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count; j++) {
+            foreach (List<int> l in by.Values) for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count && clashes.Count < BindRules.MaxClashes; j++) {
                 string m = BindRules.Clash(g, p.Binds[l[i]], p.Binds[l[j]]); if (m != null) clashes.Add(new object[] { l[i], l[j], m });
             }
-            foreach (string[] x in p.Dead) dead.Add(new[] { x[0], x[1], x[2], UsedBy(x[0], x[1], g) });
+            Dictionary<string, BindGame> others = p.Dead.Count > 0 ? Others(g) : null;
+            foreach (string[] x in p.Dead) dead.Add(new[] { x[0], x[1], x[2], UsedBy(x[0], x[1], others) });
             r["binds"] = binds; r["clashes"] = clashes; r["dead"] = dead;
         }
 
         // Which other installed versions still have this action in this section, e.g. "HOTFIX 4.8"
-        static string UsedBy(string section, string action, BindGame g) {
+        static string UsedBy(string section, string action, Dictionary<string, BindGame> others) {
             List<string> l = new List<string>();
-            foreach (string c in BindTools.Channels()) {
-                if (c == g.Channel) continue; BindGame o;
-                try { o = BindTools.Game(c); } catch (ToolError) { l.Add(c + " (could not be checked)"); continue; }
-                if (o.Find(section, action) != null) l.Add(c + (o.Version == null ? "" : " " + o.Version.Major + "." + o.Version.Minor));
+            foreach (KeyValuePair<string, BindGame> c in others) {
+                BindGame o = c.Value; if (o == null) l.Add(c.Key + " (could not be checked)");
+                else if (o.Find(section, action) != null) l.Add(c.Key + (o.Version == null ? "" : " " + o.Version.Major + "." + o.Version.Minor));
             }
             return string.Join(" and ", l.ToArray());
+        }
+        static Dictionary<string, BindGame> Others(BindGame g) {   // null = could not be read
+            Dictionary<string, BindGame> l = new Dictionary<string, BindGame>();
+            foreach (string c in BindTools.Channels()) if (c != g.Channel) try { l[c] = BindTools.Game(c); } catch (ToolError) { l[c] = null; }
+            return l;
         }
 
         // The binds as they would be with these changes; nothing is written
@@ -235,7 +246,6 @@ namespace StarMaster {
         class Slot { public string Input = "", Mode; }   // Input "" = cleared; js inputs in the profile's stick numbers
         class Diff { public BindAction A; public BindChange To; public string Slot, From, Now; }   // From / Now: "" = nothing, null = the game's default
         class Merge { public string Xml; public List<Diff> Diffs = new List<Diff>(); public List<string[]> Kept = new List<string[]>(); }
-        static readonly Regex AnyInput = new Regex(@"^(kb|mo|gp|js)(\d+)_(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         static string SlotOf(string dev) { return dev == "mo" ? "kb" : dev; }
 
         // The number a stick has in one file -> its number in the other, by USB id: each channel numbers the sticks itself
@@ -255,9 +265,10 @@ namespace StarMaster {
         // A profile that now has binds on a stick it doesn't list gets that stick listed, so other versions can find it by its USB id
         static string ListSticks(string profile, string game) {
             Dictionary<int, int> toGame, back; if (game == null) return profile; StickMaps(profile, game, out toGame, out back); SortedDictionary<int, string> known = StickIds(profile); XmlDocument from = null, d = null;
+            HashSet<int> used = new HashSet<int>(); foreach (Rebind r in Rebind.All(BindsCheck.Load(profile))) if (r.In.Dev == "js" && r.In.Input.Length > 0) used.Add(r.In.Inst);
             foreach (KeyValuePair<int, int> x in toGame) {
-                if (known.ContainsKey(x.Key) || !Regex.IsMatch(profile, "input=\"js" + x.Key + "_[^\\s\"]", RegexOptions.IgnoreCase)) continue;
-                if (d == null) { from = BindsCheck.Load(game); d = new XmlDocument(); d.XmlResolver = null; d.PreserveWhitespace = true; d.LoadXml(profile.TrimStart('\uFEFF')); }
+                if (known.ContainsKey(x.Key) || !used.Contains(x.Key)) continue;
+                if (d == null) { from = BindsCheck.Load(game); d = BindsCheck.Load(profile, true); }
                 string inst = x.Key.ToString(CultureInfo.InvariantCulture); XmlElement root = d.SelectSingleNode("//ActionProfiles") as XmlElement ?? d.DocumentElement, o = d.SelectSingleNode("//options[@type='joystick'][@instance='" + inst + "']") as XmlElement;
                 if (o == null) {
                     o = d.CreateElement("options"); o.SetAttribute("type", "joystick"); o.SetAttribute("instance", inst);
@@ -271,9 +282,8 @@ namespace StarMaster {
         }
         static SortedDictionary<int, string> StickIds(string xml) {
             SortedDictionary<int, string> l = new SortedDictionary<int, string>(); if (xml == null) return l;
-            foreach (XmlElement o in BindsCheck.Load(xml).SelectNodes("//options[@type='joystick']")) {
-                Match m = Regex.Match(o.GetAttribute("Product"), @"\{([0-9A-Fa-f]{8})-"); int n;
-                if (m.Success && int.TryParse(o.GetAttribute("instance"), out n)) l[n] = m.Groups[1].Value.ToUpperInvariant();
+            foreach (KeyValuePair<int, string> o in PlayerBinds.Products(BindsCheck.Load(xml))) {
+                Match m = Regex.Match(o.Value, @"\{([0-9A-Fa-f]{8})-"); if (m.Success) l[o.Key] = m.Groups[1].Value.ToUpperInvariant();
             }
             return l;
         }
@@ -281,18 +291,16 @@ namespace StarMaster {
         // action -> device slot -> its bind. map: this file's stick numbers -> the profile's (null = already the profile's)
         static Dictionary<BindAction, Dictionary<string, Slot>> Slots(string xml, BindGame g, Dictionary<int, int> map) {
             Dictionary<BindAction, Dictionary<string, Slot>> r = new Dictionary<BindAction, Dictionary<string, Slot>>(); if (xml == null) return r;
-            foreach (XmlElement rb in BindsCheck.Load(xml).SelectNodes("//actionmap/action/rebind")) {
-                XmlElement ae = (XmlElement)rb.ParentNode; Match m = AnyInput.Match(rb.GetAttribute("input").Trim()); if (!m.Success) continue;
-                BindAction a = g.Find(((XmlElement)ae.ParentNode).GetAttribute("name"), ae.GetAttribute("name")); if (a == null) continue;
-                string dev = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[3].Value.Trim(), mode = rb.GetAttribute("activationMode"); int n = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), to;
-                Slot s = new Slot();
-                if (rest.Length > 0) { s.Input = dev + (dev == "js" && map != null && map.TryGetValue(n, out to) ? to : n) + "_" + rest; s.Mode = mode.Length > 0 ? mode : rb.GetAttribute("multiTap") == "2" ? "double_tap" : null; }
+            foreach (Rebind rb in Rebind.All(BindsCheck.Load(xml))) {
+                BindAction a = g.Find(rb.Section, rb.Action); if (a == null) continue;
+                string dev = rb.In.Dev; int n = rb.In.Inst, to; Slot s = new Slot();
+                if (rb.In.Input.Length > 0) { s.Input = dev + (dev == "js" && map != null && map.TryGetValue(n, out to) ? to : n) + "_" + rb.In.Input; s.Mode = rb.ModeIn(g); }
                 Dictionary<string, Slot> d; if (!r.TryGetValue(a, out d)) r[a] = d = new Dictionary<string, Slot>(); d[SlotOf(dev)] = s;   // the last one counts
             }
             return r;
         }
         internal static string ModeOf(BindAction a, string dev, string mode) { string m; return string.IsNullOrEmpty(mode) ? a.DevModes.TryGetValue(dev, out m) ? m : string.IsNullOrEmpty(a.Mode) ? "press" : a.Mode : mode; }
-        static string KeyOf(string input) { Match m = AnyInput.Match(input); return BindInput.KeyOf(m.Groups[1].Value, int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), m.Groups[3].Value); }
+        static string KeyOf(string input) { int dev = 2, at = input.IndexOf('_'); return BindInput.KeyOf(input.Substring(0, dev), int.Parse(input.Substring(dev, at - dev), CultureInfo.InvariantCulture), input.Substring(at + 1)); }
         // Do these two do the same? null = no entry, so the game's default counts
         static bool Equal(BindAction a, string slot, Slot x, Slot y, Dictionary<int, int> back) {
             List<string> p = Does(a, slot, x, back), q = Does(a, slot, y, back); if (p.Count != q.Count) return false;
@@ -311,6 +319,7 @@ namespace StarMaster {
         static Merge IntoGame(string game, string profile, string applied, BindGame g) {
             Merge r = new Merge(); Dictionary<int, int> toGame, back, wasBack, unused; StickMaps(profile, game, out toGame, out back); StickMaps(profile, applied, out unused, out wasBack);
             Dictionary<BindAction, Dictionary<string, Slot>> p = Slots(profile, g, null), now = Slots(game, g, back), was = Slots(applied, g, wasBack);
+            foreach (Dictionary<string, Slot> l in p.Values) foreach (Slot s in l.Values) if (s.Mode == BindText.UnknownMode) s.Mode = null;   // never put in the game
             Dictionary<string, Slot> none = new Dictionary<string, Slot>(); SortedDictionary<int, string> known = StickIds(profile), there = StickIds(game); List<BindChange> todo = new List<BindChange>();
             foreach (BindAction a in g.Actions) {
                 Dictionary<string, Slot> pa, na, wa; if (!p.TryGetValue(a, out pa)) pa = none; if (!now.TryGetValue(a, out na)) na = none; if (!was.TryGetValue(a, out wa)) wa = none;
@@ -325,8 +334,8 @@ namespace StarMaster {
                     if (!string.IsNullOrEmpty(c.Input)) {
                         c.Dev = c.Input.Substring(0, 2);
                         if (slot == "js") {
-                            Match m = AnyInput.Match(c.Input); int n = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture), to; string id;
-                            if (toGame.TryGetValue(n, out to)) c.Input = "js" + to + "_" + m.Groups[3].Value;
+                            BindInput m = BindInput.Read(c.Input); int n = m.Inst, to; string id;
+                            if (toGame.TryGetValue(n, out to)) c.Input = "js" + to + "_" + m.Input;
                             else if (known.TryGetValue(n, out id) || there.ContainsKey(n)) throw new ToolError(g.Channel + " doesn't know stick " + n + " of your profile yet, so nothing was put in the game. Plug it in, start " + g.Channel + " once, close it, and try again.");
                         }
                     }
@@ -339,7 +348,7 @@ namespace StarMaster {
         static Merge ForGame(BindGame g, string profile) {
             string game = ReadXml(FilePath(false, g)); if (game == null) throw new ToolError(g.Channel + " hasn't saved a binds file yet. Start it once, close it, then try again.");
             string applied = ReadXml(BindsServer.AppliedPath(g.Channel)) ?? ReadXml(Path.Combine(g.Dir, BindsServer.ProfileRel));   // before v205: the copy Deploy left for the game's menu
-            try { return IntoGame(game, profile, applied, g); } catch (XmlException ex) { throw new ToolError("The binds file is damaged: " + ex.Message); }
+            try { return IntoGame(game, profile, applied, g); } catch (XmlException ex) { throw new ToolError("The binds file is damaged: " + BindsCheck.Damage(ex) + "."); }
         }
 
         // "Save to game". Saves the changes to the profile, then puts the profile into the chosen version of the game. First it writes
@@ -406,11 +415,11 @@ namespace StarMaster {
         public static string Restore(BindBackups.Item i, string scRoot) {
             lock (BindsServer.SaveLock) {
                 try {
-                    if (i.Kind == BindBackups.Profile) { string x = BindsServer.ReadFile(i.Path); return x == null ? "The backup could not be read." : BindsServer.SaveProfile(x); }
+                    if (i.Kind == BindBackups.Profile) { Links.Check(i.Path); string x = BindsServer.ReadFile(i.Path); return x == null ? "The backup could not be read." : BindsServer.SaveProfile(x); }
                     if (GameRunning()) return "Close Star Citizen first: it writes this file when it exits and would undo this.";
                     string rel = i.Kind == BindBackups.Binds ? BindsServer.ActionMapsRel : Path.Combine(Path.GetDirectoryName(BindsServer.ActionMapsRel), "attributes.xml"), dir = Path.Combine(scRoot, i.Where), path = Path.Combine(dir, rel);
                     if (!Directory.Exists(Path.GetDirectoryName(path))) return i.Where + " is not installed here.";
-                    byte[] bytes = File.ReadAllBytes(i.Path); string t = System.Text.Encoding.UTF8.GetString(bytes), bad = i.Kind == BindBackups.Binds ? BindsServer.NotAProfile(t) : null;   // never put a damaged file in the game
+                    Links.Check(i.Path); byte[] bytes = File.ReadAllBytes(i.Path); string t = System.Text.Encoding.UTF8.GetString(bytes), bad = i.Kind == BindBackups.Binds ? BindsServer.NotAProfile(t) : null;   // never put a damaged file in the game
                     if (bad != null) return "Nothing was restored: " + bad.Replace("the profile", "the backup") + ".";
                     BindsCheck.Load(t);
                     if (i.Kind == BindBackups.Binds) BindLog.Note(i.Where, BindLog.InGame);
@@ -434,9 +443,10 @@ namespace StarMaster {
             if (!JsonCheck.IsObject(json)) throw new ToolError("The page sent something StarMaster can't read.");
             string h = BindsServer.Home(); if (h == null) throw new ToolError("There is no bindings folder.");
             lock (BindsServer.SaveLock) {
-                Dictionary<string, object> all = Body(DevicesJson());
-                foreach (KeyValuePair<string, object> k in Body(json)) if (k.Value == null) all.Remove(k.Key); else all[k.Key] = k.Value;
-                string why = BindsServer.WriteProfileAtomic(Path.Combine(h, DevicesName), Js().Serialize(all)); if (why != null) throw new ToolError(why);
+                string was = DevicesJson(); Dictionary<string, object> all = Body(was);
+                foreach (KeyValuePair<string, object> k in Body(json)) if (k.Value == null) all.Remove(k.Key); else if (k.Key.Length <= 40 && k.Value is Dictionary<string, object>) all[k.Key] = k.Value; else throw new ToolError("The page sent something StarMaster can't read.");
+                string now = Js().Serialize(all); if ((all.Count > MaxDevices || now.Length > MaxDevicesSize) && now.Length >= was.Length) throw new ToolError("There is no room for more button positions. Put some sticks back to how they were first.");
+                string why = BindsServer.WriteProfileAtomic(Path.Combine(h, DevicesName), now); if (why != null) throw new ToolError(why);
             }
             return "{\"ok\":true}";
         }

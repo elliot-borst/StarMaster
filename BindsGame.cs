@@ -13,7 +13,43 @@ namespace StarMaster {
     //   - the names players see: global.ini
     //   - the player's binds: user\client\0\Profiles\default\actionmaps.xml
 
+    // Text out of a binds file ends up in the change log and in what Claude reads, and the file can come from anywhere. All of it goes
+    // through here, so that it can never look like anything but a name.
+    public static class BindText {
+        public const string UnknownMode = "unknown press type";
+        static readonly Regex IdRx = new Regex(@"^[A-Za-z0-9_.-]{1,80}\z", RegexOptions.CultureInvariant);
+        public static bool IsId(string s) { return s.Length <= 80 && IdRx.IsMatch(s); }   // a section's or action's name
+        static bool Hidden(char c) {
+            switch (char.GetUnicodeCategory(c)) { case UnicodeCategory.Control: case UnicodeCategory.Format: case UnicodeCategory.LineSeparator: case UnicodeCategory.ParagraphSeparator: case UnicodeCategory.PrivateUse: case UnicodeCategory.Surrogate: case UnicodeCategory.OtherNotAssigned: return true; }
+            return false;
+        }
+        // One line, without control characters or the log's own separator, at most max long
+        public static string Clean(string s, int max) {
+            StringBuilder sb = new StringBuilder(); bool gap = false; if (s == null) return "";
+            foreach (char c in s) {
+                if (Hidden(c) || char.IsWhiteSpace(c)) { gap = sb.Length > 0; continue; }
+                if (sb.Length + (gap ? 1 : 0) >= max) return sb.ToString(0, Math.Min(sb.Length, Math.Max(0, max - 3))).TrimEnd() + "...";
+                if (gap) { sb.Append(' '); gap = false; } sb.Append(c == '|' ? '/' : c);
+            }
+            return sb.ToString();
+        }
+        // A whole answer: its own line breaks stay
+        public static string Lines(string s) { StringBuilder sb = new StringBuilder(s.Length); foreach (char c in s) if (c == '\n' || !Hidden(c)) sb.Append(c); return sb.ToString(); }
+        // " VKB   Gladiator   {0201231D-...}" -> "VKB Gladiator"
+        public static string Stick(string product) {
+            string s = product.TrimEnd(); int at = s.EndsWith("}", StringComparison.Ordinal) ? s.LastIndexOf('{') : -1;
+            return Clean(at < 0 ? s : s.Substring(0, at), 64);
+        }
+    }
+
     public class BindInput {
+        // An input as binds files write it, e.g. "js1_button3", "kb1_lalt+t"; "js2_ " = cleared (Input is then ""). null = no input the game could have
+        static readonly Regex Rx = new Regex(@"^([kK][bB]|[mM][oO]|[gG][pP]|[jJ][sS])([1-9][0-9]?)_((?:[A-Za-z0-9_\[\]]{1,24}(?: ?\+ ?[A-Za-z0-9_\[\]]{1,24}){0,4})?)\z", RegexOptions.CultureInvariant);
+        public static BindInput Read(string text) {
+            if (text == null || text.Length > 200) return null; Match m = Rx.Match(text.Trim()); if (!m.Success) return null;
+            BindInput i = new BindInput(); i.Dev = m.Groups[1].Value.ToLowerInvariant(); i.Inst = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture); i.Input = m.Groups[3].Value; return i;
+        }
+
         public string Dev;      // kb, mo, gp, js
         public int Inst = 1;
         public string Input;    // as the game writes it, e.g. lalt+t, button3, hat1_up
@@ -117,6 +153,22 @@ namespace StarMaster {
         static string Text(Dictionary<string, string> t, string s) { string v; return t.TryGetValue(Key(s), out v) ? v : ""; }
     }
 
+    // One <rebind> that means something; anything else in the file is skipped here, for every reader
+    public class Rebind {
+        public string Section, Action, Mode;   // Mode: as in the file, "" = none
+        public BindInput In;
+        public static IEnumerable<Rebind> All(XmlDocument doc) {
+            foreach (XmlElement e in doc.SelectNodes("//actionmap/action/rebind")) {
+                XmlElement a = (XmlElement)e.ParentNode; Rebind r = new Rebind(); r.Section = ((XmlElement)a.ParentNode).GetAttribute("name"); r.Action = a.GetAttribute("name");
+                if (!BindText.IsId(r.Section) || !BindText.IsId(r.Action) || (r.In = BindInput.Read(e.GetAttribute("input"))) == null) continue;
+                r.Mode = e.GetAttribute("activationMode"); if (r.Mode.Length == 0 && e.GetAttribute("multiTap") == "2") r.Mode = "double_tap";
+                yield return r;
+            }
+        }
+        // The press type by the game's name for it; null = the action's own
+        public string ModeIn(BindGame g) { return Mode.Length == 0 ? null : g.Modes.ContainsKey(Mode) ? Mode : BindText.UnknownMode; }
+    }
+
     // One thing one input does right now: a bind the player made, or a game default they never changed
     public class LiveBind { public BindAction Action; public BindInput In; public bool IsDefault; }
 
@@ -127,45 +179,52 @@ namespace StarMaster {
         public List<string[]> Dead = new List<string[]>();       // section, action, input: this version has no such action there
         public bool HasFile;
 
-        static readonly Regex InputRx = new Regex(@"^(kb|mo|gp|js)(\d+)_(.*)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-
+        const int MaxDead = 500;
         // xml null = the player has no file yet, so everything is at the game's defaults
         public static PlayerBinds Read(string xml, BindGame g) {
             PlayerBinds p = new PlayerBinds();
-            Dictionary<BindAction, HashSet<string>> own = new Dictionary<BindAction, HashSet<string>>();   // the device types the player set per action
+            Dictionary<BindAction, Dictionary<string, int>> own = new Dictionary<BindAction, Dictionary<string, int>>();   // the device types the player set per action, and where in Binds (-1 = nowhere)
             if (xml != null) {
                 p.HasFile = true; XmlDocument doc = BindsCheck.Load(xml);
-                foreach (XmlElement o in doc.SelectNodes("//options[@type='joystick']")) {
-                    string prod = Regex.Replace(Regex.Replace(o.GetAttribute("Product"), @"\{[^}]*\}\s*$", ""), @"\s+", " ").Trim();
-                    if (prod.Length > 0) p.Sticks.Add(new[] { o.GetAttribute("instance"), prod });
+                HashSet<int> listed = new HashSet<int>(); HashSet<string> dead = new HashSet<string>();
+                foreach (KeyValuePair<int, string> o in Products(doc)) {
+                    string prod = BindText.Stick(o.Value);
+                    if (prod.Length > 0 && listed.Add(o.Key)) p.Sticks.Add(new[] { o.Key.ToString(CultureInfo.InvariantCulture), prod });
                 }
-                foreach (XmlElement rb in doc.SelectNodes("//actionmap/action/rebind")) {
-                    string raw = rb.GetAttribute("input").Trim(); Match m = InputRx.Match(raw); if (!m.Success) continue;
-                    XmlElement ae = (XmlElement)rb.ParentNode;
-                    string section = ((XmlElement)ae.ParentNode).GetAttribute("name"), name = ae.GetAttribute("name"), dev = m.Groups[1].Value.ToLowerInvariant(), input = m.Groups[3].Value.Trim();
-                    BindAction a = g.Find(section, name);
-                    if (a == null) { if (input.Length > 0) p.Dead.Add(new[] { section, name, raw }); continue; }
-                    HashSet<string> devs; if (!own.TryGetValue(a, out devs)) own[a] = devs = new HashSet<string>();
+                foreach (Rebind rb in Rebind.All(doc)) {
+                    string dev = rb.In.Dev, mode; BindAction a = g.Find(rb.Section, rb.Action);
+                    if (a == null) { if (rb.In.Input.Length > 0 && p.Dead.Count < MaxDead && dead.Add(rb.Section + ":" + rb.Action + ":" + rb.In.Show)) p.Dead.Add(new[] { rb.Section, rb.Action, rb.In.Show }); continue; }
+                    Dictionary<string, int> devs; int at; if (!own.TryGetValue(a, out devs)) own[a] = devs = new Dictionary<string, int>();
                     // the last entry per device type counts, and a blank one means "cleared"
-                    if (!devs.Add(dev)) p.Binds.RemoveAll(delegate (LiveBind o) { return o.Action == a && o.In.Dev == dev; });
-                    if (dev == "kb" || dev == "mo") { devs.Add("kb"); devs.Add("mo"); }   // the game's menu has one keyboard / mouse slot per action
-                    if (input.Length == 0) continue;
-                    LiveBind lb = new LiveBind(); lb.Action = a; lb.In = new BindInput(); lb.In.Dev = dev; lb.In.Input = input;
-                    int inst; if (int.TryParse(m.Groups[2].Value, out inst)) lb.In.Inst = inst;
-                    string mode = rb.GetAttribute("activationMode"); lb.In.Mode = mode.Length > 0 ? mode : rb.GetAttribute("multiTap") == "2" ? "double_tap" : a.DevModes.TryGetValue(dev, out mode) ? mode : null;
-                    p.Binds.Add(lb);
+                    if (devs.TryGetValue(dev, out at) && at >= 0) p.Binds[at] = null;
+                    devs[dev] = -1; if ((dev == "kb" || dev == "mo") && !devs.ContainsKey(dev == "kb" ? "mo" : "kb")) devs[dev == "kb" ? "mo" : "kb"] = -1;   // the game's menu has one keyboard / mouse slot per action
+                    if (rb.In.Input.Length == 0) continue;
+                    LiveBind lb = new LiveBind(); lb.Action = a; lb.In = rb.In; lb.In.Mode = rb.ModeIn(g) ?? (a.DevModes.TryGetValue(dev, out mode) ? mode : null);
+                    devs[dev] = p.Binds.Count; p.Binds.Add(lb);
                 }
+                p.Binds.RemoveAll(delegate (LiveBind o) { return o == null; });
             }
             foreach (BindAction a in g.Actions) {
-                HashSet<string> devs; own.TryGetValue(a, out devs);
+                Dictionary<string, int> devs; own.TryGetValue(a, out devs);
                 foreach (BindInput d in a.Defaults) {
-                    if (devs != null && devs.Contains(d.Dev)) continue;
+                    if (devs != null && devs.ContainsKey(d.Dev)) continue;
                     LiveBind lb = new LiveBind(); lb.Action = a; lb.In = d; lb.IsDefault = true; p.Binds.Add(lb);
                 }
             }
             return p;
         }
-        public List<LiveBind> Of(BindAction a) { List<LiveBind> l = new List<LiveBind>(); foreach (LiveBind b in Binds) if (b.Action == a) l.Add(b); return l; }
+        // The sticks a file lists: number, and the product name with the USB id in it
+        public static IEnumerable<KeyValuePair<int, string>> Products(XmlDocument doc) {
+            foreach (XmlElement o in doc.SelectNodes("//options[@type='joystick']")) {
+                int n; string prod = o.GetAttribute("Product");
+                if (prod.Length <= 300 && int.TryParse(o.GetAttribute("instance"), NumberStyles.None, CultureInfo.InvariantCulture, out n) && n >= 1 && n <= 99) yield return new KeyValuePair<int, string>(n, prod);
+            }
+        }
+        Dictionary<BindAction, List<LiveBind>> of;
+        public List<LiveBind> Of(BindAction a) {
+            if (of == null) { of = new Dictionary<BindAction, List<LiveBind>>(); foreach (LiveBind b in Binds) { List<LiveBind> n; if (!of.TryGetValue(b.Action, out n)) of[b.Action] = n = new List<LiveBind>(); n.Add(b); } }
+            List<LiveBind> l; return of.TryGetValue(a, out l) ? l : new List<LiveBind>();
+        }
     }
 
     // Which binds really clash: one press doing two different things at the same time
@@ -179,6 +238,9 @@ namespace StarMaster {
             { "spaceship_weapons", "ST:SCM GUN" }, { "spaceship_missiles", "ST:SCM MSL" }, { "spaceship_scanning", "ST:SCN" }, { "spaceship_mining", "ST:mining" },
             { "spaceship_salvage", "ST:salvage" }, { "turret_movement", "T" }, { "turret_advanced", "T" }, { "vehicle_general", "G" }, { "vehicle_driver", "G" },
             { "player", "F" }, { "prone", "F" }, { "tractor_beam", "F:tractor beam" }, { "zero_gravity_eva", "E" }, { "zero_gravity_traversal", "Z" } };
+
+        // Far more than any real file has: past this, clashes are no longer counted
+        public const int MaxClashes = 2000;
 
         public static string Places(string section) { string x; return Where.TryGetValue(section, out x) ? x.Split(':')[0] : ""; }
         public static bool Judged(string section) { return Where.ContainsKey(section); }

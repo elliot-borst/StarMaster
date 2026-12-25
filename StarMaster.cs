@@ -26,8 +26,10 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("228.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("228.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("229.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("229.0.0.0")]
+// Windows DLLs come from System32 only: without this, .NET looks in our own (user-writable) folder first
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
 namespace StarMaster {
 
@@ -191,37 +193,45 @@ namespace StarMaster {
                 || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.SendFailure) return "No connection";
             return "Check failed";
         }
-        // Elevated, the installer runs as admin, so it is downloaded to (and run from) an admin-only folder: no
-        // user-level process can swap it between the signature check and the run. Not elevated: %TEMP%, as before.
+        // Installers are downloaded to a new folder of their own in here, and swept at the next start
         public static string UpdateDir() {
-            if (Seam.Headless) return Seam.Dir;
-            return Elevate.IsAdmin()
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster", "updates")
-                : Path.GetTempPath();
+            return Path.Combine(Seam.Headless ? Seam.Dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), "updates");
+        }
+        public static void Sweep() {   // the one that just installed us may still be running: it goes the next time
+            try { foreach (string d in Directory.GetDirectories(UpdateDir())) try { Directory.Delete(d, true); } catch { } } catch { }
+        }
+        // A checked installer, held open so that nothing can write, replace or rename it until it has been started
+        public sealed class Ready : IDisposable {
+            public string Path; internal FileStream Hold;
+            internal static Action Checking = delegate { };           // set only by the tests: runs just before the checks
+            public void Dispose() { if (Hold != null) Hold.Dispose(); Hold = null; }
         }
         public static string LastDownloadError = "";
         public static bool LastDownloadDefinite;   // the download itself is bad (see Signing): don't retry this release
         public static string BlockedTag;   // a release whose installer failed the signature check (this session)
-        // Returns the path of a downloaded installer that is signed by the owner AND is the release's own version, newer
-        // than this copy (see Signing), or null.
-        public static string DownloadInstaller(Info info, int[] running) {
+        // Returns a downloaded installer that is signed by the owner AND is the release's own version, newer than this copy (see
+        // Signing), or null.
+        public static Ready DownloadInstaller(Info info, int[] running) {
             string url = info.SetupUrl;
             LastDownloadError = ""; LastDownloadDefinite = false;
-            string tmp = null;
+            string dir = null; Ready got = new Ready();
             try {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                string dir = UpdateDir(); Directory.CreateDirectory(dir);
-                tmp = Path.Combine(dir, "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
-                if (Seam.Headless) Seam.Download(url, tmp);
-                else using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
-            } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
-            string why; bool definite;
-            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) {
-                if (Signing.VerifyInstallerVersion(tmp, info.Version, running, out why, out definite)) return tmp;
-            }
-            LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
+                dir = Path.Combine(UpdateDir(), Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                got.Path = Path.Combine(dir, "StarMaster-Setup.exe");
+                if (Seam.Headless) Seam.Download(url, got.Path);
+                else using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, got.Path); }   // 10-min timeout - installers are big on slow links
+            } catch { Drop(dir); return null; }
+            string why; bool definite = false;
+            try {
+                got.Hold = new FileStream(got.Path, FileMode.Open, FileAccess.Read, FileShare.Read);   // before the checks: what they see is what runs
+                Ready.Checking();
+                if (Signing.VerifyOwnerSigned(got.Path, out why, out definite) && Signing.VerifyInstallerVersion(got.Path, info.Version, running, out why, out definite)) return got;
+            } catch (Exception ex) { why = "couldn't open it (" + ex.Message + ")"; }
+            LastDownloadError = why; LastDownloadDefinite = definite; got.Dispose(); Drop(dir);
             return null;
         }
+        static void Drop(string dir) { try { if (dir != null) Directory.Delete(dir, true); } catch { } }
     }
 
     static class StarStrings {
@@ -307,6 +317,12 @@ namespace StarMaster {
         // ---- NVML (ships with the NVIDIA driver; queries the GPU, never touches the game) ----
         [StructLayout(LayoutKind.Sequential)] struct NvUtil { public uint Gpu, Mem; }
         [StructLayout(LayoutKind.Sequential)] struct NvMem { public ulong Total, Free, Used; }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryEx(string file, IntPtr zero, uint flags);
+        // Drivers put nvml.dll in System32. Old ones had it only here; once it is loaded by full path, the imports below find it by name
+        static void FindNvml() {
+            string old = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"NVIDIA Corporation\NVSMI\nvml.dll");
+            if (!File.Exists(Path.Combine(Environment.SystemDirectory, "nvml.dll")) && File.Exists(old)) LoadLibraryEx(old, IntPtr.Zero, 0x900);   // its own folder + System32
+        }
         [DllImport("nvml.dll", EntryPoint = "nvmlInit_v2")] static extern int NvInit();
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetHandleByIndex_v2")] static extern int NvHandle(uint i, out IntPtr dev);
         [DllImport("nvml.dll", EntryPoint = "nvmlDeviceGetUtilizationRates")] static extern int NvUtilRates(IntPtr dev, out NvUtil u);
@@ -334,7 +350,7 @@ namespace StarMaster {
         // CPU package watts, driver-free (v73): Windows' own "Energy Meter" counter set publishes the CPU's
         // RAPL energy sensors - the same sensor LibreHardwareMonitor reads, minus the driver. Instances are named
         // like "RAPL_Package0_PKG" and the counter is in milliwatts. Not every board exposes it, so this
-        // stays optional: raplPkg is left null. (Elevated, MonTick prefers LibreHardwareMonitor's Package sensor.)
+        // stays optional: raplPkg is left null. (MonTick prefers the sensor service's Package sensor.)
         // (The old "% Processor Performance" CPU-MHz counters lived here; the overlay dropped MHz in v59 and
         // the card in v38, so they were two PDH reads a second feeding a value nothing displayed.)
         static System.Diagnostics.PerformanceCounter raplPkg;
@@ -358,6 +374,7 @@ namespace StarMaster {
                 }
             } catch { raplPkg = null; }
             try {
+                FindNvml();
                 if (NvInit() == 0 && NvHandle(0, out gpuDev) == 0) {
                     gpuReady = true;
                     StringBuilder nm = new StringBuilder(96); if (NvName(gpuDev, nm, 96) == 0 && nm.Length > 0) gpuName = nm.ToString();
@@ -424,245 +441,39 @@ namespace StarMaster {
         }
     }
 
-    // ===== FPS via Intel PresentMon (MIT, open-source). Injection-free (ETW) so it's anti-cheat-safe. =====
-    // Built in (v93): downloaded on first use to %LOCALAPPDATA%\StarMaster, run hidden as our child (so it inherits
-    // StarMaster's elevation - the ETW capture needs admin, or membership of Performance Log Users), CSV tailed.
+    // ===== FPS (v229: captured by the sensor service, see StarMasterService.cs) =====
+    // The service sends every program's frame rate; which one to show is picked here, as only we know what is in front.
     public static class FpsMon {
-        const string PmUrl = "https://github.com/GameTechDev/PresentMon/releases/download/v2.4.1/PresentMon-2.4.1-x64.exe";
-        // Pinned SHA-256 of that exact official file (GitHub's release-asset digest; verified against a fresh download).
-        // PresentMon runs with StarMaster's elevation, so it's re-checked before EVERY launch, not just after download.
-        public const string PmSha256 = "D74183E7AE630F72CD3690BE0373ECBFDC6CBB86578148AAB8FA2A7166068F34";
-        const string MsCol = "msBetweenPresents";
-        static System.Threading.Thread reader; static volatile bool running; static volatile int fps;
-        static volatile bool gotFrames; static volatile string csvPath;
-        public static volatile string Status = "";
-        // Staleness (v75). A capture can die under us - PresentMon killed, its ETW session stolen by another
-        // overlay tool, the reader losing the file - and `fps` is just the last number the reader ever wrote,
-        // so the overlay went on confidently displaying it forever. Observed live: FPS pinned at 60 while the
-        // real rate was ~130 and every other cell kept updating. So a reading is only trusted while frames are
-        // actually still arriving; otherwise Fps reports 0, which the overlay renders as "--".
-        const int StaleMs = 3000;          // no new frame for this long => don't trust the number
-        static volatile int lastFrameTick;   // Environment.TickCount at the last parsed frame
-        static volatile int lastActiveTick;  // ...or at the last Start(), so a fresh capture gets a grace period
-        public static bool Stale { get { return !gotFrames || unchecked(Environment.TickCount - lastFrameTick) > StaleMs; } }
-        // ms since the capture last did anything (a frame, or being started) - drives the self-heal restart
-        public static int MsSinceActivity { get { return unchecked(Environment.TickCount - lastActiveTick); } }
-        public static int Fps { get { return Stale ? 0 : fps; } }
+        static bool running; static int fps, targetPid, lastTick; static bool gotFrames;
+        public static string TargetName = "";   // exe the FPS belongs to (e.g. "HaloCampaignEvolved.exe")
         public static bool Running { get { return running; } }
-        public static bool GotFrames { get { return gotFrames && !Stale; } }   // v75: false again once frames stop, so the card stops claiming "Connected"
-        public static volatile string TargetName = "";   // exe the FPS belongs to (e.g. "HaloCampaignEvolved.exe")
-        static volatile int targetPid;
-        // is the process we last measured still alive? (gates the self-heal restart for games other than SC)
-        public static bool TargetAlive() {
-            int p = targetPid; if (p <= 0) return false;
-            try { using (System.Diagnostics.Process pr = System.Diagnostics.Process.GetProcessById(p)) return !pr.HasExited; } catch { return false; }
-        }
-        // one rolling 1-second window per swap chain
-        class Chain { public int Pid; public string App; public Queue<double> Win = new Queue<double>(); public double WinMs; public int Fps, LastTick; }
-        // Elevated, PresentMon runs with admin rights, so it lives in an ADMIN-ONLY folder: no user-level process can
-        // swap the exe or plant a DLL beside it (Windows loads DLLs from the exe's folder first). Not elevated, it runs
-        // with the user's own rights, so the per-user folder grants nothing extra. (v101, SecurityStack #41)
-        static string LegacyPmPath() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster", "PresentMon.exe"); }
-        public static string PmPath() {
-            string root = Elevate.IsAdmin()
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster")
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster");
-            return Path.Combine(root, "PresentMon.exe");
-        }
+        // v75: an old number is never shown. No news from the service for 3 s, or nothing presenting any more -> 0, drawn as "--"
+        public static bool GotFrames { get { return running && gotFrames && unchecked(Environment.TickCount - lastTick) <= SensorClient.StaleMs; } }
+        public static int Fps { get { return GotFrames ? fps : 0; } }
+        public static void Start() { running = true; }
+        public static void Stop() { running = false; gotFrames = false; targetPid = 0; TargetName = ""; }
 
-        // Can PresentMon capture? Elevated (v93's normal mode, via the admin task), or a user already in
-        // "Performance Log Users" (the pre-v93 one-time setup - still honoured for anyone who did it).
-        public static bool Access() {
-            if (Elevate.IsAdmin()) return true;
-            try { return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(new SecurityIdentifier(WellKnownSidType.BuiltinPerformanceLoggingUsersSid, null)); } catch { return true; }
-        }
-
-        // Serialises EnsurePm, so two concurrent Start calls (Loaded, the toggle, the self-heal) can't race the
-        // download. Only EnsurePm takes it - Stop/EndSession run on the UI thread and must never wait on a download.
-        static readonly object pmLock = new object();
-        // Once the admin-only copy is in place, the old per-user copy (unpinned, from v100) is just a stale binary.
-        static void DropLegacyPm(string current) {
-            string legacy = LegacyPmPath();
-            if (string.Equals(current, legacy, StringComparison.OrdinalIgnoreCase)) return;
-            try { if (File.Exists(legacy)) File.Delete(legacy); } catch { }
-        }
-        static bool EnsurePm() {
-            lock (pmLock) {
-                string p = PmPath();
-                if (Elevate.Sha256Matches(p, PmSha256)) { DropLegacyPm(p); return true; }   // checked before EVERY launch
-                if (File.Exists(p)) {
-                    // wrong bytes (corrupt, an old build, or tampered with in the per-user folder): never run it
-                    try { File.Delete(p); } catch (Exception ex) { Status = "PresentMon.exe failed its checksum and couldn't be removed: " + ex.Message; return false; }
-                }
-                string tmp = p + "." + Guid.NewGuid().ToString("N").Substring(0, 8) + ".download";
-                try {
-                    Status = "Downloading PresentMon...";
-                    Directory.CreateDirectory(Path.GetDirectoryName(p));
-                    ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                    using (WebClient wc = new TimedWebClient()) { wc.Headers.Add("User-Agent", "StarMaster"); wc.DownloadFile(PmUrl, tmp); }
-                } catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "PresentMon download failed: " + ex.Message; return false; }
-                if (!Elevate.Sha256Matches(tmp, PmSha256)) {
-                    try { File.Delete(tmp); } catch { }
-                    Status = "PresentMon download didn't match its checksum"; return false;
-                }
-                try { File.Move(tmp, p); }   // only a verified file ever becomes PresentMon.exe
-                catch (Exception ex) { try { File.Delete(tmp); } catch { } Status = "Couldn't install PresentMon: " + ex.Message; return false; }
-                DropLegacyPm(p);
-                return true;
+        // The program in front if it's presenting; else (e.g. StarMaster itself is in front) Star Citizen, ahead of whatever was in
+        // front last (v90); else that one while it still presents, so a quick Alt-Tab doesn't blank it.
+        public static void Pick(SensorReading r, int front) {
+            if (r == null || !running) return;
+            SensorApp best = null, sc = null, prev = null;
+            foreach (SensorApp a in r.Apps) {
+                if (a.Pid == Self) continue;
+                if (a.Pid == front) best = a;
+                if (a.Pid == targetPid) prev = a;
+                if (string.Equals(a.Name, "StarCitizen.exe", StringComparison.OrdinalIgnoreCase) && (sc == null || a.Fps > sc.Fps)) sc = a;
             }
+            best = best ?? sc ?? prev;
+            gotFrames = best != null; if (best == null) return;
+            targetPid = best.Pid; TargetName = best.Name; fps = best.Fps; lastTick = r.Tick;
         }
+        static readonly int Self = System.Diagnostics.Process.GetCurrentProcess().Id;
 
-        // PresentMon produces NO stdout when our process has no console (a GUI app), so we run it via `cmd ... > file`
-        // (cmd gives it a console) and tail the file. That file is UTF-16LE, so the reader decodes accordingly.
-        // Runs with StarMaster's own rights (elevated since v93 -> the ETW privilege comes with it).
-        // v76: captures EVERY process (it used to pass --process_name StarCitizen.exe, so no other game ever showed
-        // an FPS) and the reader reports whichever one is in the foreground - so it works for any game.
-        public static void Start() {
-            if (Seam.Headless) return;
-            KillProc();        // kill any orphaned PresentMon so only ours runs
-            CleanOldCsvs();    // drop stale capture files
-            // failed (offline, bad copy): restart the 15 s self-heal clock so MonTick retries at most every 15 s
-            if (!EnsurePm()) { lastActiveTick = Environment.TickCount; return; }
-            gotFrames = false; fps = 0; TargetName = ""; targetPid = 0;
-            lastActiveTick = Environment.TickCount;   // grace period: a just-started capture isn't "stalled" yet
-            Status = "Waiting for frames...";
-            try {
-                csvPath = Path.Combine(Path.GetTempPath(), "StarMaster-fps-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".csv");
-                string pmArgs = "--stop_existing_session --session_name StarMasterFPS --no_console_stats --v1_metrics --exclude dwm.exe --output_stdout";
-                // full System32 path + the PresentMon folder as working dir: a bare "cmd.exe" is searched for in the
-                // app's own (user-writable) folder first, and this process may be elevated
-                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"));
-                psi.WorkingDirectory = Path.GetDirectoryName(PmPath());
-                psi.Arguments = "/c \"\"" + PmPath() + "\" " + pmArgs + " > \"" + csvPath + "\"\"";
-                psi.UseShellExecute = true; psi.CreateNoWindow = true; psi.WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden;
-                System.Diagnostics.Process.Start(psi);
-                running = true;
-                if (reader == null || !reader.IsAlive) { reader = new System.Threading.Thread(ReadLoop); reader.IsBackground = true; reader.Start(); }
-            } catch (Exception ex) { Status = "FPS start failed: " + ex.Message; running = false; }
-        }
-
-        public static void Stop() { if (Seam.Headless) return; running = false; fps = 0; gotFrames = false; Status = ""; csvPath = null; KillProc(); EndSession(); }
-        // Killing PresentMon leaves its ETW session running, and orphaned sessions eat the graphics providers'
-        // limited session slots - enough of them and NO capture (ours or another tool's) gets frames. So end it.
-        static void EndSession() {
-            try {
-                // same rule as Start: only ever run the pinned build (and never wait on pmLock here - this is the UI thread)
-                if (!Elevate.Sha256Matches(PmPath(), PmSha256)) return;
-                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(PmPath(), "--terminate_existing_session --session_name StarMasterFPS");
-                psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi)) p.WaitForExit(3000);
-            } catch { }
-        }
-        // Only OUR copy (matched by path). Now that StarMaster runs elevated it could kill another tool's elevated
-        // PresentMon too (DeviceMaster runs one under its own session name) - so match the exe, not the name.
-        static void KillProc() {
-            string mine = PmPath(), legacy = LegacyPmPath();   // also v100's per-user copy, which ran elevated
-            try {
-                foreach (System.Diagnostics.Process p in System.Diagnostics.Process.GetProcessesByName("PresentMon")) {
-                    try {
-                        string fn = null; try { fn = p.MainModule.FileName; } catch { }
-                        if (fn == null) continue;
-                        fn = Path.GetFullPath(fn);
-                        if (!string.Equals(fn, mine, StringComparison.OrdinalIgnoreCase) && !string.Equals(fn, legacy, StringComparison.OrdinalIgnoreCase)) continue;
-                        if (!p.HasExited) { p.Kill(); p.WaitForExit(1500); }
-                    } catch { } finally { p.Dispose(); }
-                }
-            } catch { }
-        }
-        static void CleanOldCsvs() {
-            try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-fps-*.csv")) { try { File.Delete(f); } catch { } } } catch { }
-        }
-
-        // single reader: follows csvPath (resets on switch) and tails the file, decoding UTF-16LE (PresentMon/cmd's encoding) or UTF-8
-        static void ReadLoop() {
-            string cur = null; long pos = 0; int msCol = -1, appCol = -1, pidCol = -1, scCol = -1; string lineLeft = "";
-            Dictionary<string, Chain> chains = new Dictionary<string, Chain>();
-            int self = 0; try { self = System.Diagnostics.Process.GetCurrentProcess().Id; } catch { }
-            bool utf16 = false, encChecked = false; byte[] carry = new byte[0];
-            while (running) {
-                try {
-                    string pth = csvPath;
-                    if (pth != cur) { cur = pth; pos = 0; msCol = appCol = pidCol = scCol = -1; lineLeft = ""; chains.Clear(); carry = new byte[0]; utf16 = false; encChecked = false; }
-                    if (cur != null && File.Exists(cur)) {
-                        using (FileStream fs = new FileStream(cur, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) {
-                            if (fs.Length > pos) {
-                                fs.Seek(pos, SeekOrigin.Begin);
-                                byte[] nb = new byte[fs.Length - pos]; int read = fs.Read(nb, 0, nb.Length); pos += read;
-                                byte[] all = new byte[carry.Length + read];
-                                Array.Copy(carry, 0, all, 0, carry.Length); Array.Copy(nb, 0, all, carry.Length, read);
-                                if (!encChecked) { encChecked = true; utf16 = all.Length >= 2 && all[0] == 0xFF && all[1] == 0xFE; }
-                                string chunk;
-                                if (utf16) { int usable = all.Length - (all.Length % 2); chunk = System.Text.Encoding.Unicode.GetString(all, 0, usable); int rem = all.Length - usable; carry = new byte[rem]; if (rem > 0) Array.Copy(all, usable, carry, 0, rem); }
-                                else { chunk = System.Text.Encoding.UTF8.GetString(all); carry = new byte[0]; }
-                                if (chunk.Length > 0 && chunk[0] == '﻿') chunk = chunk.Substring(1);   // drop BOM
-                                string[] lines = (lineLeft + chunk).Split('\n');
-                                for (int i = 0; i < lines.Length - 1; i++) {
-                                    string line = lines[i].TrimEnd('\r'); if (line.Length == 0) continue;
-                                    if (msCol < 0) {
-                                        if (line.IndexOf(MsCol, StringComparison.OrdinalIgnoreCase) >= 0) {
-                                            string[] h = line.Split(',');
-                                            for (int j = 0; j < h.Length; j++) {
-                                                string hn = h[j].Trim();
-                                                if (hn.Equals(MsCol, StringComparison.OrdinalIgnoreCase)) msCol = j;
-                                                else if (hn.Equals("Application", StringComparison.OrdinalIgnoreCase)) appCol = j;
-                                                else if (hn.Equals("ProcessID", StringComparison.OrdinalIgnoreCase)) pidCol = j;
-                                                else if (hn.Equals("SwapChainAddress", StringComparison.OrdinalIgnoreCase)) scCol = j;
-                                            }
-                                        }
-                                        continue;
-                                    }
-                                    string[] f = line.Split(','); double ms; int pid = 0;
-                                    if (msCol < f.Length && double.TryParse(f[msCol], System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out ms) && ms > 0.0001) {
-                                        int now = Environment.TickCount;
-                                        lastActiveTick = now;   // the capture itself is alive (any process counts)
-                                        if (pidCol < 0 || pidCol >= f.Length || !int.TryParse(f[pidCol], out pid) || pid <= 0 || pid == self) continue;
-                                        string key = pid + "|" + (scCol >= 0 && scCol < f.Length ? f[scCol] : "");
-                                        Chain c;
-                                        if (!chains.TryGetValue(key, out c)) { c = new Chain(); c.Pid = pid; c.App = appCol >= 0 && appCol < f.Length ? f[appCol] : ""; chains[key] = c; }
-                                        // Average over a fixed ONE-SECOND window, not a fixed frame count (v73).
-                                        // The old 60-frame window stretched to 2s at 30fps and shrank to 0.3s at
-                                        // 200fps - over-smoothed exactly when a dip mattered, jittery when it
-                                        // didn't. By time, the number means what everyone reads it as: frames
-                                        // presented in the last second.
-                                        c.Win.Enqueue(ms); c.WinMs += ms;
-                                        while (c.Win.Count > 1 && c.WinMs - c.Win.Peek() >= 1000.0) c.WinMs -= c.Win.Dequeue();
-                                        if (c.WinMs > 0) c.Fps = (int)(1000.0 * c.Win.Count / c.WinMs + 0.5);
-                                        c.LastTick = now;
-                                    }
-                                }
-                                lineLeft = lines[lines.Length - 1];
-                            }
-                        }
-                    }
-                    PickTarget(chains);
-                } catch { }
-                System.Threading.Thread.Sleep(250);
-            }
-        }
-
-        // Which process's FPS to show: the FOREGROUND one if it's presenting; otherwise keep the last game we
-        // measured while it's still presenting (so a quick Alt-Tab doesn't blank it). A process with several
-        // swap chains reports its busiest one. Nothing fresh => leave it; Stale turns the number into "--".
-        static void PickTarget(Dictionary<string, Chain> chains) {
-            int now = Environment.TickCount, fg = Native.ActivePid();
-            Chain best = null, bestPrev = null, bestSc = null; List<string> dead = null;
-            foreach (KeyValuePair<string, Chain> kv in chains) {
-                Chain c = kv.Value; int age = unchecked(now - c.LastTick);
-                if (age > 30000) { if (dead == null) dead = new List<string>(); dead.Add(kv.Key); continue; }
-                if (age > StaleMs) continue;
-                if (c.Pid == fg && (best == null || c.Fps > best.Fps)) best = c;
-                if (c.Pid == targetPid && (bestPrev == null || c.Fps > bestPrev.Fps)) bestPrev = c;
-                if (string.Equals(c.App, "StarCitizen.exe", StringComparison.OrdinalIgnoreCase) && (bestSc == null || c.Fps > bestSc.Fps)) bestSc = c;
-            }
-            if (dead != null) foreach (string k in dead) chains.Remove(k);
-            // v88/v90: nothing presenting in front (e.g. StarMaster itself is the active window) -> Star Citizen
-            // wins if it's presenting, ahead of whatever app was last in front (that once reported "1 FPS
-            // (DeviceMaster.exe)" while you looked at StarMaster). Then the previous target as before.
-            if (best == null) best = bestSc;
-            if (best == null) best = bestPrev;
-            if (best == null) return;
-            targetPid = best.Pid; TargetName = best.App; fps = best.Fps;
-            gotFrames = true; lastFrameTick = best.LastTick; Status = "running";
+        // until v228 we ran PresentMon ourselves: its copy and its output files aren't needed any more
+        public static void DropLeftovers(string temp, string appFolder) {
+            try { foreach (string f in Directory.GetFiles(temp, "StarMaster-fps-*.csv")) { try { File.Delete(f); } catch { } } } catch { }
+            try { File.Delete(Path.Combine(appFolder, "PresentMon.exe")); } catch { }
         }
     }
 
@@ -739,7 +550,7 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "228";
+        public const string Version = "229";
         public const string VersionDate = "2026-12-25";   // bump alongside Version at release time
         static string DefaultScRoot { get { return Seam.Headless ? Path.Combine(Seam.Dir, "sc") : @"C:\Program Files\Roberts Space Industries\StarCitizen"; } }
         string cfgPath; int[] CurrentVer;
@@ -773,7 +584,7 @@ namespace StarMaster {
         TextBox monCpuNameBox, monGpuNameBox;
         bool monFpsOn = true;
         // CPU sensors (v93: LibreHardwareMonitor, replaced HWiNFO); since v94 their status lives in the stat tiles
-        bool sensorSetupBusy; int cpuTempNow = -1; int senTick = 99; bool pawnIoNow;
+        bool sensorSetupBusy;
         // overlay show/hide global hotkey (RegisterHotKey - works while SC has focus; no injection, EAC-safe)
         bool monHotkeyOn = true; string monHotkey = "Right";
         Dropdown monHotkeyDrop; Action<bool> setOverlayToggleVisual;   // setter keeps the "Show Overlay" switch in sync when the hotkey flips it
@@ -859,7 +670,7 @@ namespace StarMaster {
             Deactivated += delegate { if (titleText != null) titleText.Foreground = Ui.Faint; };
 
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += Tick;
-            if (!Seam.Headless) System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); if (Elevate.IsAdmin()) InitCpuSensors(); });   // NVML init is slow - do it off the UI thread (LibreHardwareMonitor only reads when elevated)
+            if (!Seam.Headless) System.Threading.ThreadPool.QueueUserWorkItem(delegate { SysMon.Init(); if (!Elevate.CanDrop()) FpsMon.DropLeftovers(Path.GetTempPath(), Elevate.AppData); });   // NVML init is slow - do it off the UI thread
             // Normal priority, NOT DispatcherTimer's Background default (v73): a Background tick is only
             // delivered once nothing else is queued, so the overlay skipped seconds and looked frozen exactly
             // when it needed to be right - the machine flat out under a game.
@@ -905,7 +716,7 @@ namespace StarMaster {
             if ((startMinimized || App.MinimizedArg) && !firstRun) { WindowState = WindowState.Minimized; ShowInTaskbar = false; Visibility = Visibility.Hidden; Loaded += delegate { Hide(); }; }
             if (autostart) ToggleRun();
             Loaded += delegate { ApplyOverlay(); };   // restore the over-the-game overlay if it was on last session (but ApplyOverlay keeps it off the desktop when we launch straight to the tray with no game running)
-            if (monFpsOn) Loaded += delegate { System.Threading.ThreadPool.QueueUserWorkItem(delegate { FpsMon.Start(); }); };   // FPS defaults on
+            if (monFpsOn) FpsMon.Start();   // FPS defaults on
         }
 
         // The Max clamps are in WPF units, whose meaning changes with the DPI - and under PerMonitorV2 (v72)
@@ -1366,20 +1177,19 @@ namespace StarMaster {
         }
         void PageFileSet() {
             if (pfDrop == null) return;
-            if (!Elevate.IsAdmin()) { ShowAlert("Page file", "Setting the page file needs admin rights. Run the one-time Set up (the CPU temperature tile on the Overlay tab asks for it), then try again."); return; }
             int gb = PageFileCfg.ParseLabel(pfDrop.Value);
             string drive = PageFileDrive();
-            string[] lines = PageFileCfg.Build(drive, gb);
             string what = gb <= 0 ? "Let Windows manage the page file size on every drive." : "Set a fixed " + gb + " GB page file on " + drive + " (the only page file).";
-            ShowConfirm("Set page file", what + "\n\nWindows applies it after a restart. Make sure " + drive + " has " + (gb > 0 ? gb + " GB" : "enough space") + " free.", "Set", delegate {
-                try {
-                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key, true)) {
-                        if (k == null) throw new Exception("registry key not found");
-                        k.SetValue(PageFileCfg.Value, lines, Microsoft.Win32.RegistryValueKind.MultiString);
-                    }
-                    UpdatePageFile();
-                    ShowAlert("Page file set", "Done - restart Windows to apply it.");
-                } catch (Exception ex) { ShowAlert("Page file", "Couldn't set it: " + ex.Message); }
+            ShowConfirm("Set page file", what + "\n\nWindows applies it after a restart. Make sure " + drive + " has " + (gb > 0 ? gb + " GB" : "enough space") + " free. Windows asks for permission first.", "Set", delegate {
+                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    int r = PageFileSetup.Ask(exe, drive, gb);
+                    Dispatcher.BeginInvoke(new Action(delegate {
+                        UpdatePageFile();
+                        if (r == 0) ShowAlert("Page file set", "Done - restart Windows to apply it.");
+                        else ShowAlert("Page file", r == -1 ? "Not changed: the Windows prompt was declined." : "Couldn't set it. Set it in Windows instead: System > About > Advanced system settings > Performance.");
+                    }));
+                });
             });
         }
         void SetShaderBtnEnabled(bool on) {
@@ -1550,35 +1360,37 @@ namespace StarMaster {
         }
         const string SenSrc = "LibreHardwareMonitor";
         // ---- source status (v94: was the CPU sensors / PresentMon boxes) -> state, subtitle, tooltip, click-to-set-up
-        const string SetupTip = "One Windows prompt: installs the PawnIO sensor driver (signed, open source) and lets StarMaster start with admin rights from then on - no more prompts. Covers CPU temperature, CPU watts and FPS.";
-        void SensorStatus(out int state, out string sub, out string tip, out bool setup) {
-            setup = false; tip = null;
-            if (sensorSetupBusy) { state = 2; sub = "setting up..."; tip = "Approve the Windows prompt to finish the setup."; return; }
-            if (!Elevate.IsAdmin()) {
-                state = 0;
-                if (RunningFromInstallDir()) { sub = "needs setup - click"; tip = "Needs a one-time admin setup to read the CPU's sensors.\n" + SetupTip; setup = true; }
-                else { sub = "needs admin rights"; tip = "Reading the CPU's sensors needs admin rights. This isn't the installed copy - run it as administrator, or use the installed StarMaster."; }
-                return;
+        const string SetupTip = "One Windows prompt: installs StarMaster's small sensor service and the PawnIO sensor driver (signed, open source). Covers CPU temperature, CPU watts and FPS.";
+        // what both share: is the sensor service there and answering? True = yes, r is its newest reading
+        bool ServiceStatus(string what, out SensorReading r, out int state, out string sub, out string tip, out bool setup) {
+            setup = false; tip = null; state = 0; sub = ""; r = SensorLink.Latest;
+            if (sensorSetupBusy) { state = 2; sub = "setting up..."; tip = "Approve the Windows prompt to finish the setup."; return false; }
+            if (r != null) return true;
+            bool old = SensorLink.OtherVersion;
+            if (!old && SensorLink.Installed) {
+                if (SensorLink.WaitingMs < 10000 || SensorLink.Booting()) { state = 2; sub = "starting..."; tip = "Waiting for StarMaster's sensor service..."; return false; }
+                sub = "service not answering"; tip = "StarMaster's sensor service isn't answering. Restart the PC, or set it up again."; setup = RunningFromInstallDir(); return false;
             }
-            if (!pawnIoNow) { state = 0; sub = "PawnIO missing - click"; tip = "The PawnIO sensor driver isn't installed. Setting up installs it (no further prompts - StarMaster already has admin rights)."; setup = true; return; }
-            if (SensorState.Failed) { state = 0; sub = "library failed"; tip = "The sensor library failed to start: " + SensorState.Error; return; }
-            if (!SensorState.Ready) { state = 2; sub = "starting..."; tip = "Starting the sensors..."; return; }
+            if (RunningFromInstallDir()) { sub = "needs setup - click"; tip = (old ? "StarMaster's sensor service is from another version." : what + " needs a one-time setup.") + "\n" + SetupTip; setup = true; }
+            else { sub = "needs setup"; tip = what + " needs StarMaster's sensor service, which the installed StarMaster sets up. This isn't the installed copy."; }
+            return false;
+        }
+        void SensorStatus(out int state, out string sub, out string tip, out bool setup) {
+            SensorReading r; if (!ServiceStatus("Reading the CPU's sensors", out r, out state, out sub, out tip, out setup)) return;
+            if (r.State == "nodriver") { setup = RunningFromInstallDir(); sub = setup ? "PawnIO missing - click" : "PawnIO missing"; tip = "The PawnIO sensor driver isn't installed. Setting up installs it."; return; }
+            if (r.State == "failed") { setup = RunningFromInstallDir(); sub = setup ? "library failed - click" : "library failed"; tip = "The sensor library failed to start: " + r.StateText; return; }
+            if (r.State != "ok") { state = 2; sub = "starting..."; tip = "Starting the sensors..."; return; }
             state = 1; sub = SenSrc;
         }
         void FpsStatus(out int state, out string sub, out string tip, out bool setup) {
-            setup = false; tip = null; sub = "PresentMon";
-            if (!monFpsOn) { state = -1; tip = "Off - turn on Show FPS above."; return; }
-            if (!FpsMon.Access()) {   // not elevated (and not in Performance Log Users) -> the ETW capture can't start
-                state = sensorSetupBusy ? 2 : 0;
-                if (sensorSetupBusy) { sub = "setting up..."; tip = "Approve the Windows prompt to finish the setup."; }
-                else if (RunningFromInstallDir()) { sub = "needs setup - click"; tip = "FPS capture needs the one-time admin setup.\n" + SetupTip; setup = true; }
-                else { sub = "needs admin rights"; tip = "FPS capture needs admin rights. This isn't the installed copy - run it as administrator, or use the installed StarMaster."; }
-                return;
-            }
-            if (FpsMon.Status.IndexOf("failed", StringComparison.OrdinalIgnoreCase) >= 0) { state = 0; sub = "failed to start"; tip = FpsMon.Status; return; }   // download / start error
+            setup = false; tip = null; sub = "PresentMon"; state = -1;
+            if (!monFpsOn) { tip = "Off - turn on Show FPS above."; return; }
+            SensorReading r; if (!ServiceStatus("FPS capture", out r, out state, out sub, out tip, out setup)) return;
+            sub = "PresentMon";
+            if (r.FpsState == "failed") { setup = RunningFromInstallDir(); sub = setup ? "failed - click" : "failed to start"; tip = r.FpsText; return; }
             if (FpsMon.GotFrames) { string tn = FpsMon.TargetName; state = 1; tip = string.IsNullOrEmpty(tn) || tn == "<unknown>" ? null : "FPS of " + tn; return; }
             if (!ScRunning()) { state = 1; tip = "Ready - shows the FPS of the game in front."; return; }
-            state = 2; sub = "waiting for frames"; tip = "Game running - waiting for frames. Stuck? Close RTSS / Afterburner, then toggle Show FPS.";
+            state = 2; sub = "waiting for frames"; tip = "Game running - waiting for frames. Stuck? Close RTSS / Afterburner.";
         }
         void UpdateStats(SysMon.Sample smp, int cpuWattsLhm) {
             int fs; string fsub, ftip; bool fset; FpsStatus(out fs, out fsub, out ftip, out fset);
@@ -1587,7 +1399,9 @@ namespace StarMaster {
             bool cpuOk = smp.CpuTotal >= 0;
             SetStat(1, cpuOk ? (int)(smp.CpuTotal + 0.5) + "%" : "--", "Windows", cpuOk ? 1 : 0);
             SetStat(2, smp.GpuOk ? smp.GpuPct + "%" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
-            if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
+            if (screenOn && SecondScreen.NeedsSetup && !sset && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "screen setup - click", 2, "The second screen needs the one-time setup again: Windows doesn't let StarMaster use port " + SecondScreen.Port + " yet.\n" + SetupTip, true);
+            else if (ss == 1 && SensorLink.Outdated && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "update - click", 2, "StarMaster's sensor service has a newer version.\n" + SetupTip, true);
+            else if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
             else if (ss == 1) SetStat(3, "--", "no sensor found", 0, "LibreHardwareMonitor doesn't recognise this CPU's temperature sensor yet.", false);
             else SetStat(3, "--", ssub, ss, stip, sset);
             bool gt = smp.GpuOk && smp.GpuTempC > 0;
@@ -1595,7 +1409,7 @@ namespace StarMaster {
             bool ram = smp.RamTotalGB > 0;
             SetStat(5, ram ? smp.RamUsedGB.ToString("0.0") + "/" + smp.RamTotalGB.ToString("0") + "GB" : "--", "Windows", ram ? 1 : 0);
             SetStat(6, smp.GpuOk ? smp.VramUsedGB.ToString("0.0") + "/" + smp.VramTotalGB.ToString("0") + "GB" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
-            // CPU watts: LibreHardwareMonitor's Package sensor when it reads (elevated), else Windows' RAPL counter
+            // CPU watts: the sensor service's when it reads, else Windows' RAPL counter
             if (cpuWattsLhm >= 0) SetStat(7, cpuWattsLhm + "W", SenSrc, 1);
             else if (smp.CpuPowerW >= 0) SetStat(7, smp.CpuPowerW + "W", "Windows", 1, "From Windows' Energy Meter counter (LibreHardwareMonitor isn't reading: " + (ss == 1 ? "no package sensor" : ssub) + ").", false);
             else if (ss == 1) SetStat(7, "--", "no sensor found", 0, "Neither LibreHardwareMonitor nor Windows reports this CPU's package power.", false);
@@ -1714,48 +1528,27 @@ namespace StarMaster {
             return d;
         }
         void SetOverlayStyle() { if (monWin != null) monWin.SetStyle(monOvAlpha, monOvColor, monTextAlpha); }
-        // turn FPS on/off (PresentMon, off the UI thread - download + UAC can block)
         void ToggleFps(bool on) {
             monFpsOn = on;
-            if (on) { System.Threading.ThreadPool.QueueUserWorkItem(delegate { FpsMon.Start(); }); }
-            else { FpsMon.Stop(); }
+            if (on) FpsMon.Start(); else FpsMon.Stop();
             RefreshStats();
         }
-        // One-time setup: download PawnIO (non-elevated, hash-checked), then ONE UAC prompt for the elevated
-        // helper (StarMaster.exe --elevated-setup), which installs PawnIO silently + registers the admin task.
-        // Then hand over to the elevated instance. Already elevated (e.g. PawnIO was removed) -> do it in-process.
+        // One-time setup: ONE Windows prompt for the elevated run (StarMaster.exe --elevated-setup, see ServiceSetup), which puts the
+        // sensor service in place. We keep running: the tiles pick the service up by themselves.
         void SetupSensors() {
             if (sensorSetupBusy || Seam.Headless) return;
             sensorSetupBusy = true; RefreshStats();
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-            bool admin = Elevate.IsAdmin();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string pawn = null; int r;
-                if (!Elevate.PawnIoInstalled()) pawn = Elevate.DownloadPawnIo();
-                if (!Elevate.PawnIoInstalled() && pawn == null) r = -2;
-                else r = admin ? Elevate.RunSetup(null, pawn, exe) : Elevate.RunSetupElevated(exe, pawn);
-                if (admin && (r & Elevate.OkPawnIo) != 0) InitCpuSensors();   // reopen now the driver exists
+                int r = Elevate.RunElevated(exe, Elevate.SetupArgs());
                 Dispatcher.BeginInvoke(new Action(delegate {
-                    sensorSetupBusy = false; pawnIoNow = Elevate.PawnIoInstalled();
-                    if (r == -2) ShowAlert("Setup not completed", "StarMaster " + Elevate.LastError + ". Check your connection and click Set up again.");
-                    else if (r == -1) ShowAlert("Setup not completed", "The Windows prompt was declined. Click Set up and choose Yes to try again.");
-                    else if ((r & Elevate.ErrOtherUser) != 0) ShowAlert("Needs an administrator account", "Windows elevated a different account, so the setup can't apply to yours. Sign in with an administrator account and run the setup there.");
-                    else if ((r & Elevate.ErrPawnIo) != 0) ShowAlert("Setup not completed", "The PawnIO sensor driver didn't install. Try Set up again; if it keeps failing, install PawnIO from pawnio.eu.");
-                    else if ((r & Elevate.ErrTask) != 0) ShowAlert("Setup partly done", "PawnIO is installed, but StarMaster couldn't register its admin start task, so it can't read the sensors without running as administrator. Try Set up again.");
-                    else if (!admin) { HandOverToElevated(); return; }
+                    sensorSetupBusy = false; SensorLink.LookAgain();
+                    string[] t = ServiceSetup.Explain(r);
+                    if (t != null) ShowAlert(t[0], t[1]);
+                    if (screenOn && !SecondScreen.Running) ScreenApply();   // it may listen now
                     RefreshStats();
                 }));
             });
-        }
-        // swap this (non-elevated) instance for the elevated one: start the task, then quit. The new instance waits
-        // for our single-instance mutex to be released ("handover" in the hop file).
-        void HandOverToElevated() {
-            string dir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            Elevate.WriteHop(dir, "handover" + (IsVisible ? "" : " --minimized"));
-            if (!Elevate.RunTask()) { ShowAlert("Almost done", "Setup finished. Quit StarMaster from the tray and start it again to switch on CPU temperature and FPS."); return; }
-            exiting = true;
-            if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
-            System.Windows.Application.Current.Shutdown();
         }
         // re-run the tiles from the last sample right away (a status change between 1 s ticks)
         SysMon.Sample lastSmp; int lastLhmW = -1;
@@ -1766,23 +1559,19 @@ namespace StarMaster {
             ApplyOverlay();   // keep the overlay's visibility in sync (active-only foreground tracking + the tray "only while the game runs" rule)
             bool overlay = monWin != null && monOverlayOn && monWin.Visibility == Visibility.Visible;
             bool screen = SecondScreen.Running && SecondScreen.Watching;   // v106: a second screen / iPad is showing the stats
-            if (!IsVisible && !overlay && !screen) return;   // nothing on screen - skip the sample
+            bool wanted = IsVisible || overlay || screen;
+            if (!Seam.Headless) SensorLink.Want(wanted);   // the sensor service only works while we listen
+            if (!wanted) return;   // nothing on screen - skip the sample
+            SensorReading sen = SensorLink.Latest;
+            FpsMon.Pick(sen, Native.ActivePid());
             SysMon.Sample smp = SysMon.Read();
             smp.Fps = monFpsOn ? FpsMon.Fps : -1;
-            // FPS self-heal (v75): if the game is running but the capture has produced nothing for 15s, it's
-            // broken, not slow - restart it. Start() resets lastActiveTick, so this self-throttles to one
-            // attempt per 15s instead of needing a retry counter. Off-thread: Start kills and respawns a
-            // process and must never block the 1s tick.
-            if (monFpsOn && FpsMon.Running && FpsMon.MsSinceActivity > 15000 && (ScRunning() || FpsMon.TargetAlive()))
-                System.Threading.ThreadPool.QueueUserWorkItem(delegate { FpsMon.Start(); });
             smp.CpuBrand = smp.CpuName; smp.GpuBrand = smp.GpuName;
             if (monNameOvr) { if (!string.IsNullOrEmpty(monCpuName)) smp.CpuName = monCpuName; if (!string.IsNullOrEmpty(monGpuName)) smp.GpuName = monGpuName; smp.CpuNameColor = monCpuNameCol; smp.GpuNameColor = monGpuNameCol; }
-            // CPU temperature (+ package watts) from LibreHardwareMonitor - real values only when elevated with
-            // PawnIO installed; -1 otherwise, which the overlay shows as "--". Watts fall back to Windows' RAPL counter.
-            int t, w; ReadCpuSensors(out t, out w);
-            smp.CpuTempC = t; cpuTempNow = t;
+            // CPU temperature (+ package watts) from the sensor service; -1 = no reading, drawn as "--". Watts fall back to Windows' RAPL counter.
+            int w = sen == null ? -1 : sen.Watts;
+            smp.CpuTempC = sen == null ? -1 : sen.TempC;
             if (w >= 0) smp.CpuPowerW = w;
-            if (++senTick >= 5) { senTick = 0; pawnIoNow = Elevate.PawnIoInstalled(); }   // registry read, ~5 s cadence (catches an install/uninstall mid-session)
             if (IsVisible) {
                 UpdateShaderCard();
                 lastSmp = smp; lastLhmW = w;
@@ -1791,18 +1580,6 @@ namespace StarMaster {
             if (overlay) monWin.Update(smp);
             if (screen) LiveState.SetPerf(PerfDict(smp));
         }
-        // kept in its own method so a missing lib\ DLL fails here (caught) rather than when MonTick is compiled
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void ReadCpuSensors(out int t, out int w) { t = -1; w = -1; try { ReadCpuSensorsCore(out t, out w); } catch { } }
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void ReadCpuSensorsCore(out int t, out int w) { CpuSensors.Read(out t, out w); }
-        public static void InitCpuSensors() { try { InitCpuSensorsCore(); } catch (Exception ex) { SensorState.Failed = true; SensorState.Error = "lib\\ DLLs missing or broken: " + ex.Message; } }
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void InitCpuSensorsCore() { CpuSensors.Init(); }
-        public static void CloseCpuSensors() { try { CloseCpuSensorsCore(); } catch { } }
-        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
-        static void CloseCpuSensorsCore() { CpuSensors.Close(); }
-
         Border CardShell(out StackPanel body, out DockPanel head, string icon, string title, string sub) {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(20, 18, 20, 18), VerticalAlignment = VerticalAlignment.Top };
             StackPanel s = new StackPanel();
@@ -1918,7 +1695,7 @@ namespace StarMaster {
             bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
             Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = 9.5 } };
-            openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); System.Diagnostics.Process.Start("explorer.exe", "\"" + BackupOps.BackupsRoot + "\""); } catch { } };
+            openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); OpenLink(BackupOps.BackupsRoot); } catch { } };
             DockPanel.SetDock(openFld, Dock.Right); rb.Children.Add(openFld); body.Children.Add(rb);
             bkChips = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; body.Children.Add(bkChips);
             RefreshChannels();
@@ -2399,7 +2176,7 @@ namespace StarMaster {
             updating = true;
             ShowUpdateStatus("Updating to " + info.Tag + " - downloading...");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string p = Updater.DownloadInstaller(info, CurrentVer);
+                Updater.Ready p = Updater.DownloadInstaller(info, CurrentVer);
                 Dispatcher.BeginInvoke(new Action(delegate {
                     if (p == null && Updater.LastDownloadError.Length > 0) {
                         // downloaded but failed the signature check: never run it and don't send the user to the Releases
@@ -2411,15 +2188,14 @@ namespace StarMaster {
                         return;
                     }
                     if (p == null) { updating = false; ShowUpdateStatus("Update download failed - opening the Releases page"); OpenPage(info); return; }
-                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here);
-                    // elevated it sits in the admin-only updates folder, so it can't have been swapped since
+                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here) and is held open since
                     ShowUpdateStatus("Updating to " + info.Tag + " - installing...");
                     try {
                         exiting = true;
                         if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }   // release before the installer replaces us
-                        System.Diagnostics.Process.Start(p, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS /SMPID=" + System.Diagnostics.Process.GetCurrentProcess().Id);   // v113: the installer waits for this process to exit before copying (it used to race us and leave the old exe in place)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p.Path, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS /SMPID=" + System.Diagnostics.Process.GetCurrentProcess().Id) { UseShellExecute = false });   // v113: the installer waits for this process to exit before copying (it used to race us and leave the old exe in place)
                         System.Windows.Application.Current.Shutdown();
-                    } catch { exiting = false; updating = false; ShowUpdateStatus("Update failed - opening the Releases page"); OpenPage(info); }
+                    } catch { p.Dispose(); exiting = false; updating = false; ShowUpdateStatus("Update failed - opening the Releases page"); OpenPage(info); }
                 }));
             });
         }
@@ -2531,7 +2307,7 @@ namespace StarMaster {
         void OnClosing(object s, System.ComponentModel.CancelEventArgs e) {
             SaveConfig();
             if (!exiting && trayIcon != null && trayIcon.Icon != null && trayIcon.Visible) { if (WindowState != WindowState.Minimized) shownState = WindowState; e.Cancel = true; Hide(); ApplyOverlay(); return; }   // overlay keeps running while we're in the tray; remember the visible state so it comes back the same. ApplyOverlay() drops the on-desktop overlay unless the game is running (it stays put over SC).
-            timer.Stop(); if (monTimer != null) monTimer.Stop(); FpsMon.Stop(); if (monWin != null) { monWin.Close(); monWin = null; }
+            timer.Stop(); if (monTimer != null) monTimer.Stop(); if (monWin != null) { monWin.Close(); monWin = null; }
             hookVk = 0;   // the hook thread is a background thread and ends with the process
             if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); }
         }
@@ -2545,7 +2321,7 @@ namespace StarMaster {
                     string ln = line.Trim(); if (ln.Length == 0 || ln.StartsWith("#")) continue;
                     if (line.StartsWith("ovr=")) { LocOverride o = LocOverrides.Decode(line.Substring(4).TrimEnd('\r', '\n')); if (o != null) overrides.Add(o); continue; }   // before the '|' command-row test: a name may contain '|'
                     if (ln.IndexOf('|') >= 0) { string[] f = ln.Split('|'); if (f.Length >= 7) { Cmd c = new Cmd(); c.Label = f[0]; c.Shift = f[1] == "1"; c.Ctrl = f[2] == "1"; c.Alt = f[3] == "1"; c.Key = f[4]; double iv; if (!double.TryParse(f[5], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out iv)) iv = 600; c.Interval = (int)Math.Max(1, Math.Min(3600, iv)); c.Enabled = f[6] == "1"; if (f.Length == 8 && f[7].StartsWith("enc.")) c.Label = UnEsc(f[7].Substring(4)); commands.Add(c); } }
-                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k.StartsWith("enc.")) { k = k.Substring(4); v = UnEsc(v); } if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (IsColour(v)) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (IsColour(v)) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (IsColour(v)) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
+                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k.StartsWith("enc.")) { k = k.Substring(4); v = UnEsc(v); } if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (IsColour(v)) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (IsColour(v)) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (IsColour(v)) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k == "screen_nets") ScreenNets.Text = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
                 }
             } catch { }
             // Always-present locked defaults: back-fill any that are missing (incl. for users upgrading from a pre-v4 config that only had Wipe Visor) and mark existing ones locked so they can't be deleted.
@@ -2619,7 +2395,7 @@ namespace StarMaster {
                 sb.AppendLine("screen_on=" + (screenOn ? "1" : "0"));
                 VoiceSaveConfig(sb);
                 sb.AppendLine("spawn_chat_off=" + (spawnChatOff ? "1" : "0")); sb.AppendLine("spawn_hud_off=" + (spawnHudOff ? "1" : "0")); sb.AppendLine("spawn_done=" + spawnDone); Put(sb, "tel_pass", telPass);
-                Put(sb, "screen_code", SecondScreen.Code);
+                Put(sb, "screen_code", SecondScreen.Code); if (ScreenNets.Text != null) Put(sb, "screen_nets", ScreenNets.Text);   // absent = the first network isn't known yet
                 sb.AppendLine("theme=" + Ui.Current.Name);
                 sb.AppendLine("# name overrides: ovr=Group<TAB>Key<TAB>Original<TAB>Name");
                 foreach (LocOverride o in overrides) sb.AppendLine("ovr=" + LocOverrides.Encode(o));
@@ -2826,6 +2602,51 @@ namespace StarMaster {
         [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int n, int v);
     }
 
+    // The part of the start that is about rights (see Elevate.Decide): true = go on and show the app, false = quit, another copy takes
+    // over. Someone always ends up running: a copy only quits once it has seen the next one, and otherwise carries on itself.
+    static class Elevated {
+        internal static Func<bool> Take = App.TakeMutex, Running = App.SomeoneRunning; internal static Action Free = App.FreeMutex;   // seams for TestsApp.cs
+        internal static Func<string, string, int> Install = ServiceSetup.RunInstall;
+        internal static int TaskMs = 30000;
+        internal static bool Continue(Elevate.Start what, string exe, bool minimized) {
+            string dir = Path.GetDirectoryName(exe);
+            if (what == Elevate.Start.Run || Running()) return true;   // running already: the normal way on shows that copy and quits
+            if (what == Elevate.Start.AskTask) {
+                Elevate.WriteHop(dir, minimized ? "--minimized" : "");
+                if (Elevate.RunTask() && Elevate.HopTaken(dir, TaskMs)) return false;
+                Elevate.ReadHop(dir);   // (clears the file)
+                return true;
+            }
+            // Holding the app's mutex keeps a second start (Start with Windows and a click, say) from doing the same thing at once
+            if (!Take()) return true;
+            if (what == Elevate.Start.Move) Install(null, dir);   // what it couldn't do shows on the tiles, which then offer Set up
+            Free();
+            // no use when Windows has only one set of rights for this user
+            if (!Elevate.CanDropNow()) return true;
+            return !Elevate.StartNormal(exe, Elevate.MovedArg + (minimized ? " --minimized" : ""), Running);
+        }
+    }
+
+    // Windows' page file setting is machine-wide, so it is written by a separate elevated run of this exe (one Windows prompt). That
+    // run takes a drive letter and one of our own sizes, and nothing else.
+    static class PageFileSetup {
+        internal static Func<string, bool> Fixed = delegate (string drive) { return new DriveInfo(drive).DriveType == DriveType.Fixed; };
+        internal static Action<string[]> Write = delegate (string[] lines) {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key, true)) k.SetValue(PageFileCfg.Value, lines, Microsoft.Win32.RegistryValueKind.MultiString);
+        };
+        public static int Ask(string exe, string drive, int gb) { return Elevate.RunElevated(exe, Elevate.PageFileArg + " " + drive.Substring(0, 1).ToUpperInvariant() + " " + gb); }
+        // 0 = done, 2 = not something we ask for, 3 = Windows said no
+        public static int Run(string drive, string gb) {
+            try {
+                int size = gb == "0" ? 0 : -1;
+                foreach (int s in PageFileCfg.SizesGb) if (gb == s.ToString(System.Globalization.CultureInfo.InvariantCulture)) size = s;
+                if (size < 0 || drive.Length != 1 || drive[0] < 'A' || drive[0] > 'Z' || !Fixed(drive + ":")) return 2;
+                Write(PageFileCfg.Build(drive + ":", size));
+                return 0;
+            } catch { return 3; }
+        }
+    }
+
     public class App {
         // single-instance plumbing (shared by the installed and portable builds, per-user)
         public const string MutexName = "StarMaster.SingleInstance.v1";
@@ -2834,6 +2655,18 @@ namespace StarMaster {
         // tray when it's present (unless it's a true first run - no config yet - which always shows)
         public static bool MinimizedArg;
         static System.Threading.Mutex mtx;
+        internal static bool TakeMutex() {
+            bool first = false;
+            try { mtx = new System.Threading.Mutex(true, MutexName, out first); } catch (UnauthorizedAccessException) { }   // an elevated copy has it
+            if (!first && mtx != null) { mtx.Dispose(); mtx = null; }
+            return first;
+        }
+        static bool Surface() { try { using (System.Threading.EventWaitHandle e = System.Threading.EventWaitHandle.OpenExisting(ActivateEvent)) return e.Set(); } catch (UnauthorizedAccessException) { return true; } catch { return false; } }
+        internal static void FreeMutex() { if (mtx != null) { mtx.ReleaseMutex(); mtx.Dispose(); mtx = null; } }
+        internal static bool SomeoneRunning() {
+            System.Threading.Mutex m;
+            try { if (!System.Threading.Mutex.TryOpenExisting(MutexName, out m)) return false; m.Dispose(); return true; } catch (UnauthorizedAccessException) { return true; }
+        }
         [STAThread]
         static void Main(string[] args) {
             // Per-monitor DPI (v72) - MUST be the first thing we do: WPF caches this switch the moment it
@@ -2843,65 +2676,37 @@ namespace StarMaster {
             // alone would be WORSE than before: no bitmap-stretching, but WPF would still lay out at the
             // stale start-up system DPI, i.e. a half-size window instead of a blurry one.
             try { AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false); } catch { }
-            HookLibResolve();
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location, exeDir = Path.GetDirectoryName(exe);
-            // the elevated half of the one-time sensor setup (v93): no UI, no single-instance mutex - just do it and exit
-            if (args.Length >= 2 && args[0] == Elevate.SetupArg) { Environment.ExitCode = Elevate.RunSetup(args[1], args.Length >= 3 ? args[2] : null, exe); return; }
-            bool viaTask = false, handover = false;
+            // the elevated runs we ask for ourselves: no UI, no single-instance mutex - just do it and exit
+            if (args.Length > 0 && args[0].StartsWith("--elevated-", StringComparison.Ordinal)) {
+                Environment.ExitCode = args[0] == Elevate.SetupArg && args.Length == 2 ? ServiceSetup.RunInstall(args[1], exeDir)
+                    : args[0] == Elevate.PageFileArg && args.Length == 3 ? PageFileSetup.Run(args[1], args[2]) : 2;
+                return;
+            }
+            bool viaTask = false, moved = false, admin = Elevate.IsAdmin();
             foreach (string a in args) {
                 if (string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) MinimizedArg = true;
                 else if (a == Elevate.ViaTaskArg) viaTask = true;
+                else if (a == Elevate.MovedArg) moved = true;
             }
-            if (viaTask) {   // started by the admin task: our real arguments came via the hop file
-                foreach (string a in Elevate.ReadHop(exeDir).Split(' ')) {
-                    if (string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) MinimizedArg = true;
-                    else if (a == "handover") handover = true;
-                }
-            } else if (!Elevate.IsAdmin() && MainWindow.RunningFromInstallDir()) {
-                // The hop (v93): once the setup has registered the admin task, every normal launch of the installed
-                // copy (Start menu, Start-with-Windows, the updater's relaunch) just runs the task - which starts
-                // StarMaster elevated with no UAC prompt - and exits. No task yet -> carry on unelevated.
-                Elevate.WriteHop(exeDir, MinimizedArg ? "--minimized" : "");
-                if (Elevate.RunTask()) return;
-                Elevate.ReadHop(exeDir);   // (clears the file)
-            }
-            // sweep installers left in %TEMP% by earlier auto-updates (the one that just ran us may
-            // still be executing - its delete fails quietly and succeeds on the launch after)
-            try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
-            try { if (Updater.UpdateDir() != Path.GetTempPath()) foreach (string f in Directory.GetFiles(Updater.UpdateDir(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
-            bool createdNew;
-            mtx = new System.Threading.Mutex(true, MutexName, out createdNew);
-            // handing over from the unelevated copy that ran the setup: it quits right after starting us, so wait for it
-            if (!createdNew && handover) {
-                try { createdNew = mtx.WaitOne(15000); } catch (System.Threading.AbandonedMutexException) { createdNew = true; }
-            }
+            if (viaTask && Array.IndexOf(Elevate.ReadHop(exeDir).Split(' '), "--minimized") >= 0) MinimizedArg = true;   // started by the old admin task: our real arguments came via the hop file
+            if (!Elevated.Continue(Elevate.Decide(admin, admin && Elevate.CanDrop(), MainWindow.RunningFromInstallDir(), Elevate.TaskExists(), viaTask, moved), exe, MinimizedArg)) return;
+            bool createdNew = TakeMutex();
+            // a click while an elevated copy is still doing the setup: that one has no window to show, so wait for the one that comes after it
+            for (int i = 0; !createdNew && !MinimizedArg && i < 300 && !Surface(); i++) { System.Threading.Thread.Sleep(500); createdNew = TakeMutex(); }
             if (!createdNew) {                                  // already running
                 // A --minimized launch means "start in the background" - it must never pull the live instance
                 // to the foreground. On boot the Start-with-Windows Run key can fire alongside a Windows
                 // "restart apps" relaunch; only a deliberate re-run (no --minimized) should surface the window.
-                if (!MinimizedArg) { try { System.Threading.EventWaitHandle.OpenExisting(ActivateEvent).Set(); } catch { } }
                 return;
+            }
+            if (!Elevate.CanDrop()) {   // not in the rare copy that had to stay elevated: any program can turn a folder in these into a link to another one
+                Updater.Sweep();
+                try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }   // where v228 and older put them
             }
             System.Windows.Application app = new System.Windows.Application();
             app.Run(new MainWindow());
-            // Don't orphan PresentMon (v75). Every exit path lands here - including the auto-updater, which
-            // calls Shutdown() and used to leave its capture process running. Found one still alive 2 hours
-            // and two updates later, surviving every later KillProc; new ones won't accumulate.
-            try { FpsMon.Stop(); } catch { }
-            MainWindow.CloseCpuSensors();
             GC.KeepAlive(mtx);
-        }
-        // LibreHardwareMonitorLib + its System.* dependencies live in <exe dir>\lib (v93). Their versions don't
-        // match what LHM was built against exactly and we have no app.config for binding redirects, so resolve by
-        // simple name from that folder. Hooked before anything can touch an LHM type.
-        static void HookLibResolve() {
-            string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "lib");
-            AppDomain.CurrentDomain.AssemblyResolve += delegate (object s, ResolveEventArgs e) {
-                try {
-                    string p = Path.Combine(dir, new System.Reflection.AssemblyName(e.Name).Name + ".dll");
-                    return File.Exists(p) ? System.Reflection.Assembly.LoadFrom(p) : null;
-                } catch { return null; }
-            };
         }
     }
 }

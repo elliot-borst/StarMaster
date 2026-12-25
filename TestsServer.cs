@@ -27,15 +27,17 @@ namespace StarMaster {
 
         public static void Run(Action<bool, string> Check) {
             check = Check;
+            Func<List<ScreenNets.Net>> adapters = ScreenNets.Adapters; Action<List<ScreenNets.Net>> identify = ScreenNets.Identify; ScreenNets.Adapters = delegate { return new List<ScreenNets.Net>(); }; ScreenNets.Identify = delegate { }; ScreenNets.Reset();   // never this PC's real networks
+            using (Process me = Process.GetCurrentProcess()) GrpcStream.GameProcess = me.ProcessName;   // the stand-in for the game runs in here
             string dir = Path.Combine(Path.GetTempPath(), "sm-server-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
             int port = GrpcStream.Port, webPort = SecondScreen.Port; string host = SecondScreen.Host, page = SecondScreen.Page, ver = SecondScreen.Version, ed = SecondScreen.EditorPage;
             Func<string> home = BindsServer.HomeRoot, sc = BindsServer.ScRoot, ic = BindsServer.ICloudRoot, bk = BindBackups.Root;
             ProcPath.GameHook = delegate { return null; };   // never the real game
             try {
-                Group("descriptors", delegate { Descriptors(dir); }); Group("schema", delegate { Schema(dir); }); Group("state", State); Group("client", Client); Group("actions", Actions); Group("hosts", Hosts); Group("web", delegate { Web(dir); });
+                Group("descriptors", delegate { Descriptors(dir); }); Group("schema", delegate { Schema(dir); }); Group("state", State); Group("client", Client); Group("actions", Actions); Group("port owner", PortOwner); Group("hosts", Hosts); Group("networks", Networks); Group("limits", Limits); Group("web", delegate { Web(dir); });
             }
             finally {
-                GrpcStream.Stop(); SecondScreen.Stop(); GrpcStream.PassSource = null; GrpcStream.Port = port; GameActions.names = null;
+                GrpcStream.Stop(); SecondScreen.Stop(); GrpcStream.PassSource = null; GrpcStream.Port = port; GrpcStream.GameProcess = "StarCitizen"; ScreenNets.Adapters = adapters; ScreenNets.Identify = identify; ScreenNets.Reset(); GameActions.names = null;
                 SecondScreen.Port = webPort; SecondScreen.Host = host; SecondScreen.Page = page; SecondScreen.Version = ver; SecondScreen.EditorPage = ed; SecondScreen.LayoutsPath = null;
                 SecondScreen.Press = null; SecondScreen.Keys = null; SecondScreen.Names = null; SecondScreen.Theme = null; SecondScreen.UpdateRequested = null; SecondScreen.tsName = null; SecondScreen.tsAt = 0;
                 BindsServer.HomeRoot = home; BindsServer.ScRoot = sc; BindsServer.ICloudRoot = ic; BindBackups.Root = bk;
@@ -69,6 +71,9 @@ namespace StarMaster {
                 check(r.Count == 3 && r["Kinds"] == d["Kinds"], "proto: damage after a good message is dropped (" + BitConverter.ToString(bad) + ")");
             }
 
+            byte[] deep = LD(1, A("Deep")); for (int i = 0; i < 100; i++) deep = Cat(LD(1, A("Deep" + i)), LD(3, deep)); byte[] nested = Cat(file, LD(4, deep));
+            check(ProtoDescriptors.ParseFile(nested, nested.Length, out name).Count == 3, "proto: messages nested without end are dropped, what came before stays");
+
             // from the exe: adopted once per build, only when it holds the stream's root message
             string exe = Path.Combine(dir, "game.exe"); ProcPath.GameHook = delegate { return exe; };
             byte[] root = Cat(LD(1, A(ProtoDescriptors.Prefix + "v1/api.proto")), LD(4, LD(1, A("TelemetryStreamResponse")), Field("vehicle", 3, 11, 1, ".VehicleFrame"), Field("game", 9, 11, 1, ".Kinds")), LD(4, LD(1, A("VehicleState")), Field("callsign", 1, 9, 1, null)));
@@ -89,7 +94,14 @@ namespace StarMaster {
         }
 
         static bool Throws(byte[] b) { try { TelemetrySchema.Decode(b, 0, b.Length, "TelemetryStreamResponse"); return false; } catch (InvalidDataException) { return true; } }
+        static byte[] Nested(int n) { byte[] b = N(2, 1); for (int i = 0; i < n; i++) b = LD(1, b); return b; }
         static void Schema(string dir) {
+            Dictionary<string, string> loop = new Dictionary<string, string>(); loop["TelemetryStreamResponse"] = "1:a:m:TelemetryStreamResponse,2:n:i"; loop["VehicleState"] = "";
+            TelemetrySchema.UseGame(loop, "test"); bool ok20 = !Throws(Nested(20)), deep = Throws(Nested(100)); TelemetrySchema.ResetBuiltIn();
+            check(ok20 && deep, "live: messages inside messages are read, but not without end");
+            StringBuilder many = new StringBuilder(); for (int i = 1; i <= 20; i++) many.Append(i > 1 ? "," : "").Append(i + ":f" + i + ":m:TelemetryStreamResponse"); loop["TelemetryStreamResponse"] = many.ToString(); TelemetrySchema.UseGame(loop, "test");
+            Thread walk = new Thread(delegate () { TelemetrySchema.EnumsJson(); }) { IsBackground = true }; walk.Start(); check(walk.Join(5000), "live: layouts that contain each other don't keep the word list busy forever"); TelemetrySchema.ResetBuiltIn();
+            foreach (byte[] len in new[] { new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0x07 }, new byte[] { 0xFA, 0xFF, 0xFF, 0xFF, 0x07 } }) check(Throws(Cat(new byte[] { 0x1A }, len, new byte[4])), "live: a length past the largest number is refused (" + BitConverter.ToString(len) + ")");
             check(Throws(new byte[] { 0x80 }) && Throws(new byte[] { 0x0D, 1 }) && Throws(new byte[] { 0x09, 1, 2 }) && Throws(new byte[] { 0x1A, 5, 1 }) && Throws(new byte[] { 0x0B }) && Throws(Cat(A("\u0008"), new byte[] { 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1 })), "live: cut-off and broken messages are refused");
             Dictionary<string, string> g = new Dictionary<string, string>(); g["TelemetryStreamResponse"] = "1:d:d*,2:b:b*,3:f:f*"; g["VehicleState"] = "";
             TelemetrySchema.UseGame(g, "test"); StringBuilder sb = new StringBuilder();
@@ -234,6 +246,88 @@ namespace StarMaster {
             check(Call(delegate (Conn c) { c.Next(delegate { return false; }); }, 200) == null, "call: a game that never answers gives nothing");
         }
 
+        // ---- the passphrase only goes to the game ----
+        static void PortOwner() {
+            Func<int, int, int> of = GrpcStream.OwnerOf; string game = GrpcStream.GameProcess; string seen = null; Func<string> pass = delegate { return "secret"; }; GrpcStream.PassSource = pass;
+            Action<Conn> script = delegate (Conn c) { seen = c.Headers; c.Send(0, 1, 1, Msg(LD(1, LD(1, A("v_lights"))))); };
+            try {
+                GrpcStream.GameProcess = "sm-no-such-program";
+                using (FakeGame g = new FakeGame(script)) {
+                    LiveState.Status = ""; GrpcStream.Start(); check(Until(delegate { return LiveState.Status.Contains("another program is using the game's telemetry port"); }), "owner: another program on the game's port is named (" + LiveState.Status + ")"); GrpcStream.Stop();
+                    check(GrpcStream.Unary("X", new byte[0], "secret", 1000) == null && g.Count == 0 && seen == null, "owner: and is told nothing");
+                }
+                GrpcStream.GameProcess = game; GrpcStream.OwnerOf = delegate { return 0; };
+                using (FakeGame g = new FakeGame(script)) {
+                    GrpcStream.Start(); check(Until(delegate { return seen != null; }) && !seen.Contains("Bearer") && !seen.Contains("secret"), "owner: not known, so no passphrase"); GrpcStream.Stop();
+                    seen = null; check(GrpcStream.Unary("X", new byte[0], "secret", 3000) != null && seen != null && !seen.Contains("Bearer"), "owner: nor with a button");
+                }
+                GrpcStream.OwnerOf = delegate { throw new Exception("x"); }; seen = null; using (new FakeGame(script)) check(GrpcStream.Unary("X", new byte[0], "secret", 3000) != null && !seen.Contains("Bearer"), "owner: nor when Windows doesn't answer");
+                GrpcStream.OwnerOf = of; seen = null; using (new FakeGame(script)) check(GrpcStream.Unary("X", new byte[0], "secret", 3000) != null && seen.Contains("Bearer secret"), "owner: the game gets it");
+                check(of(FreePort(), 1) == 0, "owner: a port nobody uses has none");
+            } finally { GrpcStream.Stop(); GrpcStream.OwnerOf = of; GrpcStream.GameProcess = game; GrpcStream.PassSource = null; }
+        }
+
+        // ---- which networks the second screen answers on ----
+        static IPAddress Ip(string s) { return IPAddress.Parse(s); }
+        static ScreenNets.Net Lan(string id, string router, string name = "Home", string ip = "192.168.86.148", string gateway = "192.168.86.1") { return new ScreenNets.Net { Adapter = "lan", Name = name, Id = id, Router = router, Subnet = "192.168.86.0/24", Gateway = gateway, Own = new List<IPAddress> { Ip(ip), Ip("fe80::5") } }; }
+        static ScreenNets.Net Tail() { return new ScreenNets.Net { Adapter = "ts", Name = "Tailscale", Tailscale = true, Subnet = "100.75.142.31/32", Own = new List<IPAddress> { Ip("100.75.142.31"), Ip("fd7a:115c:a1e0::9") } }; }
+        static void Networks() {
+            List<ScreenNets.Net> pc = new List<ScreenNets.Net>(); int told = 0;
+            // like the real thing: the adapters come without what Windows has to be asked for
+            ScreenNets.Adapters = delegate { List<ScreenNets.Net> l = new List<ScreenNets.Net>(); foreach (ScreenNets.Net n in pc) l.Add(new ScreenNets.Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Virtual = n.Virtual, Own = n.Own }); return l; };
+            ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { foreach (ScreenNets.Net n in l) foreach (ScreenNets.Net p in pc) if (p.Adapter == n.Adapter) { n.Id = p.Id; n.Router = p.Router; } };
+            Action<ScreenNets.Net[]> on = delegate (ScreenNets.Net[] l) { pc = new List<ScreenNets.Net>(l); ScreenNets.Run(); }; Func<string, string, bool> may = delegate (string peer, string local) { return ScreenNets.May(Ip(peer), Ip(local)); };
+            Action fresh = delegate { Until(delegate { return !ScreenNets.Looking; }); ScreenNets.Reset(); ScreenNets.Changed = delegate { told++; }; };
+            Func<bool> tablet = delegate { return may("192.168.86.20", "192.168.86.148"); };
+            try {
+                fresh(); check(may("127.0.0.1", "127.0.0.1") && may("::1", "::1") && may("::ffff:127.0.0.1", "::1"), "net: this PC, always"); check(!tablet() && !may("100.97.213.52", "100.75.142.31"), "net: nothing else before the networks are known");
+                // an update from a version without the list: the network this PC is on is allowed, once
+                fresh(); { ScreenNets.Net vpn = Lan("vpn", null); vpn.Virtual = true; on(new[] { vpn }); check(ScreenNets.Text == null, "net: a VPN isn't taken as the first"); }
+                fresh(); on(new[] { Tail() }); check(ScreenNets.Text == null && may("100.97.213.52", "100.75.142.31"), "net: no home network yet: Tailscale works, the first network is still to come");
+                on(new[] { Tail(), Lan(null, null) }); check(ScreenNets.Text == null, "net: one that isn't identified yet isn't taken as the first"); on(new[] { Tail(), Lan("a1", null) });
+                check(ScreenNets.Text == "net:a1=Home" && told == 1 && tablet() && ScreenNets.Blocked() == null, "net: the first network is allowed by itself (" + ScreenNets.Text + ")");
+                on(new[] { Tail(), Lan("a1", "0011") }); check(ScreenNets.Text == "net:a1,router:0011=Home" && told == 2, "net: and its router is learned (" + ScreenNets.Text + ")");
+                on(new[] { Lan("a9", "0011") }); check(tablet(), "net: Windows gave it a new id: the router still counts"); on(new[] { Lan("a1", null) }); check(tablet(), "net: the router doesn't answer: the id still counts"); on(new[] { Lan(null, "0011") }); check(tablet(), "net: Windows isn't sure yet: the router counts");
+                // elsewhere, with the same addresses as at home
+                string kept = ScreenNets.Text; on(new[] { Tail(), Lan("hotel", "9999", "Hotel \"x\"; y=z") }); check(!tablet() && !may("fe80::7", "fe80::5") && !may("10.0.0.1", "192.168.86.148") && ScreenNets.Text == kept, "net: another network with the same addresses isn't allowed");
+                check(ScreenNets.Blocked() != null && ScreenNets.Blocked().Id == "hotel" && may("100.97.213.52", "100.75.142.31"), "net: it can be asked about, and Tailscale goes on"); check(may("192.168.86.148", "192.168.86.148"), "net: this PC under its own address");
+                ScreenNets.Allow(ScreenNets.Blocked()); check(tablet() && ScreenNets.Blocked() == null && ScreenNets.Text.Split(';').Length == 2 && ScreenNets.Text.StartsWith(kept), "net: allowed by the player (" + ScreenNets.Text + ")");
+                string all = ScreenNets.Text; ScreenNets.Text = all; check(ScreenNets.Text == all && tablet(), "net: the list survives the config file"); check(ScreenNets.Others == 1, "net: one other network is allowed"); ScreenNets.ForgetOthers(); check(ScreenNets.Others == 0 && tablet() && ScreenNets.Text.IndexOf("a1") < 0, "net: forgotten, this one stays"); ScreenNets.Text = all; on(new[] { Lan("a1", "0011") }); check(tablet(), "net: and home is still allowed");
+                // Tailscale addresses only through Tailscale, and only those
+                check(!may("100.97.213.52", "192.168.86.148") && !may("fd7a:115c:a1e0::5", "fe80::5"), "net: a Tailscale address on the home network is refused"); on(new[] { Tail(), Lan("a1", "0011") });
+                check(may("fd7a:115c:a1e0::5", "fd7a:115c:a1e0::9") && !may("192.168.86.20", "100.75.142.31") && !may("fd00::5", "fd7a:115c:a1e0::9") && !may("100.128.0.1", "100.75.142.31"), "net: through Tailscale only its own addresses");
+                check(!may("8.8.8.8", "192.168.86.148") && !may("2001:4860::8888", "fe80::5") && !may("192.168.86.20", "192.168.99.1"), "net: never from the internet, nor on an address this PC doesn't have");
+                // moved: closed again until the new network is known
+                on(new[] { Lan("a1", "0011") }); ManualResetEvent hold = new ManualResetEvent(false), asked = new ManualResetEvent(false); Action<List<ScreenNets.Net>> ident = ScreenNets.Identify; ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { asked.Set(); hold.WaitOne(10000); ident(l); }; pc = new List<ScreenNets.Net> { Tail(), Lan("cafe", "7777", "Cafe", "10.1.1.5", "10.1.1.1") };
+                Thread t = new Thread(delegate () { ScreenNets.Run(); }) { IsBackground = true }; t.Start(); asked.WaitOne(10000); Stopwatch w = Stopwatch.StartNew(); bool open = may("10.1.1.9", "10.1.1.5"), ts = may("100.97.213.52", "100.75.142.31"); long ms = w.ElapsedMilliseconds; hold.Set(); t.Join(10000); ScreenNets.Identify = ident;
+                check(!open && ts && ms < 1000, "net: while Windows is asked, nobody waits: closed, Tailscale open (" + ms + " ms)");
+                // moved while Windows was asked: its answers belong to the next network, so they don't count for this one
+                fresh(); pc = new List<ScreenNets.Net> { Lan(null, null) }; bool once = true; ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { if (once) { once = false; pc = new List<ScreenNets.Net> { Lan("cafe", "7777", "Cafe", "10.1.1.5", "") }; } ident(l); }; ScreenNets.Run(); ScreenNets.Identify = ident; check(!once && ScreenNets.Text == null, "net: an answer that came after moving is thrown away (" + ScreenNets.Text + ")");
+                // Windows knows nothing at all: closed, but the player can allow the address range and gateway
+                fresh(); ScreenNets.Text = ""; on(new[] { Lan(null, null) }); check(!tablet() && ScreenNets.Blocked() != null, "net: not identified: closed, with the question"); ScreenNets.Allow(ScreenNets.Blocked()); check(tablet() && ScreenNets.Text == "range:192.168.86.0/24@192.168.86.1=Home", "net: then by its addresses (" + ScreenNets.Text + ")");
+                on(new[] { Lan("a1", "0011") }); check(!tablet(), "net: which says nothing about a network that is identified");
+                // an adapter without a router (a virtual one) is only asked about when a device tried it
+                ScreenNets.Net v = Lan("virt", null, "vEthernet", "172.20.0.1", ""); fresh(); ScreenNets.Text = ""; on(new[] { v }); check(ScreenNets.Blocked() == null, "net: a network without a router isn't asked about"); check(!may("172.20.0.9", "172.20.0.1") && ScreenNets.Blocked() != null, "net: until a device is refused on it");
+                fresh(); on(new[] { v }); check(ScreenNets.Text == null, "net: nor is it ever the first");
+                // switching the second screen on allows the network this PC is on now
+                fresh(); ScreenNets.Text = "net:old=Old"; pc = new List<ScreenNets.Net> { Lan("a1", "0011") }; ScreenNets.AllowCurrent(); check(Until(delegate { return tablet(); }) && ScreenNets.Text == "net:old=Old;net:a1,router:0011=Home", "net: switched on: the network of this moment is allowed (" + ScreenNets.Text + ")");
+                Until(delegate { return !ScreenNets.Looking; }); on(new[] { Lan("next", "4444") }); check(!tablet(), "net: but not the next one");
+                fresh(); ScreenNets.AllowCurrent(); check(ScreenNets.Text != null, "net: switched on without a network leaves no free pass behind"); Until(delegate { return !ScreenNets.Looking; });
+                foreach (string bad in new[] { "", ";;", "=x", ",", ",=;=" }) { ScreenNets.Text = bad; check(ScreenNets.Text == "", "net: a damaged list allows nothing (" + bad + ")"); }
+                check(ScreenNets.Range(Ip("172.20.5.9"), Ip("255.255.240.0")) == "172.20.0.0/20", "net: the address range");
+            } finally { ScreenNets.Reset(); ScreenNets.Adapters = delegate { return new List<ScreenNets.Net>(); }; ScreenNets.Identify = delegate { }; }
+        }
+
+        // ---- one device can't use up the server ----
+        static void Limits() {
+            { SecondScreen.Share v6 = new SecondScreen.Share(9, 2); check(v6.Take(Ip("fd00:1:2:3::1")) && v6.Take(Ip("fd00:1:2:3::2")) && !v6.Take(Ip("fd00:1:2:3::3")) && v6.Take(Ip("fd00:1:2:4::1")), "limits: one device's IPv6 addresses count together"); v6.Give(Ip("fd00:1:2:3::9")); check(v6.Total == 2 && v6.Take(Ip("fd00:1:2:3::4")), "limits: and are given back together"); }
+            SecondScreen.Share s = new SecondScreen.Share(5, 2); IPAddress a = Ip("10.0.0.1"), b = Ip("10.0.0.2"), c = Ip("10.0.0.3"), d = Ip("10.0.0.4");
+            check(s.Take(a) && s.Take(a) && !s.Take(a) && s.Take(b) && s.Total == 3, "share: so many from one address, others still get theirs"); check(s.Take(b) && s.Take(c) && !s.Take(c) && !s.Take(d) && s.Total == 5, "share: and so many altogether");
+            s.Give(a); check(s.Take(d) && !s.Take(a) && s.Total == 5, "share: what is given back can be taken again");
+            using (HttpListener h = new HttpListener()) { SecondScreen.Limits(h.TimeoutManager); check(h.TimeoutManager.EntityBody.TotalSeconds == 30 && h.TimeoutManager.HeaderWait.TotalSeconds == 10 && h.TimeoutManager.DrainEntityBody.TotalSeconds == 10 && h.TimeoutManager.IdleConnection.TotalSeconds == 30, "limits: connections that stop halfway are closed"); }
+            check(SecondScreen.Why(new HttpListenerException(5)) == "needs StarMaster's one-time setup (Overlay tab > CPU temp tile)" && SecondScreen.Why(new HttpListenerException(183, "taken")) == "taken", "limits: why the server can't start");
+        }
+
         // ---- the web server ----
         class Reply { public int Code; public string Head = "", Body = ""; }
         static string Good { get { return "localhost:" + SecondScreen.Port; } }
@@ -248,7 +342,7 @@ namespace StarMaster {
                 catch (SocketException ex) { if (SecondScreen.Running) Console.WriteLine("note: port " + SecondScreen.Port + ": " + ex.SocketErrorCode); return new Reply(); }   // code 0: the check that asked fails
                 tc.ReceiveTimeout = 10000; NetworkStream s = tc.GetStream(); MemoryStream all = new MemoryStream();
                 try { byte[] b = A(request); s.Write(b, 0, b.Length); if (body != null) s.Write(body, 0, body.Length); } catch (IOException) { }   // it may answer before it has read everything
-                try { byte[] buf = new byte[65536]; int n; while ((n = s.Read(buf, 0, buf.Length)) > 0) all.Write(buf, 0, n); } catch (IOException) { }
+                try { byte[] buf = new byte[65536]; int n; Stopwatch w = Stopwatch.StartNew(); while (w.ElapsedMilliseconds < 10000 && (n = s.Read(buf, 0, buf.Length)) > 0) all.Write(buf, 0, n); } catch (IOException) { }
                 string t = Encoding.UTF8.GetString(all.ToArray()); Reply r = new Reply(); int e = t.IndexOf("\r\n\r\n"); if (e < 0) return r;
                 r.Head = t.Substring(0, e); r.Body = t.Substring(e + 4); r.Code = int.Parse(t.Split(' ')[1]); return r;
             }
@@ -387,6 +481,25 @@ namespace StarMaster {
                 pages[0].Close(); check(Until(delegate { return SecondScreen.Clients < 32; }) && open() == "HTTP/1.1 200", "stream: a closed page makes room");
             } finally { foreach (TcpClient tc in pages) tc.Close(); }
             check(Until(delegate { return SecondScreen.Clients == 0; }), "stream: all closed");
+            // all from one address: it gets its share, everyone else still theirs
+            pages.Clear(); Func<byte, string, TcpClient> from = delegate (byte n, string q) { TcpClient tc = new TcpClient(new IPEndPoint(new IPAddress(new byte[] { 127, 2, 0, n }), 0)); pages.Add(tc); tc.Connect(IPAddress.Loopback, SecondScreen.Port); tc.ReceiveTimeout = 10000; byte[] b = A(q); tc.GetStream().Write(b, 0, b.Length); return tc; };
+            Func<TcpClient, string> code3 = delegate (TcpClient tc) { byte[] b = new byte[12]; int n = 0, k; while (n < 12 && (k = tc.GetStream().Read(b, n, 12 - n)) > 0) n += k; return Encoding.ASCII.GetString(b, 0, n).Substring(Math.Min(n, 9)); };
+            try {
+                string live1 = "GET /api/stream HTTP/1.1\r\nHost: " + Good + "\r\n\r\n", codes = ""; for (int i = 0; i < 9; i++) codes += code3(from(1, live1)) + " "; check(codes == "200 200 200 200 200 200 200 200 503 " && code3(from(2, live1)) == "200", "stream: eight pages from one device, and another still gets in (" + codes + ")");
+                foreach (TcpClient tc in pages) tc.Close(); pages.Clear(); check(Until(delegate { return SecondScreen.Clients == 0; }), "stream: that device's pages are closed");
+                // big uploads that never arrive: no memory for them, no more than a browser needs, and the rest goes on
+                string stuck = "POST /api/binds/save HTTP/1.1\r\nHost: " + Good + "\r\nX-StarMaster: binds\r\nContent-Length: " + BindsServer.MaxSaveBytes + "\r\n\r\n<"; long mem = GC.GetTotalMemory(true); for (int i = 0; i < 6; i++) from(3, stuck); check(Until(delegate { return SecondScreen.bodies.Total == 6; }), "upload: six under way"); Thread.Sleep(200);
+                mem = GC.GetTotalMemory(true) - mem; check(mem < 8 << 20, "upload: what hasn't arrived takes no memory (" + mem / 1024 + " KB)");
+                check(code3(from(3, stuck)) == "503" && Post("/api/layouts", "layouts", A("{}")).Code == 200 && Get("/api/keys").Code == 200, "upload: a seventh from there is refused, others can still save");
+                foreach (TcpClient tc in pages) tc.Close(); check(Until(delegate { return SecondScreen.bodies.Total == 0; }), "upload: given up when the sender is gone"); check(File.ReadAllText(profile) == xml, "upload: half a profile is never saved");
+            } finally { foreach (TcpClient tc in pages) tc.Close(); }
+            // a network that isn't allowed gets a reason and nothing else
+            Func<IPAddress, IPAddress, bool> open1 = SecondScreen.May; string before = File.ReadAllText(layouts); SecondScreen.Press = delegate (string id) { lock (pressed) pressed.Add(id); return null; }; pressed.Clear(); updates = 0;
+            try {
+                SecondScreen.May = delegate { return false; }; r = Get("/"); check(r.Code == 403 && r.Head.Contains("Refresh: 10") && r.Body.Contains("Allow this network") && !r.Body.Contains("v9999"), "net: a page on another network says what to do, and tries again by itself");
+                foreach (string p in new[] { "/editor/", "/binds/", "/api/state", "/api/stream", "/api/layouts", "/api/keys", "/api/update", "/api/binds/profile" }) { r = Get(p); check(r.Code == 403 && r.Body.Contains("isn't allowed yet"), "net: " + p + " is closed there"); }
+                foreach (string[] q in writes) check(Post(q[0], q[1], edit).Code == 403, "net: " + q[0] + " is closed there"); check(pressed.Count == 0 && updates == 0 && File.ReadAllText(profile) == xml && File.ReadAllText(layouts) == before, "net: and nothing was done");
+            } finally { SecondScreen.May = open1; }
             using (TcpClient tc = Caller()) {
                 tc.Connect(IPAddress.Loopback, SecondScreen.Port); NetworkStream s = tc.GetStream(); byte[] q = A("GET /api/stream HTTP/1.1\r\nHost: " + Good + "\r\n\r\n"); s.Write(q, 0, q.Length); Until(delegate { return SecondScreen.Clients == 1; });
                 List<string> adr = SecondScreen.Addresses(); check(adr.Count > 0 && adr[0] == "http://pc.example-tail.ts.net:" + SecondScreen.Port && adr.TrueForAll(delegate (string x) { return x.Contains(":" + SecondScreen.Port); }), "web: the addresses to open");

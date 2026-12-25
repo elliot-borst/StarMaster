@@ -326,6 +326,23 @@ test('importing a hostile VerseMFD panel injects nothing', async (p, m, t, dir) 
   await design(p, m, 'center'); await p.cov(); await p.click('#dzBar button', 'Add panel'); await p.click('#dzAdd .dzImp button.x', '✕ Old ' + EVIL.slice(0, 56)); await p.until('the panel to be deleted', () => document.querySelectorAll('.card.vp').length === 1); t.eq(Object.keys(m.layouts._panels), ['evil-b'], 'deleting one keeps the other');
 }, { allow: /no panels in that file|not a \.vmfd/ });
 
+test('a panel file that unpacks to something huge is refused', async (p, m, t, dir) => {
+  const f = path.join(dir, 'big.vmfd'), said = () => p.until('a reason', () => /Couldn't import: that file is too big/.test(document.getElementById('dzMsg').textContent)); m.frame = ship(); await design(p, m, 'center');
+  const put = async files => { fs.writeFileSync(f, zip(files)); await p.click('#dzBar button', 'Add panel'); await p.files('#dzAdd input[type=file]', [f]); await said(); await p.run(() => { document.getElementById('dzMsg').textContent = ''; }); };
+  await p.run(() => { window.unpacked = 0; const read = ReadableStreamDefaultReader.prototype.read; ReadableStreamDefaultReader.prototype.read = async function () { const r = await read.call(this); if (r.value) window.unpacked += r.value.length; return r; }; });
+  await put({ 'panels/a/panel.json': ' '.repeat(64 << 20) }); t.ok(await p.run(() => window.unpacked) < 4e6, 'it stops while unpacking');
+  const many = {}; for (let i = 0; i < 24; i++) many['panels/p' + i + '/panel.json'] = '{"widgets":[]}' + (i % 2 ? '' : ' '.repeat(900000)); await put(many); t.ok(!m.layouts._panels, 'nothing was saved');
+}, { allow: /that file is too big/ });
+
+test('a panel with things in the wrong place leaves the rest alone', async (p, m, t, dir) => {
+  const odd = { toString: 1 }, bad = { format: 3, id: 'bad', name: odd, title: odd, note: odd, idle: odd, author: odd, license: odd, needs: odd, widgets: [box('value', 0, { bind: odd, label: odd, unit: odd, format: odd }), box('text', 1, { text: odd, role: odd, align: odd }), { type: odd, rect: [0, 0, 1, 1] }, box('frame', 2, { title: odd, note: odd, widgets: [box('stat', 0, { bind: 'perf.fps', note: odd, label: odd })] }), box('text', 3, { text: 'STILL HERE' })] };
+  const good = { name: 'Good', title: 'Good', widgets: [{ type: 'text', rect: [0, 0, 1, 1], text: 'GOOD ONE' }] }, f = path.join(dir, 'odd.json'); fs.writeFileSync(f, JSON.stringify(bad)); m.frame = ship(); await design(p, m, 'center');
+  await p.click('#dzBar button', 'Add panel'); await p.files('#dzAdd input[type=file]', [f]); await p.until('the import to be saved', () => /Imported 1 panel/.test((document.getElementById('dzMsg') || {}).textContent)); t.ok(!/toString/.test(JSON.stringify(m.layouts._panels)), 'only text is kept where text belongs');
+  // the same thing already saved: the layout, the theme and the other panel still load
+  const grid = { cols: 2, rows: [1] }; m.layouts = { center: { pages: [{ id: 'ship', when: 'always', view: 'shipView', land: grid, port: grid, panels: [['x_bad', [1, 1, 1, 1]], ['x_good', [2, 1, 1, 1]]] }] }, _theme: 'dusk', _panels: { bad, good } };
+  await open(p, m, 'center'); await p.until('the good panel', () => { const c = document.querySelector('#shipView > #x_good'); return c && c.textContent.includes('GOOD ONE'); }); t.ok(!(await p.run(() => document.getElementById('x_bad'))), 'the broken one is left out');
+});
+
 test('numbers and words in an imported panel', async (p, m, t) => {
   const F = [['int', 1234.6, '1235'], ['floor', 9.9, '9'], ['1', 2.345, '2.3'], ['2', 2.345, '2.35'], ['percent', .42, '42%'], ['heading', 7, '007'], ['distance', 1500, '1.5 km'], ['duration', 90, '2 min'], ['bearing', 370, '010°'], ['angle', 12.4, '12°'], ['', 'SOME_WORD', 'SOME WORD'], ['', undefined, '0']], data = {}; F.forEach(([, v], i) => data['v' + i] = v);
   m.layouts = { _panels: { nums: { name: 'Numbers', title: 'Numbers', format: 3, id: 'nums', widgets: F.map(([format, , ], i) => ({ type: 'value', rect: [(i % 4) / 4, Math.floor(i / 4) / 3, 1 / 4, 1 / 3], bind: 'mydata.v' + i, format })) } }, '': { pages: [{ id: 'ship', when: 'ship', view: 'shipView', land: { cols: 1, rows: [1] }, panels: [['x_nums', [1, 1, 1, 1]]] }] } };

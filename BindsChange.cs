@@ -30,16 +30,19 @@ namespace StarMaster {
                 string path = FilePath(true, g), xml = null, next = null, result; Merge m = null; List<string> onlyHere = new List<string>(); bool needsGame = !prof;
                 if (prof) {   // the tools speak the game's stick numbers, the profile has its own
                     next = xml = ReadXml(path); Dictionary<int, int> toGame, back; StickMaps(xml, game, out toGame, out back);
+                    // applied together, as each round reads the whole profile: one bind per action (one) or not (many); a second change to an action needs the first one's result
+                    Dictionary<BindAction, Dictionary<string, Slot>> prf = Slots(next, g, null); List<BindChange> one = new List<BindChange>(), many = new List<BindChange>(); HashSet<string> touched = new HashSet<string>();
                     foreach (BindChange c in mine) {
-                        BindAction a = g.Find(c.Section, c.Action); Dictionary<string, Slot> has; if (!Slots(next, g, null).TryGetValue(a, out has)) has = new Dictionary<string, Slot>();
+                        if (touched.Contains(c.Action)) { next = Apply(Apply(next, one, g, true), many, g, false); one.Clear(); many.Clear(); touched.Clear(); prf = Slots(next, g, null); }
+                        BindAction a = g.Find(c.Section, c.Action); Dictionary<string, Slot> has; if (!prf.TryGetValue(a, out has)) has = new Dictionary<string, Slot>();
                         // a profile holds one bind per action; when that is on another device, this change goes into this version of the game only
                         bool taken = false; foreach (KeyValuePair<string, Slot> k in has) if (k.Key != SlotOf(c.Dev) && k.Value.Input.Length > 0) taken = true;
                         if (taken) { needsGame = true; if (!has.ContainsKey(SlotOf(c.Dev))) { if (!string.IsNullOrEmpty(c.Input)) onlyHere.Add("- " + BindTools.Name(g, a) + ": " + c.Input); continue; } }
                         if (c.Input == null && !has.ContainsKey(SlotOf(c.Dev))) { needsGame = true; continue; }   // the profile already leaves it to the game
-                        BindChange q = new BindChange(); q.Section = c.Section; q.Action = c.Action; q.Dev = c.Dev; q.Input = c.Input; q.Mode = c.Mode;
-                        Match x = AnyInput.Match(c.Input ?? ""); int n; if (x.Success && c.Dev == "js" && back.TryGetValue(int.Parse(x.Groups[2].Value, CultureInfo.InvariantCulture), out n)) q.Input = "js" + n + "_" + x.Groups[3].Value;
-                        next = Apply(next, new List<BindChange> { q }, g, !taken);
+                        BindChange q = Copy(c); BindInput x = BindInput.Read(c.Input); int n; if (x != null && c.Dev == "js" && back.TryGetValue(x.Inst, out n)) q.Input = "js" + n + "_" + x.Input;
+                        (taken ? many : one).Add(q); touched.Add(c.Action);
                     }
+                    next = Apply(Apply(next, one, g, true), many, g, false);
                     next = ListSticks(next, game); if (Alike(next, xml)) { next = xml; needsGame = true; }
                     m = ForGame(g, next); Dictionary<BindAction, Dictionary<string, Slot>> there = Slots(m.Xml, g, null); List<BindChange> rest = new List<BindChange>();
                     foreach (BindChange c in mine) {   // what the profile couldn't say
@@ -98,7 +101,7 @@ namespace StarMaster {
             }
             c.Input = BindTools.Exact(g, now, input); c.Dev = c.Input.Substring(0, 2);
             if (press.Length > 0) { if (!g.Modes.ContainsKey(press)) { List<string> l = new List<string>(g.Modes.Keys); l.Sort(StringComparer.Ordinal); throw new ToolError("There is no \"" + press + "\" press type. There are: " + string.Join(", ", l.ToArray()) + "."); } c.Mode = press; }
-            else { Slot s; if (has.TryGetValue(SlotOf(c.Dev), out s) && s.Input.Length > 0) c.Mode = s.Mode; }
+            else { Slot s; if (has.TryGetValue(SlotOf(c.Dev), out s) && s.Input.Length > 0 && s.Mode != BindText.UnknownMode) c.Mode = s.Mode; }
             return c;
         }
 
@@ -109,12 +112,12 @@ namespace StarMaster {
         static void KeepUndo(BindGame g, string game, string profile, string applied, List<string> notes) {   // game null = only the profile was saved
             Dictionary<string, object> u = new Dictionary<string, object>(); u["channel"] = g.Channel; u["game"] = game; u["profile"] = profile; u["applied"] = applied;
             u["gameNow"] = Print(ReadXml(FilePath(false, g))); u["profileNow"] = profile == null ? "" : Print(ReadXml(FilePath(true, g)));
-            try { Directory.CreateDirectory(Path.GetDirectoryName(UndoPath())); File.WriteAllText(UndoPath(), Js().Serialize(u), new UTF8Encoding(false)); }
-            catch (Exception ex) { try { File.Delete(UndoPath()); } catch (Exception) { } notes.Add("undo won't work for this one (" + ex.Message + "); use Restore instead."); }
+            try { Links.Check(UndoPath()); Directory.CreateDirectory(Path.GetDirectoryName(UndoPath())); File.WriteAllText(UndoPath(), Js().Serialize(u), new UTF8Encoding(false)); }
+            catch (Exception ex) { try { Links.Check(UndoPath()); File.Delete(UndoPath()); } catch (Exception) { } notes.Add("undo won't work for this one (" + ex.Message + "); use Restore instead."); }
         }
         public static string UndoLast(string confirm) {
             lock (BindsServer.SaveLock) {
-                Dictionary<string, object> u = null; try { if (File.Exists(UndoPath())) u = Body(File.ReadAllText(UndoPath())); } catch (ToolError) { }
+                Dictionary<string, object> u = null; try { if (File.Exists(UndoPath()) && Links.Between(BindsServer.Home(), UndoPath()) == null) u = Body(File.ReadAllText(UndoPath())); } catch (ToolError) { }
                 if (u == null) throw new ToolError("There is no change by Claude to undo. change_history shows what changed; Restore in StarMaster (Bindings tab) puts a whole backup back.");
                 BindGame g = BindTools.Game(BindTools.Channel(S(u, "channel"))); string gp = FilePath(false, g), game = ReadXml(gp), gameWas = S(u, "game"), profWas = S(u, "profile"), prof = profWas == null ? null : ReadXml(FilePath(true, g)), why;
                 if (gameWas != null && Print(game) != S(u, "gameNow") || profWas != null && Print(prof) != S(u, "profileNow")) throw new ToolError("The binds changed again since Claude's last change, so undoing it could lose something. Use change_history to see what it was and change_binds to set it.");
@@ -127,7 +130,7 @@ namespace StarMaster {
                 if (gameWas == null) BindLog.Profile(g, prof, profWas, BindLog.ByClaude);
                 else {
                     if ((why = SaveGame(gp, g.Channel, gameWas, BindLog.ByClaude)) != null) throw new ToolError((profWas == null ? "" : "The profile is back as it was, but the game's binds are not: ") + why);
-                    string path = BindsServer.AppliedPath(g.Channel), was = S(u, "applied"); if (profWas != null) { if (was != null) BindsServer.WriteProfileAtomic(path, was); else File.Delete(path); BindsServer.Deploy(true, null); }
+                    string path = BindsServer.AppliedPath(g.Channel), was = S(u, "applied"); if (profWas != null) { if (was != null) BindsServer.WriteProfileAtomic(path, was); else { Links.Check(path); File.Delete(path); } BindsServer.Deploy(true, null); }
                 }
                 File.Delete(UndoPath()); return "UNDONE. The binds are exactly as they were before Claude's last change" + (gameWas == null ? "." : "; the game uses them next time it starts.") + "\n" + what;
             }

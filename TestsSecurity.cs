@@ -16,24 +16,20 @@ namespace StarMaster {
     static class SecurityTests {
         static Action<bool, string> Check;
         static string dir;
-        const string Me = "S-1-5-21-1-2-3-1001";   // a user that isn't the one running the tests
 
         public static void Run(Action<bool, string> check) {
             Check = check;
             dir = Path.Combine(Path.GetTempPath(), "sm sec & test-" + Guid.NewGuid().ToString("N"));   // a space and an & on purpose
             Directory.CreateDirectory(dir);
-            Func<ProcessStartInfo, Process> start = Elevate.StartProcess; Func<bool> pawn = Elevate.PawnIoCheck; string appData = Elevate.AppData, root = Elevate.AdminRoot; SecurityIdentifier sid = Elevate.AdminSid;
-            string tmp = Environment.GetEnvironmentVariable("TMP");
+            Func<ProcessStartInfo, Process> start = Elevate.StartProcess; string appData = Elevate.AppData, root = Elevate.AdminRoot; SecurityIdentifier sid = Elevate.AdminSid;
             try {
                 Check(root == Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster") && sid.Value == "S-1-5-32-544", "admin folder: in Program Files, for Administrators");
                 // the tests may not be running as admin, so here "only administrators" means "only whoever runs the tests"
                 Elevate.AdminRoot = InDir("admin only"); Elevate.AdminSid = WindowsIdentity.GetCurrent().User;
                 Elevate.StartProcess = Fake; Elevate.AppData = Path.Combine(dir, "app data");
-                Environment.SetEnvironmentVariable("TMP", dir);   // Path.GetTempPath: the PawnIO download lands here
-                Signatures(); Versions(); Hashes(); Hop(); TaskXml(); AdminFolder(); Tasks(); Verified(); Setup(); Helper(); Download(); Launch();
+                Signatures(); Versions(); Hashes(); Hop(); AdminFolder(); Tasks(); Helper(); Launch();
             } finally {
-                Elevate.StartProcess = start; Elevate.PawnIoCheck = pawn; Elevate.AppData = appData; Elevate.AdminRoot = root; Elevate.AdminSid = sid; SetAdmin(-1);
-                Environment.SetEnvironmentVariable("TMP", tmp);
+                Elevate.StartProcess = start; Elevate.AppData = appData; Elevate.AdminRoot = root; Elevate.AdminSid = sid; SetAdmin(-1);
                 try { Directory.Delete(dir, true); } catch { }
             }
         }
@@ -146,7 +142,7 @@ namespace StarMaster {
             Check(!Elevate.Sha256Matches(f, Abc.Substring(0, 62)) && !Elevate.Sha256Matches(f, Abc + "00") && !Elevate.Sha256Matches(f, " " + Abc), "sha256: part of the hash, or more than it, rejected");
             File.AppendAllText(f, "d");
             Check(!Elevate.Sha256Matches(f, Abc), "sha256: one more byte rejected");
-            Check(!Elevate.HashOk(f), "sha256: not the pinned PawnIO setup");
+            Check(!Elevate.Sha256Matches(f, Elevate.PawnIoSha256), "sha256: not the pinned PawnIO setup");
             File.WriteAllText(f, "abc");
             using (new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.None)) Check(!Elevate.Sha256Matches(f, Abc), "sha256: a file that can't be read is rejected");
             Check(Elevate.Sha256Matches(f, Abc), "sha256: and accepted once it can");
@@ -176,16 +172,6 @@ namespace StarMaster {
         }
 
         // ---- the admin task ----
-        static string Node(string xml, string name) {
-            System.Xml.XmlDocument d = new System.Xml.XmlDocument(); d.LoadXml(xml);
-            System.Xml.XmlNodeList l = d.GetElementsByTagName(name); return l.Count == 1 ? l[0].InnerText : null;
-        }
-        static void TaskXml() {
-            string exe = "C:\\J\u00f6 & Co's\\StarMaster.exe";
-            string x = Elevate.TaskXml("S-1</UserId><UserId>S-1-5-18", exe);
-            Check(Node(x, "UserId") == "S-1</UserId><UserId>S-1-5-18", "task: markup in the user can't add a second user");
-            Check(Node(x, "Command") == "\"" + exe + "\"" && Node(x, "WorkingDirectory") == Path.GetDirectoryName(exe), "task: accents, & and quotes in the path survive");
-        }
         // "" when this folder is new, straight under AdminRoot, and only SYSTEM and AdminSid can get in, whoever owns a file in it
         static string NotAdminOnly(string folder) {
             if (Path.GetDirectoryName(folder) != Elevate.AdminRoot) return "it is " + folder;
@@ -223,32 +209,29 @@ namespace StarMaster {
                 Check((made != null) == admin && bad == "" && (admin || AdminFolders() == 0), "admin folder: only an administrator can make one" + (bad == "" ? "" : " [" + bad + "]"));
                 Elevate.DropFolder(made);
             } finally { Elevate.AdminSid = me; }
-            foreach (string r in new string[] { "", "StarMaster", InDir("abc.bin") }) {   // Windows didn't say where Program Files is; a file is in the way
+            foreach (string r in new string[] { "", "StarMaster", Path.Combine(InDir("abc.bin"), "x") }) {   // Windows didn't say where Program Files is; a file is in the way
                 string old = Elevate.AdminRoot; bool threw = false; Elevate.AdminRoot = r;
                 try { Elevate.NewAdminFolder(); } catch (Exception) { threw = true; } finally { Elevate.AdminRoot = old; }
                 Check(threw, "admin folder: nowhere to put it is an error (" + Path.GetFileName(r) + ")");
             }
         }
+        // what a started program gets: only what Windows itself needs, nothing the user can set
+        internal static void CleanEnvironment(ProcessStartInfo p, string name) {
+            string sys = Environment.SystemDirectory; System.Collections.Specialized.StringDictionary e = p.EnvironmentVariables; string bad = "";
+            foreach (string k in e.Keys) if (Array.IndexOf(new string[] { "systemroot", "windir", "systemdrive", "os", "comspec", "pathext", "path", "psmodulepath", "temp", "tmp", "programfiles", "programw6432", "programfiles(x86)", "commonprogramfiles", "commonprogramw6432", "programdata", "allusersprofile", "processor_architecture", "number_of_processors" }, k.ToLowerInvariant()) < 0) bad += " " + k;
+            Check(bad == "" && e["PSModulePath"] == Path.Combine(sys, @"WindowsPowerShell\v1.0\Modules") && e["PATH"].StartsWith(sys + ";") && e["PATH"].IndexOf("Users", StringComparison.OrdinalIgnoreCase) < 0, name + ": started without anything of the user's environment" + (bad == "" ? "" : " [" + bad + "]"));
+        }
         static void Tasks() {
-            string xml = null, xmlFile = null, bad = null; byte[] raw = null;
-            Expect(delegate (ProcessStartInfo p) {
-                int a = p.Arguments.IndexOf("/xml \"") + 6; xmlFile = p.Arguments.Substring(a, p.Arguments.IndexOf('"', a) - a);
-                bad = NotAdminOnly(Path.GetDirectoryName(xmlFile)); raw = File.ReadAllBytes(xmlFile); xml = File.ReadAllText(xmlFile, Encoding.Unicode); return 0;
-            });
-            Check(Elevate.CreateTask(Me, @"C:\a b\StarMaster.exe"), "task: created when schtasks says so");
-            Check(started.Count == 1 && started[0].FileName == Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "task: schtasks is run by its full path");
-            Check(started[0].Arguments == "/create /tn \"StarMaster (admin)\" /xml \"" + xmlFile + "\" /f", "task: name and definition file are quoted");
-            Check(bad == "", "task: the definition is only ever in an admin-only folder" + (bad == "" ? "" : " [" + bad + "]"));
-            Check(!started[0].UseShellExecute && started[0].CreateNoWindow && started[0].Verb == "", "task: no window, no prompt of its own");
-            Check(raw[0] == 0xFF && raw[1] == 0xFE && xml == Elevate.TaskXml(Me, @"C:\a b\StarMaster.exe"), "task: definition written as UTF-16");
-            Check(!File.Exists(xmlFile) && AdminFolders() == 0, "task: definition file and folder removed afterwards");
-            Expect(delegate (ProcessStartInfo p) { int a = p.Arguments.IndexOf("/xml \"") + 6; xmlFile = p.Arguments.Substring(a, p.Arguments.IndexOf('"', a) - a); return 1; });
-            Check(!Elevate.CreateTask(Me, @"C:\a\StarMaster.exe") && AdminFolders() == 0, "task: refused by Windows -> false, folder removed");
-            Check(!Elevate.CreateTask(Me, "a|b") && AdminFolders() == 0, "task: an impossible path is no crash");
-            string root = Elevate.AdminRoot; Expect(null); Elevate.AdminRoot = InDir("abc.bin");
-            try { Check(!Elevate.CreateTask(Me, @"C:\a\StarMaster.exe") && started.Count == 0, "task: no admin-only folder -> no task"); } finally { Elevate.AdminRoot = root; }
-
             Expect(null); Check(Elevate.RunTask() && started[0].Arguments == "/run /tn \"StarMaster (admin)\"", "task: started by name");
+            Check(started[0].FileName == Path.Combine(Environment.SystemDirectory, "schtasks.exe") && !started[0].UseShellExecute && started[0].CreateNoWindow && started[0].Verb == "", "task: schtasks is run by its full path, no window, no prompt of its own");
+            CleanEnvironment(started[0], "task");
+            Func<bool> check = Elevate.TaskCheck; bool there = true; Elevate.TaskCheck = delegate { return there; };
+            try {
+                Expect(delegate { there = false; return 0; });
+                Check(Elevate.DeleteTask() && started.Count == 1 && started[0].Arguments == "/delete /tn \"StarMaster (admin)\" /f", "task: deleted by name, without a question");
+                Expect(null); Check(Elevate.DeleteTask() && started.Count == 0, "task: nothing to delete is fine");
+                there = true; Expect(null); Check(!Elevate.DeleteTask(), "task: only gone when Windows says it is gone");
+            } finally { Elevate.TaskCheck = check; }
             Expect(delegate { return 1; }); Check(!Elevate.RunTask(), "task: missing task -> false, so the normal copy carries on");
             Expect(delegate { throw new System.ComponentModel.Win32Exception(2); }); Check(!Elevate.RunTask(), "task: schtasks missing -> false");
 
@@ -266,83 +249,15 @@ namespace StarMaster {
             } finally { Elevate.StartProcess = fake; Elevate.SchtasksMs = ms; }
         }
 
-        // ---- the elevated half of the setup ----
-        static void Verified() {
-            const string Abc = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
-            string src = Write("setup to run.exe", Encoding.ASCII.GetBytes("abc")), ran = null, held = null, bad = null, args = null, cwd = null;
-            File.SetAttributes(src, FileAttributes.ReadOnly);
-            Expect(delegate (ProcessStartInfo p) {
-                ran = p.FileName; args = p.Arguments; cwd = p.WorkingDirectory; bad = NotAdminOnly(Path.GetDirectoryName(ran)); held = File.ReadAllText(ran); return 0;
-            });
-            Check(Elevate.RunVerified(src, Abc, "-install -silent") && started.Count == 1 && held == "abc" && args == "-install -silent", "setup: a file with the right hash is run");
-            Check(ran != src && bad == "" && cwd == Path.GetDirectoryName(ran), "setup: what runs is a copy in an admin-only folder, started from there" + (bad == "" ? "" : " [" + bad + "]"));
-            Check(AdminFolders() == 0 && File.Exists(src), "setup: the copy is removed afterwards");
-            File.SetAttributes(src, FileAttributes.Normal);
-
-            Expect(null); File.WriteAllText(src, "abd");
-            Check(!Elevate.RunVerified(src, Abc, "") && started.Count == 0 && AdminFolders() == 0, "setup: wrong hash -> not run, nothing left behind");
-            File.WriteAllText(src, "abc");
-            Check(!Elevate.RunVerified(src, "", "") && !Elevate.RunVerified(src, null, "") && started.Count == 0, "setup: no hash to compare with -> not run");
-            Check(!Elevate.RunVerified(InDir("gone.exe"), Abc, "") && !Elevate.RunVerified(null, Abc, "") && started.Count == 0 && AdminFolders() == 0, "setup: a missing file -> not run");
-            using (new FileStream(src, FileMode.Open, FileAccess.Read, FileShare.None))
-                Check(!Elevate.RunVerified(src, Abc, "") && started.Count == 0 && AdminFolders() == 0, "setup: a file that can't be copied -> not run");
-            string root = Elevate.AdminRoot; Elevate.AdminRoot = InDir("abc.bin");
-            try { Check(!Elevate.RunVerified(src, Abc, "") && started.Count == 0, "setup: no admin-only folder -> not run"); } finally { Elevate.AdminRoot = root; }
-            Expect(delegate { throw new System.ComponentModel.Win32Exception(5); });
-            Check(!Elevate.RunVerified(src, Abc, "") && AdminFolders() == 0, "setup: Windows won't start it -> false, nothing left behind");
-        }
-        static void Setup() {
-            string me = WindowsIdentity.GetCurrent().User.Value, exe = @"C:\a b\StarMaster.exe", x = null;
-            string evil = Write("StarMaster-PawnIO_setup.exe", Encoding.ASCII.GetBytes("MZ not PawnIO"));
-            Func<ProcessStartInfo, int> readTask = delegate (ProcessStartInfo p) { int a = p.Arguments.IndexOf("/xml \"") + 6; x = File.ReadAllText(p.Arguments.Substring(a, p.Arguments.IndexOf('"', a) - a)); return 0; };
-
-            Expect(null); Elevate.PawnIoCheck = delegate { return false; };
-            Check(Elevate.RunSetup(Me, evil, exe) == Elevate.ErrOtherUser && started.Count == 0, "setup: elevated as another account -> refused, nothing run");
-
-            Expect(readTask);
-            Check(Elevate.RunSetup(me.ToLowerInvariant(), evil, exe) == (Elevate.ErrPawnIo | Elevate.OkTask), "setup: a PawnIO setup with the wrong hash is an error");
-            Check(started.Count == 1 && started[0].FileName.EndsWith("schtasks.exe"), "setup: a PawnIO setup with the wrong hash is never started");
-            Check(Node(x, "Command") == "\"" + exe + "\"", "setup: the task starts this copy");
-            Expect(readTask);
-            Check(Elevate.RunSetup(me, null, exe) == (Elevate.ErrPawnIo | Elevate.OkTask) && Elevate.RunSetup(me, InDir("gone.exe"), exe) == (Elevate.ErrPawnIo | Elevate.OkTask) && started.Count == 2, "setup: no PawnIO setup, or one that's gone -> error");
-
-            Elevate.PawnIoCheck = delegate { return true; };
-            Expect(readTask);
-            Check(Elevate.RunSetup("", evil, exe) == (Elevate.OkPawnIo | Elevate.OkTask) && started.Count == 1, "setup: PawnIO already there -> its setup isn't run");
-            Check(Node(x, "UserId") == me, "setup: no user given -> the task is for the current one");
-            Expect(delegate { return 1; });
-            Check(Elevate.RunSetup(me, null, exe) == (Elevate.OkPawnIo | Elevate.ErrTask), "setup: task refused -> says so");
-        }
-
         // ---- the normal half: ask for the elevated helper ----
         static void Helper() {
-            string me = WindowsIdentity.GetCurrent().User.Value;
             Expect(delegate { return 5; });
-            Check(Elevate.RunSetupElevated(@"C:\a b\StarMaster.exe", @"C:\t t\p.exe") == 5, "helper: its exit code comes back");
+            Check(Elevate.RunElevated(@"C:\a b\StarMaster.exe", "--x y") == 5, "helper: its exit code comes back");
             ProcessStartInfo p = started[0];
-            Check(p.FileName == @"C:\a b\StarMaster.exe" && p.Verb == "runas" && p.UseShellExecute, "helper: this copy, through the UAC prompt");
-            Check(p.Arguments == "--elevated-setup " + me + " \"C:\\t t\\p.exe\"", "helper: told who asked; the path is quoted");
-            Expect(null); Elevate.RunSetupElevated("x.exe", null);
-            Check(started[0].Arguments == "--elevated-setup " + me, "helper: no PawnIO setup to pass on");
+            Check(p.FileName == @"C:\a b\StarMaster.exe" && p.Verb == "runas" && p.UseShellExecute && p.Arguments == "--x y", "helper: this copy, through the UAC prompt");
+            Check(Elevate.SetupArgs() == "--elevated-setup " + WindowsIdentity.GetCurrent().User.Value, "helper: told who asked");
             Expect(delegate { throw new System.ComponentModel.Win32Exception(1223); });
-            Check(Elevate.RunSetupElevated("x.exe", null) == -1, "helper: prompt declined -> -1");
-        }
-
-        // ---- the PawnIO download: the real address answered from a file, so no network ----
-        class FromFile : IWebRequestCreate {
-            public string Path; public string Asked;
-            public WebRequest Create(Uri u) { Asked = u.AbsoluteUri; return WebRequest.Create(new Uri(Path)); }
-        }
-        static void Download() {
-            FromFile ff = new FromFile(); ff.Path = Write("served.bin", Encoding.ASCII.GetBytes("MZ swapped on the server"));
-            Check(WebRequest.RegisterPrefix(Elevate.PawnIoUrl, ff), "pawnio: download redirected to a test file");
-            string p = Elevate.PawnIoSetupPath();
-            Check(p.StartsWith(dir), "pawnio: downloads to the temp folder");
-            File.WriteAllText(p, "planted earlier"); Elevate.LastError = "";
-            Check(Elevate.DownloadPawnIo() == null && ff.Asked == Elevate.PawnIoUrl, "pawnio: a planted file isn't used, a wrong download isn't either");
-            Check(!File.Exists(p) && Elevate.LastError.Contains("checksum"), "pawnio: the wrong download is deleted, with a reason");
-            ff.Path = InDir("not served"); Elevate.LastError = "";
-            Check(Elevate.DownloadPawnIo() == null && Elevate.LastError.StartsWith("couldn't download PawnIO ("), "pawnio: a failed download gives a reason");
+            Check(Elevate.RunElevated("x.exe", "") == -1, "helper: prompt declined -> -1");
         }
 
         // ---- opening pages and programs, never as admin ----

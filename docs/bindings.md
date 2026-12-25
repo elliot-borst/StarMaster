@@ -1,16 +1,16 @@
 # Stick and key bindings
 
 How StarMaster handles Star Citizen control bindings, and the rules learned the hard way. Why each bind is where it
-is: [bindings-history.md](bindings-history.md). Working on the editor page itself: [HANDOVER-bindings.md](../HANDOVER-bindings.md).
+is: [bindings-history.md](bindings-history.md).
 
 ## What lives where
 
 | Thing | Where |
 |---|---|
-| Code: editor hosting, Save, Deploy, device photos, the check before Deploy | StarMaster: `BindsServer.cs`, `BindsCheck.cs`, `/binds/` and `/api/binds/*` in `LiveTelemetry.cs`, the Bindings tab in `GameSettingsUi.cs` |
-| Code: StarMaster's own editor (v202, **Try the new editor**) | `BindsEdit.cs`, `web/editor.html`, `/editor/` and `/api/editor/*`. Written from scratch: never copy anything from the old page into it |
-| The profile `layout_ShadowHound.xml` (**source of truth**), the chart, the editor's `web\` files, `photos\` (old editor only) | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
-| Reference files, the editor's build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
+| Code: the profile (reading, saving, copying it to every channel) and the check before Save to game | `BindsServer.cs`, `BindsCheck.cs` |
+| Code: the editor (Bindings tab > **Open the editor**) | `BindsEdit.cs`, `web/editor.html`, `/editor/` and `/api/editor/*` in `LiveTelemetry.cs`. Written from scratch: never copy anything from StarBinding into it. Check changes at 390x844 (a phone) as well as on a desktop |
+| The profile `layout_ShadowHound.xml` (**source of truth**), the chart, `bind-changes.log`, `editor-devices.json` (`web\` and `photos\` belonged to the old editor, gone since v230: nothing reads them) | StarMaster's own folder on the owner's PC: `Documents\StarMaster\Bindings` |
+| Reference files, the old editor and its build tools, the profile's history up to v198 | The private **StarBinding** repo. StarMaster never reads it, and its old profile is archived: never edit or deploy that one |
 | Rules, troubleshooting, history | Here |
 
 **Asking Claude about binds, and having it change them (v201, v206):** `StarMasterMcp.exe` is an MCP server that works from
@@ -26,12 +26,10 @@ id. Read it first when the owner asks what a button used to do. Never edit it by
 **Do not copy StarBinding's `web/`, `tools/` or `reference/` into this repo.** StarMaster is public and GPL-3.0,
 and those folders hold third-party material we have no licence to publish. They stay private until the authors agree or
 the parts are rewritten.
-For the same reason the editor is not in public installers (owner decision, 2026-12-23): never release a build made with
-`build-installer.ps1 -WithEditor` until the authors have licensed it. On a PC without those files the Bindings tab says so.
 
 ## Changing a bind
 
-1. Close Star Citizen. In the new editor (Bindings tab > **Try the new editor**), pick the version at the top
+1. Close Star Citizen. In the editor (Bindings tab > **Open the editor**), pick the version at the top
    and change the bind.
 2. **Save to game.** It saves the profile, then merges it into that version's live `actionmaps.xml`, ready for the next
    start. No Load in the game's menu. The profile wins; binds only the game has stay; anything else that would change is
@@ -41,22 +39,6 @@ For the same reason the editor is not in public installers (owner decision, 2026
 4. Update the chart in the bindings folder, and add a line to the history when the reason matters.
 
 Editing the profile by hand: copy it first (the folder is not a git repo), then press Save to game.
-
-The old editor's **Save** and **Deploy** still only copy the profile, which the game then has to **Load** (Options >
-Keybindings > Advanced Controls Customization > Control Profiles > **ShadowHound**). Load wipes in-game binds the profile
-doesn't list; Save to game doesn't.
-
-**Backups**: every file is copied before it is changed, into `Documents\StarMaster\Backups\Bindings` or the folder chosen
-on the Bindings tab. The newest 50 of each kind are kept, and older ones for at least 30 days while there is room (then one a day). **Restore** there puts one back.
-
-There are two files per channel, and mixing them up causes most false alarms:
-
-- `user\client\0\controls\mappings\layout_ShadowHound.xml`: the saved profile. A copy only; the game doesn't read it until Load.
-- `user\client\0\Profiles\default\actionmaps.xml`: what the game actually uses, and what Save to game writes. Binds made in
-  game land here and never flow back to the profile. The game rewrites it on exit, so it is only changed while closed.
-
-The two sticks can have different numbers in each version (HOTFIX has them the other way round). Save to game matches them
-by their USB ids.
 
 ## Rules
 
@@ -79,9 +61,9 @@ by their USB ids.
   message or a visible effect before trusting an action.
 - **Save to every channel you play**, not only one.
 
-## The check before Deploy
+## The check before Save to game
 
-The editor asks `/api/binds/check` first, and lets you cancel or deploy anyway when:
+Save to game shows a warning first, and lets you cancel or go on, when:
 
 - pitch, yaw, roll or a strafe axis (`v_strafe_lateral`, `v_strafe_vertical`, `v_strafe_longitudinal`) has no stick axis
   in `spaceship_movement`. A blank rebind such as `js2_ ` doesn't count as bound;

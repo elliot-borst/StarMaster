@@ -359,14 +359,10 @@ namespace StarMaster {
                 Check(SecondScreen.AllowedHost("astralhorizon.daggertooth-bebop.ts.net:8420", "astralhorizon.daggertooth-bebop.ts.net"), "host: this PC's MagicDNS name is allowed");
                 Check(!SecondScreen.AllowedHost("evil.example.com:8420", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("other.daggertooth-bebop.ts.net", "astralhorizon.daggertooth-bebop.ts.net") && !SecondScreen.AllowedHost("", null) && !SecondScreen.AllowedHost("x.ts.net", null), "host: other names are refused (DNS rebinding)");
 
-                // the binding editor: line endings, atomic writes, path safety, deploy targets
+                // the binding editor: line endings, atomic writes, deploy targets
                 { string dir = Path.Combine(Path.GetTempPath(), "sm-binds-" + Guid.NewGuid().ToString("N"));
-                  Directory.CreateDirectory(Path.Combine(dir, "web", "js"));
-                  Directory.CreateDirectory(Path.Combine(dir, "web", "fonts"));
                   Directory.CreateDirectory(Path.Combine(dir, "sc", "LIVE", "user", "client", "0", "controls", "mappings"));
                   Directory.CreateDirectory(Path.Combine(dir, "sc", "HOTFIX", "user", "client", "0", "controls", "mappings"));
-                  File.WriteAllText(Path.Combine(dir, "web", "js", "a.js"), "// js");
-                  File.WriteAllText(Path.Combine(dir, "web", "index.html"), "<html></html>");
                   BindsServer.HomeRoot = delegate { return dir; };
                   BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
                   // point iCloud somewhere that does not exist, or the fallback to the real
@@ -403,14 +399,6 @@ namespace StarMaster {
                     string before = File.ReadAllText(pp);
                     Check(BindsServer.WriteProfileAtomic(pp, new string('x', BindsServer.MaxSaveBytes + 1)) != null
                           && File.ReadAllText(pp) == before, "binds: an oversized save is refused and keeps the file");
-                    Check(BindsServer.CountOf("<rebind a=\"1\"/><rebind b=\"2\"/>", "rebind") == "2", "binds: CountOf counts rebinds");
-                    // path safety: the server is reachable from the whole tailnet
-                    Check(BindsServer.ServeWeb("js/a.js") != null, "binds: serves a file under web\\");
-                    Check(BindsServer.ServeWeb("../BindsServer.cs") == null && BindsServer.ServeWeb("js/../../LiveTelemetry.cs") == null, "binds: a request cannot walk out of web\\");
-                    Check(BindsServer.ServeWeb("js/nope.js") == null, "binds: a missing file is null, not an exception");
-                    Check(BindsServer.ContentType("a.woff2") == "font/woff2" && BindsServer.ContentType("a.js").StartsWith("application/javascript")
-                          && BindsServer.ContentType("a.css") == "text/css; charset=utf-8" && BindsServer.ContentType("a.unknown") == "application/octet-stream", "binds: content types");
-                    Check(BindsServer.ContentType("/") == "text/html; charset=utf-8" && BindsServer.ContentType("") == "text/html; charset=utf-8", "binds: an extensionless path is the page, not octet-stream");
                     // deploy enumerates real channel folders, not a hardcoded pair. Order is not
                     // guaranteed - GetDirectories returns filesystem order, not alphabetical.
                     List<string[]> tg = BindsServer.DeployTargets();
@@ -418,29 +406,28 @@ namespace StarMaster {
                     foreach (string[] t in tg) { if (t[0] != "LIVE" && t[0] != "HOTFIX") namesOk = false; }
                     Check(namesOk, "binds: deploy targets are the channels that exist (" + tg.Count + ")");
                     File.WriteAllText(Path.Combine(dir, BindsServer.ProfileName), P("profile"));
-                    Check(BindsServer.Deploy(false, null) == null, "binds: deploy pushes the profile out");
+                    Check(BindsServer.Deploy(false) == null, "binds: deploy pushes the profile out");
                     Check(File.ReadAllText(Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel)) == P("profile"), "binds: deployed content lands in the channel");
                     Check(!Directory.Exists(saves), "binds: deploy(false) creates no backup");
-                    Check(BindsServer.Deploy(true, null) == null && !Directory.Exists(saves), "binds: a copy that is already right isn't backed up again");
+                    Check(BindsServer.Deploy(true) == null && !Directory.Exists(saves), "binds: a copy that is already right isn't backed up again");
                     // #133: one channel failing is reported, with the ones that worked
                     string liveP = Path.Combine(dir, "sc", "LIVE", BindsServer.ProfileRel), hotP = Path.Combine(dir, "sc", "HOTFIX", BindsServer.ProfileRel);
-                    int depCode; string depWhy, depJson;
+                    string depWhy;
                     File.WriteAllText(pp, P("v2"));
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.Read))   // readable, so the backup works and the copy fails
-                        depWhy = BindsServer.Deploy(true, null);
+                        depWhy = BindsServer.Deploy(true);
                     Check(depWhy != null && depWhy.StartsWith("HOTFIX was not updated: ") && depWhy.EndsWith(". Updated: LIVE.") && !depWhy.Contains("backed up"), "binds: deploy names the locked channel and the updated one (" + depWhy + ")");
                     Check(File.ReadAllText(liveP) == P("v2") && File.ReadAllText(hotP) == P("profile"), "binds: a locked channel doesn't stop the others");
                     File.WriteAllText(pp, P("v3"));
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))   // unreadable, so the backup fails first
-                        depJson = SecondScreen.BindsDeployJson(out depCode);
-                    Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"HOTFIX was not updated: its old profile could not be backed up: ") && depJson.Contains("Updated: LIVE.\",\"log\":["), "binds: a partial deploy is an error response (" + depJson + ")");
+                        depWhy = BindsServer.Deploy(true);
+                    Check(depWhy != null && depWhy.StartsWith("HOTFIX was not updated: its old profile could not be backed up: ") && depWhy.EndsWith("Updated: LIVE."), "binds: a failed backup is an error, not a success (" + depWhy + ")");
                     Check(File.ReadAllText(liveP) == P("v3") && File.ReadAllText(hotP) == P("profile"), "binds: a channel that can't be backed up is not overwritten");
                     using (FileStream held = new FileStream(hotP, FileMode.Open, FileAccess.Read, FileShare.None))
                     using (FileStream held2 = new FileStream(liveP, FileMode.Open, FileAccess.Read, FileShare.None))
-                        depWhy = BindsServer.Deploy(true, null);
+                        depWhy = BindsServer.Deploy(true);
                     Check(depWhy != null && depWhy.Contains("LIVE was not updated: ") && depWhy.Contains("HOTFIX was not updated: ") && depWhy.EndsWith("Nothing was deployed."), "binds: deploy names every channel when all fail");
-                    depJson = SecondScreen.BindsDeployJson(out depCode);
-                    Check(depCode == 200 && depJson.StartsWith("{\"ok\":true,\"log\":[") && File.ReadAllText(hotP) == P("v3"), "binds: a full deploy is ok");
+                    Check(BindsServer.Deploy(true) == null && File.ReadAllText(hotP) == P("v3"), "binds: a full deploy is ok");
                     // #138: no game channel is not a success, even when iCloud was updated
                     string icDir = Path.Combine(dir, "icloud"), noSc = Path.Combine(dir, "no-sc"), emptySc = Path.Combine(dir, "empty-sc");
                     Directory.CreateDirectory(icDir); Directory.CreateDirectory(emptySc);
@@ -448,81 +435,23 @@ namespace StarMaster {
                     BindsServer.ScRoot = delegate { return noSc; };
                     string noCh;
                     Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "the Star Citizen folder " + noSc + " doesn't exist", "binds: a missing Star Citizen folder is said (" + noCh + ")");
-                    depJson = SecondScreen.BindsDeployJson(out depCode);
-                    Check(depCode == 500 && depJson.StartsWith("{\"ok\":false,\"msg\":\"No Star Citizen channel was found (the Star Citizen folder ") && depJson.Contains("Updated: iCloud.\""), "binds: iCloud alone is reported, not passed (" + depJson + ")");
+                    depWhy = BindsServer.Deploy(true);
+                    Check(depWhy != null && depWhy.StartsWith("No Star Citizen channel was found (the Star Citizen folder ") && depWhy.EndsWith("Updated: iCloud."), "binds: iCloud alone is reported, not passed (" + depWhy + ")");
                     Check(File.ReadAllText(Path.Combine(icDir, BindsServer.ProfileName)) == P("v3"), "binds: iCloud is still updated without a channel");
                     BindsServer.ScRoot = delegate { return emptySc; };
                     Check(BindsServer.DeployTargets(out noCh).Count == 1 && noCh == "no channel in " + emptySc + " has a controls mappings folder", "binds: a folder without channels is said (" + noCh + ")");
                     BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
-                    depWhy = BindsServer.Deploy(false, null);
+                    depWhy = BindsServer.Deploy(false);
                     Check(depWhy == "No Star Citizen channel was found (no channel in " + emptySc + " has a controls mappings folder), so nothing was deployed.", "binds: no target at all says why (" + depWhy + ")");
                     BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
                     Check(BindsServer.DeployTargets(out noCh).Count == 2 && noCh == null, "binds: channels found = no complaint");
-                    string st = BindsServer.StatusJson();
-                    Check(st.Contains("\"ok\":true") && st.Contains("LIVE") && st.Contains("HOTFIX") && st.Contains("ShadowHound"), "binds: status lists the channels");
                     Check(BindsServer.JStr("a\"b\\c\nd") == "\"a\\\"b\\\\c\\nd\"", "binds: JStr escapes quotes, backslashes and newlines");
-                    // custom photos: stored next to the profile, keyed by the device, replaced per key
-                    Check(BindsServer.SafePhotoName("../../etc/passwd") == "_.._etc_passwd" && BindsServer.SafePhotoName("...") == null && BindsServer.SafePhotoName("") == null, "photos: names are sanitised and cannot walk out");
-                    byte[] png = { 0x89, (byte)'P', (byte)'N', (byte)'G', 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-                    byte[] webp = { (byte)'R', (byte)'I', (byte)'F', (byte)'F', 1, 2, 3, 4, (byte)'W', (byte)'E', (byte)'B', (byte)'P', 5, 6 };
-                    byte[] jpeg = { 0xFF, 0xD8, 0xFF, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
-                    Check(BindsServer.PhotoExt("image/png") == "png" && BindsServer.PhotoExt("image/jpeg") == "jpg" && BindsServer.PhotoExt(null) == "webp", "photos: extension from the content type");
-                    string pf;
-                    Check(BindsServer.SavePhoto("231d-0201", png, "image/png", out pf) == null && pf == "231d-0201.png", "photos: save writes <key>.<ext>");
-                    Check(File.Exists(Path.Combine(dir, "photos", "231d-0201.png")), "photos: the file lands in photos\\ next to the profile");
-                    Check(BindsServer.SavePhoto("231d-0201", webp, "image/webp", out pf) == null && pf == "231d-0201.webp"
-                          && !File.Exists(Path.Combine(dir, "photos", "231d-0201.png")), "photos: a re-upload replaces the old file whatever its extension");
-                    Check(BindsServer.SavePhoto("slot-2", jpeg, "image/jpeg", out pf) == null && pf == "slot-2.jpg", "photos: the slot fallback key stores too");
-                    Check(BindsServer.SavePhoto("k", png, "image/png", out pf) == null && BindsServer.SavePhoto("k", new byte[0], "image/png", out pf) != null && File.Exists(Path.Combine(dir, "photos", "k.png")), "photos: an empty image is refused and keeps the old file");
-                    Check(BindsServer.SavePhoto("k", new byte[BindsServer.MaxPhotoBytes + 1], "image/webp", out pf) != null, "photos: an oversized image is refused");
-                    string pj = BindsServer.PhotosJson();
-                    Check(pj.Contains("\"name\":\"231d-0201\"") && pj.Contains("/binds/photos/231d-0201.webp") && pj.Contains("\"name\":\"slot-2\""), "photos: the list reports both keys with their urls");
-                    Check(BindsServer.ServePhoto("231d-0201.webp") != null && BindsServer.ServePhoto("../layout_ShadowHound.xml") == null && BindsServer.ServePhoto("nope.webp") == null, "photos: serving is rooted at photos\\ and cannot walk out");
-                    Check(BindsServer.DeletePhoto("231d-0201") == null && !File.Exists(Path.Combine(dir, "photos", "231d-0201.webp")) && File.Exists(Path.Combine(dir, "photos", "slot-2.jpg")), "photos: delete removes only that key");
-                    Check(BindsServer.DeletePhoto("never-stored") == null, "photos: deleting a key that is not there is not an error");
-                    // #139: a photo another program holds open is not deleted, and that is said
-                    string heldPhoto = Path.Combine(dir, "photos", "slot-2.jpg"), delWhy;
-                    using (FileStream held = new FileStream(heldPhoto, FileMode.Open, FileAccess.Read, FileShare.None))
-                        delWhy = BindsServer.DeletePhoto("slot-2");
-                    Check(delWhy != null && delWhy.StartsWith("slot-2.jpg could not be deleted: ") && File.Exists(heldPhoto), "photos: a locked photo is reported, not passed (" + delWhy + ")");
-                    Check(BindsServer.DeletePhoto("slot-2") == null && !File.Exists(heldPhoto), "photos: once released it deletes");
-                    // #134: a failed upload keeps the old photo. Two forced failures: the temp file
-                    // cannot be written (a folder has its name), and the finished file cannot be swapped in
-                    string pdir = Path.Combine(dir, "photos"), oldPng = Path.Combine(pdir, "f.png");
-                    Check(BindsServer.SavePhoto("f", png, "image/png", out pf) == null, "photos: (setup) the old photo is stored");
-                    Func<bool> oldKept = delegate { return File.Exists(oldPng) && Convert.ToBase64String(File.ReadAllBytes(oldPng)) == Convert.ToBase64String(png); };
-                    Directory.CreateDirectory(oldPng + ".tmp");
-                    Check(BindsServer.SavePhoto("f", webp, "image/png", out pf) != null && pf == null && oldKept(), "photos: a failed write keeps the old photo (same extension)");
-                    Directory.Delete(oldPng + ".tmp");
-                    string newWebp = Path.Combine(pdir, "f.webp");
-                    Directory.CreateDirectory(newWebp + ".tmp");
-                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) != null && pf == null && oldKept() && !File.Exists(newWebp), "photos: a failed write keeps the old photo (different extension)");
-                    Directory.Delete(newWebp + ".tmp");
-                    using (new FileStream(oldPng, FileMode.Open, FileAccess.Read, FileShare.Read))
-                        Check(BindsServer.SavePhoto("f", webp, "image/png", out pf) != null && oldKept(), "photos: a failed swap keeps the old photo (same extension)");
-                    Check(Directory.GetFiles(pdir, "*.tmp").Length == 0, "photos: a failed swap leaves no temp file (same extension)");
-                    Directory.CreateDirectory(newWebp);
-                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) != null && oldKept(), "photos: a failed swap keeps the old photo (different extension)");
-                    Check(Directory.GetFiles(pdir, "*.tmp").Length == 0, "photos: a failed swap leaves no temp file (different extension)");
-                    Directory.Delete(newWebp);
-                    Check(BindsServer.SavePhoto("F", jpeg, "image/png", out pf) == null && Convert.ToBase64String(File.ReadAllBytes(oldPng)) == Convert.ToBase64String(jpeg), "photos: a same-extension re-upload replaces the bytes and is not cleaned up itself");
-                    // the old file cannot be removed: the upload still succeeds and the list shows only the new one
-                    File.SetLastWriteTimeUtc(oldPng, DateTime.UtcNow.AddMinutes(-5));
-                    using (new FileStream(oldPng, FileMode.Open, FileAccess.Read, FileShare.Read)) {
-                        Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) == null && pf == "f.webp" && File.Exists(oldPng), "photos: a locked old file does not fail the upload");
-                        pj = BindsServer.PhotosJson();
-                        Check(pj.Contains("/binds/photos/f.webp") && !pj.Contains("/binds/photos/f.png"), "photos: the list shows only the newest file of a key");
-                    }
-                    File.WriteAllBytes(Path.Combine(pdir, "f.gif.tmp"), png);        // left by a crash
-                    File.WriteAllBytes(Path.Combine(pdir, "f.png.webp"), webp);      // another key, "f.png"
-                    Check(BindsServer.SavePhoto("f", webp, "image/webp", out pf) == null && !File.Exists(oldPng) && !File.Exists(Path.Combine(pdir, "f.gif.tmp"))
-                          && File.Exists(newWebp) && File.Exists(Path.Combine(pdir, "f.png.webp")), "photos: the next upload removes the leftovers and nothing else");
                   } finally {
                     BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }
                   } }
 
-                // #135: the check before Deploy
+                // #135: the check before Save to game
                 { BindsCheck.Game live = G("LIVE", "5.0.1", "spaceship_movement:v_pitch,v_gear", "seat_general:v_doors", "spaceship_docking:v_dock"),
                                   hot = G("HOTFIX", "4.8.2", "spaceship_movement:v_pitch,v_gear,v_dock", "spaceship_general:v_doors");
                   List<BindsCheck.Game> both = new List<BindsCheck.Game> { live, hot }, one = new List<BindsCheck.Game> { live };
@@ -566,49 +495,29 @@ namespace StarMaster {
                   BindsServer.ScRoot = delegate { return Path.Combine(dir, "sc"); };
                   BindsServer.ICloudRoot = delegate { return Path.Combine(dir, "no-icloud"); };
                   try {
-                    Check(BindsCheck.Json().StartsWith("{\"ok\":false,\"msg\":"), "check: no profile = could not check, not a pass");
                     string pp = Path.Combine(dir, BindsServer.ProfileName), lp = Path.Combine(dir, "sc", "LIVE", "Data.p4k"), hp = Path.Combine(dir, "sc", "HOTFIX", "Data.p4k");
-                    File.WriteAllText(pp, "<ActionMaps>"); Check(BindsCheck.Json().Contains("not valid XML"), "check: a broken profile = could not check");
+                    Func<string> check = delegate { BindsCheck.Report rep = BindsCheck.Check(File.ReadAllText(pp), BindsCheck.InstalledGames()); return "warnings: " + string.Join(" ", rep.Warnings.ToArray()) + "; not checked: " + string.Join(" ", rep.NotChecked.ToArray()); };
                     File.WriteAllText(pp, old);
-                    string j = BindsCheck.Json();
-                    Check(j.StartsWith("{\"ok\":true,\"warnings\":[],") && j.Contains("LIVE: it has no Data.p4k") && j.Contains("HOTFIX: it has no Data.p4k"), "check: channels without game data are listed as not checked");
+                    string j = check();
+                    Check(j.StartsWith("warnings: ; ") && j.Contains("LIVE: it has no Data.p4k") && j.Contains("HOTFIX: it has no Data.p4k"), "check: channels without game data are listed as not checked");
                     File.WriteAllBytes(lp, P4k(CryXml("spaceship_movement:v_pitch", "seat_general:v_doors"), false));
                     File.WriteAllBytes(hp, P4k(CryXml("spaceship_movement:v_pitch", "spaceship_general:v_doors"), true));
                     File.WriteAllText(Path.Combine(dir, "sc", "LIVE", "build_manifest.id"), "{ \"Data\": { \"Version\": \"5.0.205.33738\" } }");
-                    j = BindsCheck.Json();
-                    Check(j.Contains("LIVE (5.0): v_doors (js1_button25) will not work") && !j.Contains("HOTFIX") && j.EndsWith("\"notChecked\":[]}"), "check: each channel is judged by its own game data (stored + zstd) " + j);
+                    j = check();
+                    Check(j.Contains("LIVE (5.0): v_doors (js1_button25) will not work") && !j.Contains("HOTFIX") && j.EndsWith("not checked: "), "check: each channel is judged by its own game data (stored + zstd) " + j);
                     Check(BindsCheck.Crc32C(System.Text.Encoding.ASCII.GetBytes("123456789")) == 0xE3069283, "check: CRC-32C");
                     byte[] bad = P4k(CryXml("spaceship_movement:v_pitch", "spaceship_general:v_doors"), true); bad[bad.Length / 3]++; File.WriteAllBytes(hp, bad);
-                    Check(BindsCheck.Json().Contains("HOTFIX: the game's action list could not be read ("), "check: damaged game data = not checked");
+                    Check(check().Contains("HOTFIX: the game's action list could not be read ("), "check: damaged game data = not checked");
                     File.WriteAllBytes(lp, P4k(CryXml("something:else"), false)); File.WriteAllBytes(hp, new byte[5000]);
-                    j = BindsCheck.Json();
-                    Check(j.Contains("\"warnings\":[]") && j.Contains("no flight controls") && j.Contains("no zip64 directory"), "check: unreadable or strange game data = not checked, no made-up warnings");
+                    j = check();
+                    Check(j.StartsWith("warnings: ; ") && j.Contains("no flight controls") && j.Contains("no zip64 directory"), "check: unreadable or strange game data = not checked, no made-up warnings");
                     Check(File.ReadAllText(pp) == old && Directory.GetFiles(dir).Length == 1, "check: nothing is written");
                     BindsServer.ScRoot = delegate { return Path.Combine(dir, "none"); };
-                    Check(BindsCheck.Json().Contains("no installed channel was found"), "check: no channel at all is said, not passed");
+                    Check(check().Contains("no installed channel was found"), "check: no channel at all is said, not passed");
                   } finally {
                     BindsServer.HomeRoot = null; BindsServer.ScRoot = null; BindsServer.ICloudRoot = null;
                     try { Directory.Delete(dir, true); } catch { }
                   } }
-
-                // v201: the installer bundles the editor page under {app}\web-bundle -
-                // StarMaster's own folder wins when it has a web\, else the bundle, else
-                // null (the app then serves MissingPage() at /binds/ instead of a bare 404)
-                {
-                    string dir = Path.Combine(Path.GetTempPath(), "sm-binds-webtest-" + Guid.NewGuid().ToString("N"));
-                    try {
-                        Directory.CreateDirectory(Path.Combine(dir, "web"));
-                        BindsServer.HomeRoot = delegate { return dir; };
-                        Check(BindsServer.WebDir() == Path.Combine(dir, "web"), "binds: StarMaster's own web\\ wins");
-                        Directory.Delete(Path.Combine(dir, "web"), true);
-                        string expect = Directory.Exists(BindsServer.BundledWebDir()) ? BindsServer.BundledWebDir() : null;
-                        Check(BindsServer.WebDir() == expect, "binds: no web\\ in the folder = the installer's bundle, or null");
-                        string mp = System.Text.Encoding.UTF8.GetString(BindsServer.MissingPage());
-                        Check(mp.Contains("not installed") && mp.Contains("</html>"), "binds: the missing-page notice is real HTML");
-                    } finally {
-                        BindsServer.HomeRoot = null;
-                        try { Directory.Delete(dir, true); } catch { }
-                    } }
 
                 // v103: telemetry CVars (dotted names) in user.cfg
                 string cfg = "g_language = english\r\n";

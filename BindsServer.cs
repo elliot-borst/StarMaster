@@ -7,14 +7,13 @@ using System.Text;
 using System.Threading;
 
 namespace StarMaster {
-    // The Star Citizen binding editor. Serves the bindings folder's web\ from disk at /binds and
-    // exposes /api/binds/* so the page can read, save and deploy the real config files.
+    // The binding profile and where it goes: reading and saving it, and copying it to every channel. The editor is
+    // BindsEdit.cs.
     //
     // Two rules this file exists to honour:
     //   1. The layout_ShadowHound.xml in StarMaster's own bindings folder (v198:
-    //      Documents\StarMaster\Bindings) is the SOURCE OF TRUTH. The editor reads and
-    //      writes that file in place; deploying is a separate, explicit step that pushes it out to
-    //      every channel and iCloud. Editing a channel's copy directly would be thrown away.
+    //      Documents\StarMaster\Bindings) is the SOURCE OF TRUTH. The editor writes
+    //      that file in place, and Deploy copies it to every channel and iCloud. Editing a channel's copy directly would be thrown away.
     //   2. Line endings must survive a round trip, so a saved profile differs from its backup only
     //      where a bind changed. Every write preserves the ending the file already had.
     //
@@ -39,8 +38,8 @@ namespace StarMaster {
         // ---- paths ------------------------------------------------------------------------
         static string Call(Func<string> f) { try { return f == null ? null : (f() ?? null); } catch { return null; } }
 
-        // v198: StarMaster's own folder, beside its Backups. Holds the profile, web\ (the editor page),
-        // and photos\. No other project's folder is ever read.
+        // v198: StarMaster's own folder, beside its Backups. Holds the profile,
+        // the change log and the editor's stick layouts. No other project's folder is ever read.
         public static string DefaultHome() {
             string docs = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             return string.IsNullOrEmpty(docs) ? null : Path.Combine(docs, "StarMaster", "Bindings");
@@ -129,14 +128,6 @@ namespace StarMaster {
             } catch { return null; }
         }
 
-        // Counts, for the status view. Never guesses an action name - it only counts what is there.
-        public static string CountOf(string xml, string tag) {
-            if (string.IsNullOrEmpty(xml)) return "0";
-            int n = 0, i = 0;
-            while ((i = xml.IndexOf("<" + tag, i, StringComparison.OrdinalIgnoreCase)) >= 0) { n++; i += tag.Length + 1; }
-            return n.ToString(CultureInfo.InvariantCulture);
-        }
-
         // ---- writing ----------------------------------------------------------------------
         // Atomic: a temp file then File.Replace, so a crash cannot leave half a profile.
         // Returns null on success, else why it failed.
@@ -170,7 +161,7 @@ namespace StarMaster {
 
         // Save from the editor: keep the version being replaced, then write. The folder is not a git
         // repo, so its backup (BindBackups.cs) is the only way back from a bad save - if the copy fails, nothing is written.
-        public static readonly object SaveLock = new object();   // both editors save through here
+        public static readonly object SaveLock = new object();   // the editor, the MCP program and StarMaster itself save through here
         public static string SaveProfile(string xml) { lock (SaveLock) return SaveProfileLocked(xml); }
         static string SaveProfileLocked(string xml) {
             string path = ProfilePath();
@@ -193,7 +184,7 @@ namespace StarMaster {
         // the bindings folder -> every channel + iCloud, backing up anything overwritten first.
         // null only when no target failed; otherwise which ones failed and why, and which were
         // updated. A target whose old profile can't be backed up is a failure: it is left alone.
-        public static string Deploy(bool makeBackups, Action<string> log) {
+        public static string Deploy(bool makeBackups) {
             string src = ProfilePath();
             if (src == null || !File.Exists(src)) return "the bindings folder has no " + ProfileName;
             string content = ReadFile(src);
@@ -211,10 +202,7 @@ namespace StarMaster {
             foreach (string[] t in targets) {
                 string name = t[0], path = t[1];
                 string dir = Path.GetDirectoryName(path);
-                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) {
-                    if (log != null) log("SKIP " + name + ": no folder " + dir);
-                    continue;
-                }
+                if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
                 bool backingUp = false;
                 if (ReadFile(path) == content) { updated.Add(name); continue; }   // already this version
                 try {
@@ -225,11 +213,9 @@ namespace StarMaster {
                         backingUp = false;
                     }
                     File.Copy(src, path, true);
-                    if (log != null) log("deployed -> " + path + "  [" + name + "]");
                     updated.Add(name);
                 } catch (Exception ex) {
                     string reason = (backingUp ? "its old profile could not be backed up: " : "") + ex.Message;
-                    if (log != null) log("ERROR " + name + ": " + reason);
                     failed.Append(name).Append(" was not updated: ").Append(reason.TrimEnd('.', ' ')).Append(". ");
                 }
             }
@@ -244,81 +230,6 @@ namespace StarMaster {
         static void NoteApplied(string channel, string copy) {
             string f = AppliedPath(channel); if (channel == "iCloud" || File.Exists(f)) return;
             Links.Check(f); Directory.CreateDirectory(Path.GetDirectoryName(f)); File.Copy(copy, f, false);
-        }
-
-        // ---- status -----------------------------------------------------------------------
-        // What the page shows before it touches anything: the bindings folder's copy, and for every channel
-        // how the profile and the live actionmaps.xml compare. The profile only reaches the game
-        // through "Load"; in-game rebinds land in actionmaps.xml and never flow back, so a
-        // difference here is expected rather than an error.
-        public static string StatusJson() {
-            StringBuilder sb = new StringBuilder();
-            sb.Append("{\"ok\":true,");
-            string repo = Home();   // the JSON keys "repo" / "sameAsRepo" are what the page reads; they mean this folder
-            string src = ProfilePath();
-            string content = src != null && File.Exists(src) ? ReadFile(src) : null;
-
-            sb.Append("\"repo\":");
-            if (repo == null) sb.Append("null");
-            else sb.Append(JStr(repo));
-
-            sb.Append(",\"profile\":");
-            if (content == null) sb.Append("null");
-            else {
-                sb.Append("{\"path\":").Append(JStr(src))
-                  .Append(",\"bytes\":").Append(Bytes(src))
-                  .Append(",\"eol\":\"").Append(DetectEol(content) == "\r\n" ? "crlf" : "lf")
-                  .Append("\",\"rebinds\":").Append(CountOf(content, "rebind"))
-                  .Append(",\"modified\":").Append(Mtime(src)).Append('}');
-            }
-
-            sb.Append(",\"targets\":[");
-            List<string[]> ts = DeployTargets();
-            for (int i = 0; i < ts.Count; i++) {
-                if (i > 0) sb.Append(',');
-                string name = ts[i][0], p = ts[i][1];
-                string am = null;
-                // actionmaps.xml only exists for real channels, not for iCloud
-                string sc = Sc();
-                if (!string.IsNullOrEmpty(sc) && name != "iCloud") {
-                    string cand = Path.Combine(Path.GetDirectoryName(p) != null
-                        ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(Path.Combine(sc, name, "user"))) ?? sc, name)
-                        : sc, ActionMapsRel);
-                    if (File.Exists(cand)) am = cand;
-                }
-                sb.Append("{\"name\":").Append(JStr(name))
-                  .Append(",\"path\":").Append(JStr(p))
-                  .Append(",\"exists\":").Append(File.Exists(p) ? "true" : "false")
-                  .Append(",\"bytes\":").Append(Bytes(p))
-                  .Append(",\"modified\":").Append(Mtime(p))
-                  .Append(",\"sameAsRepo\":").Append(SameAsRepo(content, p) ? "true" : "false");
-                if (am != null)
-                    sb.Append(",\"actionmaps\":").Append(JStr(am))
-                      .Append(",\"actionmapsBytes\":").Append(Bytes(am))
-                      .Append(",\"actionmapsModified\":").Append(Mtime(am));
-                sb.Append('}');
-            }
-            sb.Append("],\"inGameStep\":\"Options > Keybindings > Advanced Controls Customization > Control Profiles > ShadowHound > Load\"}");
-            return sb.ToString();
-        }
-
-        static bool SameAsRepo(string repoContent, string path) {
-            if (repoContent == null) return false;
-            string other = ReadFile(path);
-            if (other == null) return false;
-            // compare on normalised endings: copies can differ only in LF / CRLF, and that
-            // difference is a checkout artefact, not a real divergence
-            return string.Equals(ToEol(repoContent, "\n"), ToEol(other, "\n"), StringComparison.Ordinal);
-        }
-        static long Bytes(string p) {
-            try { return File.Exists(p) ? new FileInfo(p).Length : 0L; } catch { return 0L; }
-        }
-        static string Mtime(string p) {
-            try {
-                if (!File.Exists(p)) return "null";
-                // LastWriteTimeUtc is already a DateTime; FromFileTimeUtc wants a long
-                return JStr(new FileInfo(p).LastWriteTimeUtc.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture));
-            } catch { return "null"; }
         }
 
         // Minimal JSON string writer. No System.Web and no System.Text.Json on this target, and
@@ -342,275 +253,6 @@ namespace StarMaster {
             return sb.Append('"').ToString();
         }
 
-        // ---- serving web\ from disk --------------------------------------------------------
-        // Served from disk rather than embedded so editing the page needs no rebuild-and-release.
-        // v201: two roots. StarMaster's own folder (Documents\StarMaster\Bindings\web) wins when
-        // it has a web\ - that is where a rebuilt page is copied. A fresh install has the folder
-        // but no page in it, so fall back to the bundle the installer placed under
-        // {app}\web-bundle; a friend without a StarBinding checkout still gets the page.
-        static string AppDir() {
-            return AppDomain.CurrentDomain.BaseDirectory;
-        }
-        public static string BundledWebDir() {
-            return Path.Combine(AppDir(), "web-bundle");
-        }
-        public static string WebDir() {
-            string r = Home();
-            if (r != null) {
-                string w = Path.Combine(r, "web");
-                if (Directory.Exists(w)) return w;
-            }
-            string b = BundledWebDir();
-            return Directory.Exists(b) ? b : null;
-        }
-
-        // Shown at /binds/ when no web root exists at all: the installer was built without a
-        // bundle (no StarBinding checkout beside the repo at build time) and the folder has no
-        // page in it. Plain HTML, no JS - there is no page here to run the editor's scripts.
-        public static byte[] MissingPage() {
-            string html =
-                "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\" />" +
-                "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />" +
-                "<title>StarBinding - page not installed</title></head>" +
-                "<body style=\"margin:0;background:#0d0a18;color:#e8e2f2;font-family:'Segoe UI',system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;\">" +
-                "<div style=\"max-width:34rem;padding:2rem;text-align:center;\">" +
-                "<h1 style=\"font-size:1.4rem;margin:0 0 .8rem;\">The binding editor page is not installed</h1>" +
-                "<p style=\"opacity:.75;line-height:1.55;margin:0 0 1rem;\">StarMaster could not find the binding editor page. It looks in <code>Documents\\StarMaster\\Bindings\\web</code>, then in <code>web-bundle\\</code> next to StarMaster.exe - neither has one.</p>" +
-                "<p style=\"opacity:.75;line-height:1.55;margin:0;\">To fix: copy a built <code>web\\</code> folder from the StarBinding repo into <code>Documents\\StarMaster\\Bindings</code>, or drop it into <code>web-bundle\\</code> next to StarMaster.exe. (An installer built without a StarBinding checkout carries no bundle.)</p>" +
-                "</div></body></html>";
-            return System.Text.Encoding.UTF8.GetBytes(html);
-        }
-
-        public static string ContentType(string path) {
-            string e = (Path.GetExtension(path) ?? "").ToLowerInvariant();
-            // an extensionless path or a bare "/" is the page itself, not an unknown type
-            if (e.Length == 0) return "text/html; charset=utf-8";
-            switch (e) {
-                case ".html": return "text/html; charset=utf-8";
-                case ".js": return "application/javascript; charset=utf-8";
-                case ".css": return "text/css; charset=utf-8";
-                case ".json": return "application/json; charset=utf-8";
-                case ".xml": return "application/xml; charset=utf-8";
-                case ".svg": return "image/svg+xml";
-                case ".png": return "image/png";
-                case ".jpg": case ".jpeg": return "image/jpeg";
-                case ".gif": return "image/gif";
-                case ".webp": return "image/webp";
-                case ".ico": return "image/x-icon";
-                case ".woff2": return "font/woff2";
-                case ".woff": return "font/woff";
-                case ".ttf": return "font/ttf";
-                case ".otf": return "font/otf";
-                case ".txt": case ".md": return "text/plain; charset=utf-8";
-                default: return "application/octet-stream";
-            }
-        }
-
-        // Returns the bytes to serve, or null. A request may not walk out of web\ - "/binds/../../"
-        // has to stop at the web root, and the server is reachable from the whole tailnet.
-        public static byte[] ServeWeb(string relative) {
-            string web = WebDir();
-            if (web == null) return null;
-            relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
-            if (relative.Length == 0 || relative == "index.html") relative = "index.html";
-            return FileUnder(web, relative);
-        }
-
-        // A file inside root, or null: relative may not have a drive, start at a root or go up, and what it comes to must be inside.
-        static byte[] FileUnder(string root, string relative) {
-            try {
-                if (Path.IsPathRooted(relative) || Array.IndexOf(relative.Split('/'), "..") >= 0) return null;
-                string full = Path.GetFullPath(Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar)));
-                if (!full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase) || !File.Exists(full)) return null;
-                if (Links.Between(Path.GetDirectoryName(Path.GetFullPath(root).TrimEnd('\\')), full) != null) return null;
-                return File.ReadAllBytes(full);
-            } catch { return null; }   // a name Windows can't have, or a locked file
-        }
-
-        // ---- custom photos -------------------------------------------------------------------
-        // Per-device photographs the user attaches in the editor: a real photo of their VKB
-        // stick instead of the blueprint line art. Stored in photos\ next to the
-        // profile, so they travel with it and survive a reload - which is the whole
-        // point, since before this they lived only in memory and vanished on refresh.
-        //
-        // The page keys each photo by the device's VID/PID (falling back to the slot number),
-        // so a photo follows the physical stick even if the game renumbers the slots - the
-        // js1/js2 renumber of 2026-12-22 is exactly why slot-only keying would be wrong. Only
-        // the page knows the device data, so the keying is its job; StarMaster just stores,
-        // lists and serves named files under photos\ and never interprets the name.
-        public const string PhotosDirName = "photos";
-        public const int MaxPhotoBytes = 12 * 1024 * 1024;   // a phone photo; generous
-        public const int MaxPhotos = 32;                     // one per stick
-
-        public static string PhotosDir() {
-            string r = Home();
-            return r == null ? null : Path.Combine(r, PhotosDirName);
-        }
-
-        // The page sends a device key (e.g. "231d-0201" or "slot-2"). Sanitise it so it can
-        // never carry a path separator or walk out of photos\. Returns null if nothing usable
-        // is left. Dots are kept (a key may contain one); everything else non-alphanumeric
-        // becomes an underscore.
-        public static string SafePhotoName(string name) {
-            if (string.IsNullOrEmpty(name)) return null;
-            StringBuilder sb = new StringBuilder();
-            foreach (char ch in name) {
-                bool ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9')
-                          || ch == '-' || ch == '_' || ch == '.';
-                sb.Append(ok ? ch : '_');
-            }
-            string s = sb.ToString().Trim('.');
-            if (s.Length == 0) return null;
-            if (s.Length > 80) s = s.Substring(0, 80);
-            return s;
-        }
-
-        // The extension to store a photo under, from the content type the browser sent for the
-        // file. Anything unrecognised is stored as webp, the format the device images use.
-        public static string PhotoExt(string contentType) {
-            string ct = (contentType ?? "").ToLowerInvariant();
-            if (ct.Contains("png")) return "png";
-            if (ct.Contains("jpeg") || ct.Contains("jpg")) return "jpg";
-            if (ct.Contains("gif")) return "gif";
-            return "webp";
-        }
-
-        // Requests run on pool threads: without this, two uploads for one key could each remove
-        // the other's new file as "the old one".
-        static readonly object photoLock = new object();
-
-        // Save a photo under the device key. Replaces any existing file with the same stem but
-        // a different extension, so re-uploading as webp does not leave a stale .jpg behind.
-        // The new file is written in full and swapped in before anything old is removed, so a
-        // failed upload keeps the old photo. An old file that then cannot be removed (locked)
-        // does not fail the upload: PhotosJson lists only the newest file per key, and the next
-        // upload or delete tries again.
-        // Returns null on success, else why it failed; savedFile gets the stored file name.
-        public static string SavePhoto(string name, byte[] bytes, string contentType, out string savedFile) {
-            savedFile = null;
-            string safe = SafePhotoName(name);
-            if (safe == null) return "bad photo name";
-            if (bytes == null || bytes.Length == 0) return "empty photo";
-            if (bytes.Length > MaxPhotoBytes) return "photo too large";
-            string dir = PhotosDir();
-            if (dir == null) return "no bindings folder";
-            // the page sends a bare key (no extension), so the sanitised name is the stem
-            string file = safe + "." + PhotoExt(contentType);
-            string path = Path.Combine(dir, file);
-            string tmp = path + ".tmp";
-            lock (photoLock) {
-                bool had = false;
-                try {
-                    Links.Check(path); Links.Check(tmp);
-                    HashSet<string> stems = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    if (Directory.Exists(dir)) foreach (string f in Directory.GetFiles(dir)) stems.Add(Stem(f));
-                    if (stems.Count >= MaxPhotos && !stems.Contains(Stem(file))) return "there are already " + MaxPhotos + " photos. Remove one first";
-                    Directory.CreateDirectory(dir);
-                    had = File.Exists(path);
-                    File.WriteAllBytes(tmp, bytes);
-                    if (had) File.Replace(tmp, path, null); else File.Move(tmp, path);
-                } catch (Exception ex) {
-                    // File.Replace can, rarely, fail after the old file is gone; the temp file is
-                    // then the only copy left, so put it in place instead of deleting it
-                    try { if (had && !File.Exists(path)) File.Move(tmp, path); else File.Delete(tmp); } catch { }
-                    return ex.Message;
-                }
-                DeletePhotoFiles(dir, safe, file);
-            }
-            savedFile = file;
-            return null;
-        }
-
-        static string Stem(string f) {
-            string fn = Path.GetFileName(f); if (fn.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) fn = fn.Substring(0, fn.Length - 4);
-            return Path.GetFileNameWithoutExtension(fn);
-        }
-
-        // Delete every file under dir whose stem is stem (any extension), except the one named
-        // keep (null = none). A "<stem>.<ext>.tmp" left by a crash counts as that stem's file.
-        // One file that cannot be deleted does not stop the others.
-        // Deletes every file of that stem except keep. null when all went, else which did not and why (#139).
-        static string DeletePhotoFiles(string dir, string stem, string keep) {
-            StringBuilder failed = new StringBuilder();
-            try {
-                Links.Check(dir);
-                foreach (string f in Directory.GetFiles(dir)) {
-                    if (string.Equals(Path.GetFileName(f), keep, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (string.Equals(Stem(f), stem, StringComparison.OrdinalIgnoreCase)) {
-                        try { File.Delete(f); }
-                        catch (Exception ex) { failed.Append(Path.GetFileName(f)).Append(" could not be deleted: ").Append(ex.Message.TrimEnd('.', ' ')).Append(". "); }
-                    }
-                }
-            } catch (Exception ex) {
-                failed.Append("the photos folder could not be listed: ").Append(ex.Message.TrimEnd('.', ' ')).Append(". ");
-            }
-            return failed.Length == 0 ? null : failed.ToString().TrimEnd();
-        }
-
-        // Delete a photo by device key. Deleting a key that is not stored is not an error.
-        // Returns null on success, else why it failed (#139: a file another program holds open is a failure).
-        public static string DeletePhoto(string name) {
-            string safe = SafePhotoName(name);
-            if (safe == null) return "bad photo name";
-            string dir = PhotosDir();
-            if (dir == null || !Directory.Exists(dir)) return null;
-            lock (photoLock) return DeletePhotoFiles(dir, safe, null);
-        }
-
-        // The stored photos as JSON: {ok:true, photos:[{name,url,bytes},...]}. name is the file
-        // stem (the device key), url is what the page puts in an <img src>. Sorted by name so
-        // the list is stable. One entry per key: if an old file could not be removed after a
-        // re-upload, the newest one is listed.
-        public static string PhotosJson() {
-            StringBuilder sb = new StringBuilder();
-            sb.Append("{\"ok\":true,\"photos\":[");
-            string dir = PhotosDir();
-            List<string[]> files = new List<string[]>();   // [stem, url, bytes]
-            Dictionary<string, DateTime> newest = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
-            if (dir != null && Directory.Exists(dir)) {
-                try {
-                    Links.Check(dir);
-                    foreach (string f in Directory.GetFiles(dir)) {
-                        string fn = Path.GetFileName(f);
-                        string ext = (Path.GetExtension(fn) ?? "").ToLowerInvariant();
-                        if (ext != ".png" && ext != ".jpg" && ext != ".jpeg" && ext != ".gif" && ext != ".webp") continue;
-                        string stem = Path.GetFileNameWithoutExtension(fn);
-                        DateTime at = File.GetLastWriteTimeUtc(f), seen;
-                        if (newest.TryGetValue(stem, out seen)) {
-                            if (at <= seen) continue;
-                            files.RemoveAll(delegate(string[] x) { return string.Equals(x[0], stem, StringComparison.OrdinalIgnoreCase); });
-                        }
-                        newest[stem] = at;
-                        files.Add(new string[] {
-                            stem,
-                            "/binds/" + PhotosDirName + "/" + fn,
-                            Bytes(f).ToString(CultureInfo.InvariantCulture)
-                        });
-                    }
-                } catch { }
-            }
-            files.Sort(delegate(string[] a, string[] b) {
-                return string.Compare(a[0], b[0], StringComparison.OrdinalIgnoreCase);
-            });
-            for (int i = 0; i < files.Count; i++) {
-                if (i > 0) sb.Append(',');
-                sb.Append("{\"name\":").Append(JStr(files[i][0]))
-                  .Append(",\"url\":").Append(JStr(files[i][1]))
-                  .Append(",\"bytes\":").Append(files[i][2])
-                  .Append('}');
-            }
-            sb.Append("]}");
-            return sb.ToString();
-        }
-
-        // Serve the bytes of photos\<relative>, or null. Same walk-out guard as ServeWeb.
-        public static byte[] ServePhoto(string relative) {
-            string dir = PhotosDir();
-            if (dir == null) return null;
-            relative = (relative ?? "").TrimStart('/').Replace('\\', '/');
-            if (relative.Length == 0) return null;
-            return FileUnder(dir, relative);
-        }
     }
 
     // Junctions and symlinks. The folders a player picks (bindings, backups, Star Citizen) and everything above them may be links;

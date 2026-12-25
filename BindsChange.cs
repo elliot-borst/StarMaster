@@ -130,7 +130,7 @@ namespace StarMaster {
                 if (gameWas == null) BindLog.Profile(g, prof, profWas, BindLog.ByClaude);
                 else {
                     if ((why = SaveGame(gp, g.Channel, gameWas, BindLog.ByClaude)) != null) throw new ToolError((profWas == null ? "" : "The profile is back as it was, but the game's binds are not: ") + why);
-                    string path = BindsServer.AppliedPath(g.Channel), was = S(u, "applied"); if (profWas != null) { if (was != null) BindsServer.WriteProfileAtomic(path, was); else { Links.Check(path); File.Delete(path); } BindsServer.Deploy(true, null); }
+                    string path = BindsServer.AppliedPath(g.Channel), was = S(u, "applied"); if (profWas != null) { if (was != null) BindsServer.WriteProfileAtomic(path, was); else { Links.Check(path); File.Delete(path); } BindsServer.Deploy(true); }
                 }
                 File.Delete(UndoPath()); return "UNDONE. The binds are exactly as they were before Claude's last change" + (gameWas == null ? "." : "; the game uses them next time it starts.") + "\n" + what;
             }

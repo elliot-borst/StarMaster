@@ -8,7 +8,7 @@ using System.Threading;
 using System.Xml;
 
 namespace StarMaster {
-    // The check the binding editor runs before Deploy (issue #135): are the six flight axes on a
+    // The check the binding editor runs before Save to game (issue #135): are the six flight axes on a
     // stick, and does every bound action sit in a section where each installed channel still has it?
     //
     // What a channel has is read from the game itself: Data\Libs\Config\defaultProfile.xml inside
@@ -110,25 +110,6 @@ namespace StarMaster {
             string last = "";
             foreach (Rebind rb in Rebind.All(doc)) if (rb.Section == FlightSection && rb.Action == action && rb.In.Dev == "js") last = rb.In.Show;
             return StickAxis.IsMatch(last);
-        }
-
-        // ---- the endpoint ---------------------------------------------------------------------
-        // GET /api/binds/check. ok:false = nothing could be checked (msg says why).
-        public static string Json() {
-            try {
-                string xml = BindsServer.ReadFile(BindsServer.ProfilePath());
-                if (xml == null) return Fail("the saved profile could not be read");
-                Report r;
-                try { r = Check(xml, InstalledGames()); }
-                catch (XmlException) { return Fail("the saved profile is not valid XML"); }
-                return "{\"ok\":true,\"warnings\":" + Arr(r.Warnings) + ",\"notChecked\":" + Arr(r.NotChecked) + "}";
-            } catch (Exception ex) { return Fail(ex.Message); }
-        }
-        static string Fail(string why) { return "{\"ok\":false,\"msg\":" + BindsServer.JStr(why) + "}"; }
-        static string Arr(List<string> l) {
-            StringBuilder sb = new StringBuilder("[");
-            for (int i = 0; i < l.Count; i++) { if (i > 0) sb.Append(','); sb.Append(BindsServer.JStr(l[i])); }
-            return sb.Append(']').ToString();
         }
 
         // ---- what each installed channel has ----------------------------------------------------

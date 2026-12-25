@@ -13,7 +13,7 @@
 # so SimplySign Desktop must be running and logged in (phone code) - the build fails otherwise.
 # -Unsigned builds without signing (local testing only; never release an unsigned build). Its one-time setup refuses
 # to install the sensor service: the service runs with full rights, so an unsigned one is never accepted.
-param([switch]$WithEditor, [switch]$Unsigned)
+param([switch]$Unsigned)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot   # csc/ISCC args below are repo-relative
 
@@ -101,26 +101,6 @@ if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tests\app.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'app tests failed' }
 
-# ---- the binding editor page (v201): bundle StarBinding\web into the installer ----------
-# Friends without a StarBinding checkout get the /binds/ page from {app}\web-bundle (BindsServer
-# falls back to it when Documents\StarMaster\Bindings has no web\). Synced from the checkout
-# beside this repo, ONLY with -WithEditor: the page is mostly Veantur's work and has no licence, so the
-# owner decided (2026-12-23) that public releases leave it out until there is one. Without it, a build has no
-# page - the app then serves an explanatory page at /binds/ instead of a bare 404.
-$bundleWeb = $false
-$sbWeb = 'C:\GitHub\StarBinding\web'
-if (-not $WithEditor) {
-    Write-Host 'building without the binding editor page (not licensed for release; -WithEditor adds it)'
-} elseif (Test-Path $sbWeb) {
-    $bundleDst = Join-Path $PSScriptRoot 'web-bundle'
-    if (Test-Path $bundleDst) { Remove-Item $bundleDst -Recurse -Force }
-    Copy-Item $sbWeb $bundleDst -Recurse
-    $bundleWeb = $true
-    Write-Host 'bundled the binding editor page (web-bundle\)'
-} else {
-    Write-Warning 'C:\GitHub\StarBinding\web not found - building WITHOUT the /binds/ page'
-}
-
 # ---- installer ----
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
@@ -129,7 +109,6 @@ $iscc = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found - install from https://jrsoftware.org/isdl.php' }
 $isccArgs = @('/Q', "/DMyAppVersion=$version")
-if ($bundleWeb) { $isccArgs += '/DBundleWeb' }
 if (-not $Unsigned) {
     # Inno signs the setup AND the uninstaller with this command ($q = quote, $f = the file, quoted)
     $isccArgs += '/DSign'

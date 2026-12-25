@@ -274,7 +274,7 @@ namespace StarMaster {
         static void Networks() {
             List<ScreenNets.Net> pc = new List<ScreenNets.Net>(); int told = 0;
             // like the real thing: the adapters come without what Windows has to be asked for
-            ScreenNets.Adapters = delegate { List<ScreenNets.Net> l = new List<ScreenNets.Net>(); foreach (ScreenNets.Net n in pc) l.Add(new ScreenNets.Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Own = n.Own }); return l; };
+            ScreenNets.Adapters = delegate { List<ScreenNets.Net> l = new List<ScreenNets.Net>(); foreach (ScreenNets.Net n in pc) l.Add(new ScreenNets.Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Virtual = n.Virtual, Own = n.Own }); return l; };
             ScreenNets.Identify = delegate (List<ScreenNets.Net> l) { foreach (ScreenNets.Net n in l) foreach (ScreenNets.Net p in pc) if (p.Adapter == n.Adapter) { n.Id = p.Id; n.Router = p.Router; } };
             Action<ScreenNets.Net[]> on = delegate (ScreenNets.Net[] l) { pc = new List<ScreenNets.Net>(l); ScreenNets.Run(); }; Func<string, string, bool> may = delegate (string peer, string local) { return ScreenNets.May(Ip(peer), Ip(local)); };
             Action fresh = delegate { Until(delegate { return !ScreenNets.Looking; }); ScreenNets.Reset(); ScreenNets.Changed = delegate { told++; }; };
@@ -282,6 +282,7 @@ namespace StarMaster {
             try {
                 fresh(); check(may("127.0.0.1", "127.0.0.1") && may("::1", "::1") && may("::ffff:127.0.0.1", "::1"), "net: this PC, always"); check(!tablet() && !may("100.97.213.52", "100.75.142.31"), "net: nothing else before the networks are known");
                 // an update from a version without the list: the network this PC is on is allowed, once
+                fresh(); { ScreenNets.Net vpn = Lan("vpn", null); vpn.Virtual = true; on(new[] { vpn }); check(ScreenNets.Text == null, "net: a VPN isn't taken as the first"); }
                 fresh(); on(new[] { Tail() }); check(ScreenNets.Text == null && may("100.97.213.52", "100.75.142.31"), "net: no home network yet: Tailscale works, the first network is still to come");
                 on(new[] { Tail(), Lan(null, null) }); check(ScreenNets.Text == null, "net: one that isn't identified yet isn't taken as the first"); on(new[] { Tail(), Lan("a1", null) });
                 check(ScreenNets.Text == "net:a1=Home" && told == 1 && tablet() && ScreenNets.Blocked() == null, "net: the first network is allowed by itself (" + ScreenNets.Text + ")");

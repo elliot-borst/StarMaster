@@ -1368,7 +1368,7 @@ namespace StarMaster {
             if (r != null) return true;
             bool old = SensorLink.OtherVersion;
             if (!old && SensorLink.Installed) {
-                if (SensorLink.WaitingMs < 10000) { state = 2; sub = "starting..."; tip = "Waiting for StarMaster's sensor service..."; return false; }
+                if (SensorLink.WaitingMs < 10000 || SensorLink.Booting()) { state = 2; sub = "starting..."; tip = "Waiting for StarMaster's sensor service..."; return false; }
                 sub = "service not answering"; tip = "StarMaster's sensor service isn't answering. Restart the PC, or set it up again."; setup = RunningFromInstallDir(); return false;
             }
             if (RunningFromInstallDir()) { sub = "needs setup - click"; tip = (old ? "StarMaster's sensor service is from another version." : what + " needs a one-time setup.") + "\n" + SetupTip; setup = true; }
@@ -1378,7 +1378,7 @@ namespace StarMaster {
         void SensorStatus(out int state, out string sub, out string tip, out bool setup) {
             SensorReading r; if (!ServiceStatus("Reading the CPU's sensors", out r, out state, out sub, out tip, out setup)) return;
             if (r.State == "nodriver") { setup = RunningFromInstallDir(); sub = setup ? "PawnIO missing - click" : "PawnIO missing"; tip = "The PawnIO sensor driver isn't installed. Setting up installs it."; return; }
-            if (r.State == "failed") { sub = "library failed"; tip = "The sensor library failed to start: " + r.StateText; return; }
+            if (r.State == "failed") { setup = RunningFromInstallDir(); sub = setup ? "library failed - click" : "library failed"; tip = "The sensor library failed to start: " + r.StateText; return; }
             if (r.State != "ok") { state = 2; sub = "starting..."; tip = "Starting the sensors..."; return; }
             state = 1; sub = SenSrc;
         }
@@ -1387,7 +1387,7 @@ namespace StarMaster {
             if (!monFpsOn) { tip = "Off - turn on Show FPS above."; return; }
             SensorReading r; if (!ServiceStatus("FPS capture", out r, out state, out sub, out tip, out setup)) return;
             sub = "PresentMon";
-            if (r.FpsState == "failed") { sub = "failed to start"; tip = r.FpsText; return; }
+            if (r.FpsState == "failed") { setup = RunningFromInstallDir(); sub = setup ? "failed - click" : "failed to start"; tip = r.FpsText; return; }
             if (FpsMon.GotFrames) { string tn = FpsMon.TargetName; state = 1; tip = string.IsNullOrEmpty(tn) || tn == "<unknown>" ? null : "FPS of " + tn; return; }
             if (!ScRunning()) { state = 1; tip = "Ready - shows the FPS of the game in front."; return; }
             state = 2; sub = "waiting for frames"; tip = "Game running - waiting for frames. Stuck? Close RTSS / Afterburner.";
@@ -1400,6 +1400,7 @@ namespace StarMaster {
             SetStat(1, cpuOk ? (int)(smp.CpuTotal + 0.5) + "%" : "--", "Windows", cpuOk ? 1 : 0);
             SetStat(2, smp.GpuOk ? smp.GpuPct + "%" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
             if (screenOn && SecondScreen.NeedsSetup && !sset && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "screen setup - click", 2, "The second screen needs the one-time setup again: Windows doesn't let StarMaster use port " + SecondScreen.Port + " yet.\n" + SetupTip, true);
+            else if (ss == 1 && SensorLink.Outdated && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "update - click", 2, "StarMaster's sensor service has a newer version.\n" + SetupTip, true);
             else if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
             else if (ss == 1) SetStat(3, "--", "no sensor found", 0, "LibreHardwareMonitor doesn't recognise this CPU's temperature sensor yet.", false);
             else SetStat(3, "--", ssub, ss, stip, sset);
@@ -1541,7 +1542,7 @@ namespace StarMaster {
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 int r = Elevate.RunElevated(exe, Elevate.SetupArgs());
                 Dispatcher.BeginInvoke(new Action(delegate {
-                    sensorSetupBusy = false;
+                    sensorSetupBusy = false; SensorLink.LookAgain();
                     string[] t = ServiceSetup.Explain(r);
                     if (t != null) ShowAlert(t[0], t[1]);
                     if (screenOn && !SecondScreen.Running) ScreenApply();   // it may listen now
@@ -2660,6 +2661,7 @@ namespace StarMaster {
             if (!first && mtx != null) { mtx.Dispose(); mtx = null; }
             return first;
         }
+        static bool Surface() { try { using (System.Threading.EventWaitHandle e = System.Threading.EventWaitHandle.OpenExisting(ActivateEvent)) return e.Set(); } catch (UnauthorizedAccessException) { return true; } catch { return false; } }
         internal static void FreeMutex() { if (mtx != null) { mtx.ReleaseMutex(); mtx.Dispose(); mtx = null; } }
         internal static bool SomeoneRunning() {
             System.Threading.Mutex m;
@@ -2690,11 +2692,12 @@ namespace StarMaster {
             if (viaTask && Array.IndexOf(Elevate.ReadHop(exeDir).Split(' '), "--minimized") >= 0) MinimizedArg = true;   // started by the old admin task: our real arguments came via the hop file
             if (!Elevated.Continue(Elevate.Decide(admin, admin && Elevate.CanDrop(), MainWindow.RunningFromInstallDir(), Elevate.TaskExists(), viaTask, moved), exe, MinimizedArg)) return;
             bool createdNew = TakeMutex();
+            // a click while an elevated copy is still doing the setup: that one has no window to show, so wait for the one that comes after it
+            for (int i = 0; !createdNew && !MinimizedArg && i < 300 && !Surface(); i++) { System.Threading.Thread.Sleep(500); createdNew = TakeMutex(); }
             if (!createdNew) {                                  // already running
                 // A --minimized launch means "start in the background" - it must never pull the live instance
                 // to the foreground. On boot the Start-with-Windows Run key can fire alongside a Windows
                 // "restart apps" relaunch; only a deliberate re-run (no --minimized) should surface the window.
-                if (!MinimizedArg) { try { System.Threading.EventWaitHandle.OpenExisting(ActivateEvent).Set(); } catch { } }
                 return;
             }
             if (!Elevate.CanDrop()) {   // not in the rare copy that had to stay elevated: any program can turn a folder in these into a link to another one

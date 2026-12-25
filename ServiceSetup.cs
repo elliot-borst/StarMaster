@@ -97,7 +97,7 @@ namespace StarMaster {
         // Signed by the owner, and it is the service of this very version: an older one, or another program of ours under its name, is refused.
         public static bool GenuineService(string file, int version) {
             string why; bool definite;
-            if (!Signing.VerifyOwnerSigned(file, out why, out definite)) return false;
+            if (!Signing.VerifyOwnerSigned(file, out why, out definite) || !Signing.MachineTrusts(file)) return false;
             try { FileVersionInfo v = FileVersionInfo.GetVersionInfo(file); return IsService(v.ProductName, v.OriginalFilename, v.ProductMajorPart, version); } catch { return false; }
         }
         internal static bool IsService(string product, string original, int fileVersion, int version) {
@@ -315,7 +315,7 @@ namespace StarMaster {
                 RawSecurityDescriptor d = new RawSecurityDescriptor(Access); byte[] b = new byte[d.BinaryLength]; d.GetBinaryForm(b, 0);
                 Check(SetServiceObjectSecurity(s, 4, b));   // DACL_SECURITY_INFORMATION
                 Text t = new Text(); t.Value = about; Check(ChangeServiceConfig2(s, 1, ref t));
-                Flag late = new Flag(); late.Value = 1; Check(ChangeServiceConfig2(s, 3, ref late));   // a little after Windows has started
+                Flag late = new Flag(); late.Value = 0; Check(ChangeServiceConfig2(s, 3, ref late));   // with Windows, not two minutes later: it does nothing until StarMaster asks
                 int[] acts = { 1, 5000, 1, 30000, 1, 60000 };   // restart after 5 s, 30 s, then every 60 s; counted per day
                 GCHandle h = GCHandle.Alloc(acts, GCHandleType.Pinned);
                 try { Failure f = new Failure(); f.Reset = 86400; f.Reboot = ""; f.Command = ""; f.Count = 3; f.Actions = h.AddrOfPinnedObject(); Check(ChangeServiceConfig2(s, 2, ref f)); } finally { h.Free(); }

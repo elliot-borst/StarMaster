@@ -168,6 +168,7 @@ namespace StarMaster {
                 string am = "<ActionMaps>\n <ActionProfiles version=\"1\" profileName=\"default\">\n  <actionmap name=\"player_input_optical_tracking\">\n   <action name=\"hmd_lens_display_toggle\">\n    <rebind input=\"js2_ \"/>\n   </action>\n  </actionmap>\n </ActionProfiles>\n</ActionMaps>";
                 Check(Keybinds.GetKb(am, Keybinds.VisorMap, Keybinds.VisorAction) == null, "kb: no keyboard bind in the file -> null");
                 string am2 = Keybinds.SetKb(am, Keybinds.VisorMap, Keybinds.VisorAction, "left");
+                { string dos = BindsServer.ToEol(am, "\r\n"), done = Keybinds.SetKb(dos, Keybinds.VisorMap, Keybinds.VisorAction, "left"); Check(done.Contains("\r\n") && !done.Replace("\r\n", "").Contains("\n"), "kb: SetKb keeps the file's line endings"); }
                 Check(Keybinds.GetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction) == "left" && (am2.Contains("<rebind input=\"js2_ \" />") || am2.Contains("<rebind input=\"js2_ \"/>")),"kb: SetKb adds kb1_left and keeps the joystick rebind");
                 Check(Keybinds.GetKb(Keybinds.SetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction, "np_5"), Keybinds.VisorMap, Keybinds.VisorAction) == "np_5", "kb: SetKb replaces an existing keyboard bind");
                 Check(Keybinds.GetKb(Keybinds.SetKb(am2, Keybinds.VisorMap, Keybinds.VisorAction, null), Keybinds.VisorMap, Keybinds.VisorAction) == null, "kb: SetKb(null) removes the keyboard bind");

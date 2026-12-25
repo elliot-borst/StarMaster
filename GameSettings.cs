@@ -114,7 +114,8 @@ namespace StarMaster {
             if (key == null) { if (kb != null) ac.RemoveChild(kb); }
             else if (kb != null) kb.SetAttribute("input", "kb1_" + key);
             else { kb = doc.CreateElement("rebind"); kb.SetAttribute("input", "kb1_" + key); ac.AppendChild(kb); }
-            return xml.Contains("\" />") ? doc.OuterXml : doc.OuterXml.Replace("\" />", "\"/>");   // .NET adds a space there; keep the file's own way
+            string s = xml.Contains("\" />") ? doc.OuterXml : doc.OuterXml.Replace("\" />", "\"/>");   // .NET adds a space there; keep the file's own way
+            return BindsServer.ToEol(s, BindsServer.DetectEol(xml));   // and its own line endings, which reading XML turns into \n
         }
     }
 

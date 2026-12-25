@@ -143,6 +143,13 @@ namespace StarMaster {
         public static bool OtherVersion { get { return client.OtherVersion; } }
         public static int WaitingMs { get { return client.WaitingMs; } }
 
+        // the installed service is from before the last fix to it: the setup puts the new one in place. Looked up again once a minute
+        static int oldAt; static bool old; internal static Func<int> InstalledVersion = delegate { try { return System.Diagnostics.FileVersionInfo.GetVersionInfo(ServiceInfo.InstalledExe).FileMajorPart; } catch { return 0; } };
+        public static bool Outdated { get { if (oldAt == 0 || unchecked(Environment.TickCount - oldAt) > 60000) { int v = InstalledVersion(); old = v > 0 && v < ServiceInfo.MinVersion; oldAt = Environment.TickCount | 1; } return old; } }
+        internal static void LookAgain() { oldAt = 0; }
+        // Windows has just started and hasn't got round to our service yet
+        internal static Func<bool> Booting = delegate { return unchecked((uint)Environment.TickCount) < 300000 && ServicePid() == 0; };
+
         static bool ServiceInstalled() {
             try { return Microsoft.Win32.Registry.GetValue(@"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\" + ServiceInfo.Name, "ImagePath", null) != null; } catch { return false; }
         }

@@ -866,7 +866,7 @@ namespace StarMaster {
     public static class ScreenNets {
         public sealed class Net {
             public string Adapter = "", Name = "", Subnet = "", Gateway = "", Id, Router;   // Id / Router: null = not known
-            public bool Tailscale, Asked; public List<IPAddress> Own = new List<IPAddress>();
+            public bool Tailscale, Virtual, Asked; public List<IPAddress> Own = new List<IPAddress>();
             public bool Known { get { return Id != null || Router != null; } }
             // what the allowed list holds. Address range and gateway are the same in countless homes: only for a network with nothing better
             public List<string> Keys() {
@@ -959,12 +959,12 @@ namespace StarMaster {
         static void RunOnce() {
             List<Net> l = Adapters(), old = now;
             if (old == null || Places(old) != Places(l)) now = l;   // moved: what was known about the old network ends here, Tailscale works at once
-            List<Net> full = new List<Net>(); foreach (Net n in l) full.Add(new Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Own = n.Own });
+            List<Net> full = new List<Net>(); foreach (Net n in l) full.Add(new Net { Adapter = n.Adapter, Name = n.Name, Subnet = n.Subnet, Gateway = n.Gateway, Tailscale = n.Tailscale, Virtual = n.Virtual, Own = n.Own });
             Identify(full); foreach (Net n in full) n.Asked = true;
             if (Places(Adapters()) != Places(l)) { again = true; return; }   // moved while asking: the answers may be the next network's
             bool changed = false;
             lock (gate) {
-                if (allowed == null || Before(adoptUntil)) foreach (Net n in full) if (!n.Tailscale && n.Gateway != "" && n.Known) { adoptUntil = 0; if (!IsAllowed(n)) { Add(n); changed = true; } }
+                if (allowed == null || Before(adoptUntil)) foreach (Net n in full) if (!n.Tailscale && !n.Virtual && n.Gateway != "" && n.Known) { adoptUntil = 0; if (!IsAllowed(n)) { Add(n); changed = true; } }
                 // an allowed network known by one of the two learns the other
                 foreach (Net n in full) if (n.Known && IsAllowed(n)) foreach (Entry e in allowed) if (Match(e, n.Keys())) {
                     if (n.Id != null && !e.Keys.Exists(delegate (string k) { return k.StartsWith("net:"); }) || n.Router != null && !e.Keys.Exists(delegate (string k) { return k.StartsWith("router:"); })) { Add(n); changed = true; } break; }
@@ -982,6 +982,7 @@ namespace StarMaster {
                 if (ni.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback) continue;
                 try {
                     Net n = new Net { Adapter = ni.Id.Trim('{', '}').ToLowerInvariant(), Name = ni.Name, Tailscale = ni.Name.IndexOf("Tailscale", StringComparison.OrdinalIgnoreCase) >= 0 || ni.Description.IndexOf("Tailscale", StringComparison.OrdinalIgnoreCase) >= 0 };
+                    n.Virtual = (int)ni.NetworkInterfaceType == 53 || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Ppp || ni.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Tunnel;   // a VPN: never the home network
                     System.Net.NetworkInformation.IPInterfaceProperties p = ni.GetIPProperties();
                     foreach (System.Net.NetworkInformation.UnicastIPAddressInformation u in p.UnicastAddresses) { n.Own.Add(u.Address); if (n.Subnet == "" && u.Address.AddressFamily == AddressFamily.InterNetwork) n.Subnet = Range(u.Address, u.IPv4Mask); }
                     foreach (System.Net.NetworkInformation.GatewayIPAddressInformation g in p.GatewayAddresses) if (!g.Address.Equals(IPAddress.Any) && !g.Address.Equals(IPAddress.IPv6Any) && (n.Gateway == "" || n.Gateway.IndexOf(':') >= 0)) n.Gateway = g.Address.ToString();

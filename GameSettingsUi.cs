@@ -473,6 +473,10 @@ namespace StarMaster {
             open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
             scrForget = Btn("Forget other networks", Ui.Card2, Ui.Text, false, delegate { ScreenNets.ForgetOthers(); }); scrForget.Padding = new Thickness(12, 5, 12, 5); scrForget.Margin = new Thickness(8, 0, 0, 0); scrForget.Visibility = Visibility.Collapsed;
             scrForget.ToolTip = "Networks you allowed before and aren't on now can't open the page any more, until you allow them again."; codeRow.Children.Add(scrForget);
+            if (RunningFromInstallDir()) {   // the way back when a part of the setup failed, e.g. the firewall rule
+                Border again = Btn("Run setup again", Ui.Card2, Ui.Text, false, delegate { SetupSensors(); }); again.Padding = new Thickness(12, 5, 12, 5); again.Margin = new Thickness(8, 0, 0, 0);
+                again.ToolTip = "One Windows prompt: the sensor service, port 8420 and the firewall rule are put in place again."; codeRow.Children.Add(again);
+            }
             info.Children.Add(codeRow);
             s.Children.Add(info);
             card.Child = s; return card;
@@ -593,7 +597,7 @@ namespace StarMaster {
             if (screenOn && SecondScreen.Running) ScreenNets.Look();
             scrNet = screenOn ? ScreenNets.Blocked() : null; scrNetRow.Visibility = scrNet == null ? Visibility.Collapsed : Visibility.Visible;
             if (scrNet != null) scrNetLine.Text = "The network \"" + scrNet.Name + "\" isn't allowed yet: devices on it can't open the page.";
-            scrForget.Visibility = screenOn && SecondScreen.Running && ScreenNets.Others > 0 ? Visibility.Visible : Visibility.Collapsed;
+            scrForget.Visibility = screenOn && ScreenNets.Others > 0 ? Visibility.Visible : Visibility.Collapsed;
             scrAddr.Children.Clear();
             if (screenOn && SecondScreen.Running)
                 foreach (string a in SecondScreen.Addresses()) {

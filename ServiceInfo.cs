@@ -12,6 +12,7 @@ namespace StarMaster {
         public const string Exe = "StarMasterService.exe";
         public const string Pipe = "StarMaster.Sensors.v1";
         public const int Protocol = 1;                                // goes up only when the pipe's lines change
+        public const int MinVersion = 229;                            // the oldest service that is still fine: raise it when the service itself gets a fix
         // The protected folder: %ProgramFiles%\StarMaster\service (Program Files, never the user's own folders)
         public static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster", "service"); } }
         public static string InstalledExe { get { return Path.Combine(Folder, Exe); } }

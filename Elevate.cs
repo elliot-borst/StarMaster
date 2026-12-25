@@ -114,6 +114,17 @@ namespace StarMaster {
             } catch (Exception ex) { reason = "couldn't read its signer (" + ex.Message + ")"; return false; }
         }
 
+        // VerifyOwnerSigned also believes root certificates the player's own account trusts, and any program of theirs can add one. For
+        // what will run as Windows itself, the certificate must lead to a root this PC trusts: only administrators change those.
+        // Dates and revocation are VerifyOwnerSigned's work (a timestamped signature outlives its certificate).
+        public static bool MachineTrusts(string path) {
+            try {
+                X509Certificate2 signer = new X509Certificate2(X509Certificate.CreateFromSignedFile(path)); X509Certificate2Collection inFile = new X509Certificate2Collection(); inFile.Import(path);
+                X509Chain c = new X509Chain(true); c.ChainPolicy.ExtraStore.AddRange(inFile); c.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck; c.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreNotTimeValid;
+                return c.Build(signer);
+            } catch { return false; }
+        }
+
         static readonly Guid WintrustActionGenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
         const uint WTD_UI_NONE = 2, WTD_REVOKE_NONE = 0, WTD_REVOKE_WHOLECHAIN = 1, WTD_CHOICE_FILE = 1, WTD_REVOCATION_CHECK_CHAIN_EXCLUDE_ROOT = 0x80;
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]

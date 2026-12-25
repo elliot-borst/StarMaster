@@ -75,6 +75,7 @@ namespace StarMaster {
 
         static void CopyItem(string src, string dst, string label, Action<string> log, CopyResult r) {
             if (Missing(src)) { log("  (no " + label + " in source)"); return; }
+            string link = LinkIn(src) ?? LinkIn(dst); if (link != null) { r.Skip(Path.GetFileName(link), LinkWhy); log("  " + label + " (skipped)"); return; }
             int copied = r.Copied, skipped = r.Skipped;
             if (!label.EndsWith("\\")) CopyFile(src, dst, r); else CopyTree(src, dst, r);
             copied = r.Copied - copied; skipped = r.Skipped - skipped;
@@ -85,6 +86,10 @@ namespace StarMaster {
             try { File.GetAttributes(p); return false; } catch (FileNotFoundException) { return true; } catch (DirectoryNotFoundException) { return true; } catch (Exception) { return false; }
         }
 
+        // A player may keep a game folder such as LIVE\user somewhere else, behind a link. A snapshot is all StarMaster's own, and further down nothing is followed on either side.
+        const string LinkWhy = "it is a link to another place";
+        static string LinkIn(string item) { return Links.Between(BackupsRoot, item); }
+
         static void CopyTree(string src, string dst, CopyResult r) {
             string[] files, subs;
             try {
@@ -92,8 +97,8 @@ namespace StarMaster {
                 if (File.Exists(dst)) { r.Skip(Path.GetFileName(src), "a file with that name is in the way"); return; }
                 Directory.CreateDirectory(dst);
             } catch (Exception ex) { r.Skip(Path.GetFileName(src), Why(ex)); return; }
-            foreach (string f in files) CopyFile(f, Path.Combine(dst, Path.GetFileName(f)), r);
-            foreach (string sub in subs) CopyTree(sub, Path.Combine(dst, Path.GetFileName(sub)), r);
+            foreach (string f in files) { string to = Path.Combine(dst, Path.GetFileName(f)); if (Links.IsLink(f) || Links.IsLink(to)) r.Skip(Path.GetFileName(f), LinkWhy); else CopyFile(f, to, r); }
+            foreach (string sub in subs) { string to = Path.Combine(dst, Path.GetFileName(sub)); if (Links.IsLink(sub) || Links.IsLink(to)) r.Skip(Path.GetFileName(sub), LinkWhy); else CopyTree(sub, to, r); }
         }
 
         // Windows won't replace a read-only or hidden file, so those flags come off for the copy and go back on afterwards
@@ -114,7 +119,7 @@ namespace StarMaster {
         // Copied beside the old file first: Windows deletes the target when a copy breaks off half way
         static void Replace(string src, string dst) {
             string tmp = Path.Combine(Path.GetDirectoryName(dst), "~sm.tmp");
-            try { File.Copy(src, tmp, true); File.SetAttributes(tmp, FileAttributes.Normal); File.Replace(tmp, dst, null, true); }
+            try { if (Links.IsLink(tmp)) File.Delete(tmp); File.Copy(src, tmp, true); File.SetAttributes(tmp, FileAttributes.Normal); File.Replace(tmp, dst, null, true); }
             finally { if (File.Exists(tmp)) try { File.Delete(tmp); } catch (Exception) { } }
         }
 

@@ -43,7 +43,7 @@ namespace StarMaster {
         public static Report Check(string profileXml, List<Game> games) {
             Report r = new Report();
             XmlDocument doc = Load(profileXml);
-            Dictionary<string, Dictionary<string, string>> bound = Bound(doc);
+            Dictionary<string, Dictionary<string, List<string>>> bound = Bound(doc);
 
             List<string> missing = new List<string>();
             foreach (string[] ax in Axes) if (!HasStickAxis(doc, ax[0])) missing.Add(ax[1] + " (" + ax[0] + ")");
@@ -53,10 +53,11 @@ namespace StarMaster {
 
             foreach (Game g in games) {
                 if (g.Sections == null) { r.NotChecked.Add(g.Label + ": " + g.Error + ", so moved or removed actions were not checked."); continue; }
-                foreach (KeyValuePair<string, Dictionary<string, string>> b in bound) {
+                foreach (KeyValuePair<string, Dictionary<string, List<string>>> b in bound) {
+                    if (r.Warnings.Count >= MaxWarnings) break;
                     string action = b.Key;
                     List<string> dead = new List<string>(), now = new List<string>(), inputs = new List<string>();
-                    foreach (KeyValuePair<string, string> s in b.Value) if (!g.Has(s.Key, action)) { dead.Add(s.Key); if (!inputs.Contains(s.Value)) inputs.Add(s.Value); }
+                    foreach (KeyValuePair<string, List<string>> s in b.Value) if (!g.Has(s.Key, action)) { Few(dead, s.Key); foreach (string i in s.Value) Few(inputs, i); }
                     if (dead.Count == 0) continue;
                     bool alsoBound = false;   // an old entry kept for another channel is fine when the current one is there too
                     foreach (string s in g.Sections.Keys) if (g.Has(s, action)) { now.Add(s); if (b.Value.ContainsKey(s)) alsoBound = true; }
@@ -69,6 +70,8 @@ namespace StarMaster {
             }
             return r;
         }
+        const int MaxWarnings = 200;
+        static void Few(List<string> l, string s) { if (l.Count <= 8 && !l.Contains(s)) l.Add(l.Count == 8 ? "..." : s); }
         static bool NewerHas(List<Game> games, Game g, IEnumerable<string> sections, string action) {
             if (g.Version == null) return false;
             foreach (Game o in games) {
@@ -78,34 +81,34 @@ namespace StarMaster {
             return false;
         }
 
-        public static XmlDocument Load(string xml) {
-            XmlReaderSettings st = new XmlReaderSettings(); st.DtdProcessing = DtdProcessing.Prohibit; st.XmlResolver = null;
-            XmlDocument d = new XmlDocument(); d.XmlResolver = null;
-            using (XmlReader rd = XmlReader.Create(new StringReader((xml ?? "").TrimStart('\uFEFF')), st)) d.Load(rd);
+        // Every XML file StarMaster reads comes through here: no DTD, nothing fetched, and no more in it than a real one could have
+        // (the game's own hold a few thousand elements), as .NET's document gets very slow, or crashes, on odd ones.
+        const int MaxElements = 50000, MaxDepth = 50, MaxAttributes = 200;
+        const string TooMuch = "it holds more than a Star Citizen file can";
+        public static XmlDocument Load(string xml, bool keepSpaces = false) {
+            string t = (xml ?? "").TrimStart('\uFEFF'); int n = 0;
+            using (XmlReader rd = Reader(t)) while (rd.Read()) if (rd.NodeType == XmlNodeType.Element && (++n > MaxElements || rd.Depth > MaxDepth || rd.AttributeCount > MaxAttributes)) throw new XmlException(TooMuch);
+            XmlDocument d = new XmlDocument(); d.XmlResolver = null; d.PreserveWhitespace = keepSpaces;
+            using (XmlReader rd = Reader(t)) d.Load(rd);
             return d;
         }
-        // "js2_ " (nothing after the device) is how the game writes a cleared bind
-        static bool Blank(string input) { string s = input.Trim(); return s.Length == 0 || s.EndsWith("_", StringComparison.Ordinal); }
-
+        static XmlReader Reader(string t) { XmlReaderSettings st = new XmlReaderSettings(); st.DtdProcessing = DtdProcessing.Prohibit; st.XmlResolver = null; return XmlReader.Create(new StringReader(t), st); }
+        // What is wrong, without the file's own text that .NET puts in its message
+        public static string Damage(XmlException ex) { return ex.Message == TooMuch ? TooMuch : "it is not valid XML" + (ex.LineNumber > 0 ? ", line " + ex.LineNumber : ""); }
         // action -> section -> its inputs, for everything that is really bound
-        static Dictionary<string, Dictionary<string, string>> Bound(XmlDocument doc) {
-            Dictionary<string, Dictionary<string, string>> all = new Dictionary<string, Dictionary<string, string>>();
-            foreach (XmlElement rb in doc.SelectNodes("//actionmap/action/rebind")) {
-                string input = rb.GetAttribute("input").Trim();
-                if (Blank(input)) continue;
-                XmlElement a = (XmlElement)rb.ParentNode; string action = a.GetAttribute("name"), section = ((XmlElement)a.ParentNode).GetAttribute("name");
-                Dictionary<string, string> per; if (!all.TryGetValue(action, out per)) all[action] = per = new Dictionary<string, string>();
-                string had; per[section] = per.TryGetValue(section, out had) ? had + ", " + input : input;
+        static Dictionary<string, Dictionary<string, List<string>>> Bound(XmlDocument doc) {
+            Dictionary<string, Dictionary<string, List<string>>> all = new Dictionary<string, Dictionary<string, List<string>>>();
+            foreach (Rebind rb in Rebind.All(doc)) {
+                if (rb.In.Input.Length == 0) continue;
+                Dictionary<string, List<string>> per; if (!all.TryGetValue(rb.Action, out per)) all[rb.Action] = per = new Dictionary<string, List<string>>();
+                List<string> l; if (!per.TryGetValue(rb.Section, out l)) per[rb.Section] = l = new List<string>(); Few(l, rb.In.Show);
             }
             return all;
         }
         // The import keeps only the last <rebind>, so a blank stick bind after an axis clears it.
         static bool HasStickAxis(XmlDocument doc, string action) {
             string last = "";
-            foreach (XmlElement rb in doc.SelectNodes("//actionmap[@name='" + FlightSection + "']/action[@name='" + action + "']/rebind")) {
-                string i = rb.GetAttribute("input").Trim();
-                if (i.StartsWith("js", StringComparison.OrdinalIgnoreCase)) last = i;
-            }
+            foreach (Rebind rb in Rebind.All(doc)) if (rb.Section == FlightSection && rb.Action == action && rb.In.Dev == "js") last = rb.In.Show;
             return StickAxis.IsMatch(last);
         }
 
@@ -139,6 +142,16 @@ namespace StarMaster {
 
         static readonly object cacheLock = new object();
         static readonly Dictionary<string, Dictionary<string, HashSet<string>>> cache = new Dictionary<string, Dictionary<string, HashSet<string>>>();
+        static readonly Failures failed = new Failures();
+
+        // Files that could not be read, by the same key as the cache. Reading one takes seconds, so it is not tried again on every
+        // request; but it may only have been locked for a moment, so it is tried again after a while.
+        internal class Failures {
+            internal static TimeSpan RetryAfter = TimeSpan.FromMinutes(1);
+            readonly Dictionary<string, KeyValuePair<DateTime, string>> l = new Dictionary<string, KeyValuePair<DateTime, string>>();
+            public string Get(string key) { KeyValuePair<DateTime, string> f; if (!l.TryGetValue(key, out f)) return null; TimeSpan ago = DateTime.UtcNow - f.Key; return ago >= TimeSpan.Zero && ago < RetryAfter ? f.Value : null; }
+            public string Add(string key, Exception ex) { string why = ex.Message.TrimEnd('.'); if (l.Count > 100) l.Clear(); l[key] = new KeyValuePair<DateTime, string>(DateTime.UtcNow, why); return why; }
+        }
 
         // null when unknown: the version is only a label and a tie-break
         public static Version VersionOf(string dir) {
@@ -159,7 +172,11 @@ namespace StarMaster {
                 string key = f.FullName + "|" + f.Length + "|" + f.LastWriteTimeUtc.Ticks;   // a patch changes it
                 lock (cacheLock) {
                     Dictionary<string, HashSet<string>> s;
-                    if (!cache.TryGetValue(key, out s)) { s = Sections(Unpack(f.FullName)); cache[key] = s; }
+                    if (!cache.TryGetValue(key, out s)) {
+                        string why = failed.Get(key); if (why != null) throw new InvalidDataException(why);
+                        try { s = Sections(Unpack(f.FullName)); } catch (Exception ex) { failed.Add(key, ex); throw; }
+                        cache[key] = s;
+                    }
                     g.Sections = s;
                 }
             } catch (Exception ex) { g.Error = "the game's action list could not be read (" + ex.Message.TrimEnd('.') + ")"; }
@@ -230,9 +247,7 @@ namespace StarMaster {
                 using (BinaryWriter w = new BinaryWriter(File.Create(tmp))) {
                     PlainFrame(w, head); w.Write(data); PlainFrame(w, new byte[(512 - usize % 512) % 512 + 1024]);
                 }
-                ProcessStartInfo si = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "tar.exe"), "-xOf \"" + tmp + "\"");
-                si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = true;
-                using (Process p = Process.Start(si))
+                using (Process p = Process.Start(Tar(tmp)))
                 using (new Timer(delegate { try { p.Kill(); } catch { } }, null, 20000, Timeout.Infinite))
                 using (MemoryStream o = new MemoryStream()) {
                     p.StandardOutput.BaseStream.CopyTo(o); p.WaitForExit();
@@ -240,6 +255,12 @@ namespace StarMaster {
                     return o.ToArray();
                 }
             } finally { try { File.Delete(tmp); } catch { } }
+        }
+        // A tar without zstd of its own looks for a zstd program: only Windows' own folder is searched
+        internal static ProcessStartInfo Tar(string file) {
+            string sys = Environment.SystemDirectory; ProcessStartInfo si = new ProcessStartInfo(Path.Combine(sys, "tar.exe"), "-xOf \"" + file + "\"");
+            si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = true; si.WorkingDirectory = sys; si.EnvironmentVariables["PATH"] = sys;
+            return si;
         }
         static void PlainFrame(BinaryWriter w, byte[] b) {
             w.Write(0xFD2FB528u); w.Write((byte)0xA0); w.Write(b.Length);   // magic, "one segment, 4-byte size", size

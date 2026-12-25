@@ -114,6 +114,42 @@ namespace StarMaster {
             BindBackups.Root = null;
         }
 
+        static string Rows(int n, Func<int, string> one) { System.Text.StringBuilder b = new System.Text.StringBuilder(); for (int i = 0; i < n; i++) { if (i > 0) b.Append(','); b.Append(one(i)); } return b.ToString(); }
+        static bool Quick(Action a) { System.Diagnostics.Stopwatch w = System.Diagnostics.Stopwatch.StartNew(); a(); return w.ElapsedMilliseconds < 15000; }
+        // Large and odd messages and files: refused in words, or done quickly; never a crash
+        static void LimitTests(Action<bool, string> check, BindGame g, string home, string maps, Func<string, string> hashOf) {
+            Func<string, string> body = delegate (string list) { return "{\"channel\":\"LIVE\",\"source\":\"game\",\"hash\":\"" + hashOf(maps) + "\",\"changes\":[" + list + "]}"; };
+            Func<string, string, string, string, string> one = delegate (string sec, string act, string dev, string input) { return "{\"section\":\"" + sec + "\",\"action\":\"" + act + "\",\"dev\":\"" + dev + "\",\"input\":" + (input == null ? "null" : "\"" + input + "\"") + ",\"mode\":null}"; };
+            string keep = File.ReadAllText(maps); string why = Refused(delegate { return BindsEdit.SaveJson(body(Rows(1001, delegate (int i) { return one("gone", "v_" + i, "js", null); }))); });
+            check(why == "That is more than 1000 changes at once. Save what you have first, then go on." && File.ReadAllText(maps) == keep, "limits: more than 1000 changes at once are refused in words (" + why + ")");
+            check((Refused(delegate { return BindsEdit.SaveJson(body(one("spaceship_movement", "v_brake", "js", "js1_button8") + "," + one("spaceship_movement", "v_brake", "js", "js1_button9"))); }) ?? "").Contains("twice") && Refused(delegate { return BindsEdit.ViewJson(body(one("spaceship_movement", "v_brake", "js", "js1_button8") + "," + one("spaceship_movement", "v_brake", "kb", "kb1_j"))); }) == null, "limits: the same action twice on one device is refused, on two it isn't");
+            foreach (string[] bad in new[] { new[] { "a b", "v_brake", null }, new[] { "spaceship_movement", new string('v', 81), null }, new[] { "spaceship_movement", "v_brake", "js99999999999_button1" }, new[] { "spaceship_movement", "v_brake", "js1_" + new string('b', 500) }, new[] { "spaceship_movement", "v_brake", "js0_button1" } })
+                check((why = Refused(delegate { return BindsEdit.SaveJson(body(one(bad[0], bad[1], "js", bad[2]))); })) != null && why.Length < 200, "limits: an odd name or input is refused (" + why + ")");
+
+            // 1000 changes against the largest file that is still read
+            File.WriteAllText(maps, "<ActionMaps>" + Rows(300, delegate (int m) { return "<actionmap name=\"gone" + m + "\">" + Rows(50, delegate (int i) { return "<action name=\"v_" + (m * 50 + i) + "\"><rebind input=\"js1_button" + (i + 1) + "\"/></action>"; }).Replace(",", "") + "</actionmap>"; }).Replace(",", "") + "</ActionMaps>");
+            string big = null; check(Quick(delegate { big = BindsEdit.ViewJson(body(Rows(1000, delegate (int i) { return one("gone" + i / 50, "v_" + i, "js", null); }))); }) && big.Length < 200000, "limits: 1000 changes to 15,000 binds are shown quickly");
+            check(Quick(delegate { BindsEdit.SaveJson(body(Rows(1000, delegate (int i) { return one("gone" + i / 50, "v_" + i, "js", null); }))); }) && !File.ReadAllText(maps).Contains("\"v_999\"") && File.ReadAllText(maps).Contains("\"v_1000\""), "limits: and saved");
+
+            // what isn't a stick, press type or input is passed over, also when the profile goes into the game
+            string odd = "<ActionMaps><options type=\"joystick\" instance=\"99999999999\" Product=\"x {0201231D-0000}\"/><options type=\"joystick\" instance=\"1\" Product=\"VKB {0201231D-0000}\"/><actionmap name=\"spaceship_movement\"><action name=\"v_brake\"><rebind input=\"js99999999999_button1\"/></action><action name=\"v_gear\"><rebind input=\"js1_button9\" activationMode=\"no such&#10;type\"/></action></actionmap></ActionMaps>";
+            File.WriteAllText(maps, odd); string shown = BindsEdit.OpenJson("LIVE", "game"); check(shown.Contains("[1,\"VKB\",\"231d:0201\"]") && shown.Contains("js1_button9") && !shown.Contains("99999999999") && !shown.Contains("no such"), "limits: odd values in the file don't stop the page");
+            string pp = BindsServer.ProfilePath(), prof = File.ReadAllText(pp); File.WriteAllText(pp, odd); File.WriteAllText(maps, "<ActionMaps><options type=\"joystick\" instance=\"1\" Product=\"VKB {0201231D-0000}\"/></ActionMaps>");
+            Func<string, string> save = delegate (string ok) { return BindsEdit.GameJson("{\"channel\":\"LIVE\",\"source\":\"profile\",\"hash\":\"" + hashOf(pp) + "\",\"changes\":[]" + (ok == null ? "" : ",\"ok\":\"" + ok + "\"") + "}"); };
+            string ask = save(null); int at = ask.IndexOf("\"ask\":\""); if (at >= 0) save(ask.Substring(at + 7, 24)); string into = File.ReadAllText(maps), left = BindsEdit.OpenJson("LIVE", "profile"); File.WriteAllText(pp, prof); check(left.Contains("\"pending\":0"), "limits: a press type the game doesn't have is no difference for ever"); check(into.Contains("js1_button9") && !into.Contains("no such") && !into.Contains("99999999999"), "limits: and are never put in the game");
+            foreach (string dtd in new[] { "<!DOCTYPE ActionMaps [<!ENTITY e \"js1_button3\">]><ActionMaps><actionmap name=\"spaceship_movement\"><action name=\"v_brake\"><rebind input=\"&e;\"/></action></actionmap></ActionMaps>" }) {
+                File.WriteAllText(maps, dtd); check((Refused(delegate { return BindsEdit.OpenJson("LIVE", "game"); }) ?? "").Contains("is damaged"), "limits: a file with a DTD is damaged");
+                bool threw = false; try { Keybinds.GetKb(dtd, "spaceship_movement", "v_brake"); } catch (System.Xml.XmlException) { threw = true; } check(threw, "limits: for the Bindings tab too");
+                string rk = "<!DOCTYPE ActionMaps [<!ENTITY e \"kb1_f9\">]><ActionMaps><ActionProfiles><actionmap name=\"" + RemoteKeys.Catalog[0].Map + "\"><action name=\"" + RemoteKeys.Catalog[0].Action + "\"><rebind input=\"&e;\"/></action></actionmap></ActionProfiles></ActionMaps>";
+                check(RemoteKeys.KeyFor(RemoteKeys.Catalog[0], rk) == RemoteKeys.Catalog[0].Default, "limits: and for the second screen's keys");
+            }
+            File.WriteAllText(maps, keep);
+
+            // button positions
+            check(Refused(delegate { return BindsEdit.SaveDevices("{\"a\":1}"); }) != null && Refused(delegate { return BindsEdit.SaveDevices("{\"" + new string('k', 41) + "\":{}}"); }) != null, "limits: positions in another form are refused");
+            check((Refused(delegate { return BindsEdit.SaveDevices("{" + Rows(65, delegate (int i) { return "\"s" + i + "\":{}"; }) + "}"); }) ?? "").StartsWith("There is no room") && Refused(delegate { return BindsEdit.SaveDevices("{\"a\":{\"names\":{\"x\":\"" + new string('n', 1024 * 1024) + "\"}}}"); }) != null && BindsEdit.DevicesJson() == "{}", "limits: positions of more than 64 sticks, or 1 MB, are refused");
+        }
+
         public static void Run(Action<bool, string> check, Func<byte[], bool, byte[]> p4k) {
             BindGame g = new BindGame(); g.ReadProfile(McpTests.GameList());
             string artPage = BindsEdit.Page("<a><!--STICKS--><b>", "<svg>L</svg>", "<svg>R</svg>");
@@ -168,15 +204,15 @@ namespace StarMaster {
                 check(BindsEdit.OpenJson("LIVE", null).Contains("\"source\":\"profile\"") && BindsEdit.OpenJson("LIVE", "game").Contains("\"source\":\"game\""), "edit: a profile comes first, the game's file on request");
                 BindsEdit.SaveJson(body(hashOf(pp), "js1_button5"));
                 check(File.ReadAllText(pp).Contains("\n <actionmap name=\"spaceship_movement\">\n  <action name=\"v_brake\">\n   <rebind input=\"js1_button5\"/>") && File.ReadAllText(maps) == after, "edit: a profile can be saved while the game runs, and the game's file is left alone");
-                check(BindsEdit.DevicesJson() == "{}" && BindsEdit.SaveDevices("{\"a\":1}") == "{\"ok\":true}" && BindsEdit.DevicesJson().Contains("\"a\":1") && Refused(delegate { return BindsEdit.SaveDevices("nope"); }) != null, "edit: button positions are kept");
-                BindsEdit.SaveDevices("{\"b\":{\"x\":2}}"); check(BindsEdit.DevicesJson().Contains("\"a\":1") && BindsEdit.DevicesJson().Contains("\"x\":2"), "edit: saving one stick's positions keeps the others");
+                check(BindsEdit.DevicesJson() == "{}" && BindsEdit.SaveDevices("{\"a\":{\"y\":1}}") == "{\"ok\":true}" && BindsEdit.DevicesJson().Contains("\"y\":1") && Refused(delegate { return BindsEdit.SaveDevices("nope"); }) != null, "edit: button positions are kept");
+                BindsEdit.SaveDevices("{\"b\":{\"x\":2}}"); check(BindsEdit.DevicesJson().Contains("\"y\":1") && BindsEdit.DevicesJson().Contains("\"x\":2"), "edit: saving one stick's positions keeps the others");
                 BindsEdit.SaveDevices("{\"a\":null}"); check(!BindsEdit.DevicesJson().Contains("\"a\""), "edit: a stick's positions can be forgotten");
                 string devFile = Path.Combine(BindsServer.Home(), "editor-devices.json"); File.WriteAllText(devFile, "{broken");
-                check(Refused(delegate { return BindsEdit.DevicesJson(); }) != null && Refused(delegate { return BindsEdit.SaveDevices("{\"c\":1}"); }) != null && File.ReadAllText(devFile) == "{broken", "edit: a damaged positions file is reported, not wiped");
+                check(Refused(delegate { return BindsEdit.DevicesJson(); }) != null && Refused(delegate { return BindsEdit.SaveDevices("{\"c\":{}}"); }) != null && File.ReadAllText(devFile) == "{broken", "edit: a damaged positions file is reported, not wiped");
                 File.Delete(devFile);
                 string old = "<ActionMaps>\n <actionmap name=\"gone\">\n  <action name=\"v_brake\">\n   <rebind input=\"js1_button3\"/>\n  </action>\n </actionmap>\n <modifiers />\n</ActionMaps>";
                 check(!BindsEdit.Apply(old, L(Ch("gone", "v_brake", "js", null, null)), g, true).Contains("gone") && Refused(delegate { return BindsEdit.Apply(old, L(Ch("gone", "v_brake", "js", "js1_button4", null)), g, true); }) != null, "edit: an entry this version has no use for can be removed, not changed");
-                running = false; GameTests(check, g, dir, home, live, maps, pp, hashOf);
+                running = false; LimitTests(check, g, home, maps, hashOf); GameTests(check, g, dir, home, live, maps, pp, hashOf);
             } finally { BindsEdit.GameRunning = was; BindTools.ScRoot = null; BindsServer.HomeRoot = null; Directory.Delete(dir, true); }
         }
     }

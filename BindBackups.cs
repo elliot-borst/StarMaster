@@ -12,10 +12,11 @@ namespace StarMaster {
     //   actionmaps.<channel>.<time>.xml          the binds the game uses
     //   attributes.<channel>.<time>.xml          the game's settings
     //   GraphicsSettings.<channel>.<time>.json   the renderer choice; not in the Restore list
-    // The newest 50 of each kind are kept. "Older StarMaster backups" holds what was moved here
+    // The newest 50 of each kind are kept, and older ones for 30 days, then one per day, as far as there is room (Prune). "Older StarMaster backups" holds what was moved here
     // from elsewhere and is never cleaned up; its name is ours alone, since MoveTo takes that whole folder along.
     public static class BindBackups {
-        public const int Keep = 50;
+        public const int Keep = 50, KeepDays = 30;
+        internal static int MaxFiles = 300; internal static long MaxBytes = 200L * 1024 * 1024;   // per kind and place
         public const string Profile = "layout_ShadowHound", Binds = "actionmaps", Settings = "attributes", Render = "GraphicsSettings", OldName = "Older StarMaster backups";
         public static Func<string> Root;   // the player's choice; null or empty = the default
         static readonly Regex Rx = new Regex(@"^(layout_ShadowHound|actionmaps|attributes|(?<json>GraphicsSettings))(?:\.([A-Za-z][\w-]*))?\.(\d{8}-\d{6})(-\d{3})?(-\d+)?(?(json)\.json|\.xml)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -32,8 +33,8 @@ namespace StarMaster {
             string dir = Dir(); if (dir == null) throw new IOException("there is no backup folder");
             Directory.CreateDirectory(dir);
             string head = kind + (string.IsNullOrEmpty(where) ? "" : "." + where);
-            string bak = Free(Path.Combine(dir, head + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + (kind == Render ? ".json" : ".xml")));
-            File.Copy(path, bak, false);
+            Links.Check(dir); string bak = Free(Path.Combine(dir, head + "." + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", CultureInfo.InvariantCulture) + (kind == Render ? ".json" : ".xml")));
+            Links.Check(bak); File.Copy(path, bak, false);
             try { Prune(kind, where); } catch { }   // tidying up never fails a save
             return bak;
         }
@@ -43,8 +44,16 @@ namespace StarMaster {
             return p;
         }
         static void Prune(string kind, string where) {
-            int n = 0;
-            foreach (Item i in All()) if (i.Kind == kind && string.Equals(i.Where, where ?? "", StringComparison.OrdinalIgnoreCase) && ++n > Keep) File.Delete(i.Path);
+            List<Item> l = All().FindAll(delegate (Item i) { return i.Kind == kind && string.Equals(i.Where, where ?? "", StringComparison.OrdinalIgnoreCase); });   // newest first
+            Func<int, bool> last = delegate (int n) { return n == 0 || l[n - 1].When.Date != l[n].When.Date; }, first = delegate (int n) { return n == l.Count - 1 || l[n + 1].When.Date != l[n].When.Date; };   // of its day
+            DateTime old = DateTime.Now.AddDays(-KeepDays); bool[] gone = new bool[l.Count], edge = new bool[l.Count]; long[] size = new long[l.Count]; long bytes = 0; int count = 0;
+            for (int n = 0; n < l.Count; n++) {
+                edge[n] = first(n) || last(n); gone[n] = n >= Keep && l[n].When < old && !last(n);
+                if (!gone[n]) { size[n] = new FileInfo(l[n].Path).Length; bytes += size[n]; count++; }
+            }
+            // no room: many saves on one day must not push out what was there before them, so each day's first and last go after the rest
+            foreach (bool edges in new[] { false, true }) for (int n = l.Count - 1; n >= 10 && (count > MaxFiles || bytes > MaxBytes); n--) if (!gone[n] && edge[n] == edges) { gone[n] = true; bytes -= size[n]; count--; }
+            for (int n = 0; n < l.Count; n++) if (gone[n]) try { File.Delete(l[n].Path); } catch (Exception) { }   // the others still go
         }
 
         // what can be restored, newest first
@@ -83,10 +92,10 @@ namespace StarMaster {
             return failed;
         }
         static void MoveFile(string f, string dir, string name, ref int moved, ref int failed) {
-            try { Directory.CreateDirectory(dir); File.Move(f, Free(Path.Combine(dir, name ?? Path.GetFileName(f)))); moved++; } catch { failed++; }
+            try { Links.Check(f); Links.Check(dir); Directory.CreateDirectory(dir); File.Move(f, Free(Path.Combine(dir, name ?? Path.GetFileName(f)))); moved++; } catch { failed++; }
         }
         static void MoveTree(string from, string to, ref int moved, ref int failed) {   // file by file: a folder can't be moved to another drive in one go
-            if (!Directory.Exists(from)) return;
+            if (!Directory.Exists(from)) return; if (Links.IsLink(from) || Links.IsLink(to)) { failed++; return; }
             foreach (string f in Directory.GetFiles(from)) MoveFile(f, to, null, ref moved, ref failed);
             foreach (string d in Directory.GetDirectories(from)) MoveTree(d, Path.Combine(to, Path.GetFileName(d)), ref moved, ref failed);
             try { if (Directory.GetFileSystemEntries(from).Length == 0) Directory.Delete(from); } catch { }
@@ -103,7 +112,7 @@ namespace StarMaster {
                 }
             }
             string old = Path.Combine(BindsServer.Home(), ".backups"), saves = Path.Combine(old, "saves");
-            if (Directory.Exists(saves)) foreach (string f in Directory.GetFiles(saves)) if (Rx.IsMatch(Path.GetFileName(f))) MoveFile(f, dir, null, ref moved, ref failed);
+            if (Directory.Exists(saves) && Links.Between(BindsServer.Home(), saves) == null) foreach (string f in Directory.GetFiles(saves)) if (Rx.IsMatch(Path.GetFileName(f))) MoveFile(f, dir, null, ref moved, ref failed);
             MoveTree(old, Path.Combine(dir, OldName, "editor"), ref moved, ref failed);
             return failed;
         }

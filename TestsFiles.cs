@@ -16,7 +16,7 @@ namespace StarMaster {
             Check = check;
             InTemp(CopyTests); InTemp(PartCopyTests); InTemp(BackupListTests); InTemp(ClaudeTests);
             DecodeTests(); InTemp(ClipTests); InTemp(MixTests); InTemp(HostTests); EngineTests();
-            KeyTests(); InTemp(BindsTests); InTemp(P4kTests); SmallTests();
+            KeyTests(); InTemp(BindsTests); InTemp(LinkTests); InTemp(PruneTests); InTemp(P4kTests); SmallTests();
         }
 
         // ---- helpers
@@ -385,6 +385,74 @@ namespace StarMaster {
             Func<string, BindsCheck.Game> g = delegate (string v) { BindsCheck.Game x = new BindsCheck.Game { Name = "V" + v, Version = new Version(v), Sections = new Dictionary<string, HashSet<string>>() }; x.Sections["spaceship_general"] = new HashSet<string> { "v_other" }; return x; };
             BindsCheck.Report r = BindsCheck.Check("<ActionMaps><actionmap name=\"spaceship_general\"><action name=\"v_gone\"><rebind input=\"js1_button1\"/></action></actionmap></ActionMaps>", new List<BindsCheck.Game> { g("4.8"), g("5.0") });
             Check(r.Warnings.Count(w => w.Contains("v_gone") && w.EndsWith("does not have that action.")) == 2, "check: an action no version has is reported for each");
+        }
+
+        // ---- links (junctions need no rights; a symlink does)
+        internal static void Link(string at, string to) {
+            System.Diagnostics.ProcessStartInfo s = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/c mklink /J \"" + at + "\" \"" + to + "\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(s)) p.WaitForExit(); if ((File.GetAttributes(at) & FileAttributes.ReparsePoint) == 0) throw new IOException("no junction at " + at);
+        }
+        // the folder a player picks may be a link; one further down is left alone, and what it points to stays as it is
+        static void LinkTests(string d) {
+            string outside = Path.Combine(d, "outside"), home = Path.Combine(d, "home"), bk = Path.Combine(d, "bk"); List<string> links = new List<string>(); Action<string, string> link = delegate (string at, string to) { Directory.CreateDirectory(Path.GetDirectoryName(at)); Link(at, to); links.Add(at); };
+            Put("mine", outside, "k.png"); Put("mine", outside, "LIVE.xml"); Put("<a/>", outside, "saves", "actionmaps.LIVE.20260101-000000.xml"); Put("mine", outside, "sub", "x.txt"); string before = Tree(outside);
+            Directory.CreateDirectory(Path.Combine(d, "real home")); Directory.CreateDirectory(Path.Combine(d, "real bk"));
+            try {
+                link(home, Path.Combine(d, "real home")); link(bk, Path.Combine(d, "real bk")); BindsServer.HomeRoot = delegate { return home; }; BindBackups.Root = delegate { return bk; };
+                Check(Links.IsLink(home) && !Links.IsLink(Path.Combine(d, "real home")) && !Links.IsLink(Path.Combine(d, "nowhere")) && Links.Between(home, Path.Combine(home, "a", "b")) == null, "links: told apart from folders");
+                string apps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Microsoft", "WindowsApps");   // like OneDrive's files, these have the attribute but are no links
+                if (Directory.Exists(apps)) foreach (string f in Directory.GetFiles(apps, "*.exe")) if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) Check(!Links.IsLink(f), "links: another kind of reparse point is not one");
+
+                string prof = Path.Combine(home, BindsServer.ProfileName), saved; Check(BindsServer.WriteProfileAtomic(prof, "<ActionMaps/>") == null && File.Exists(Path.Combine(d, "real home", BindsServer.ProfileName)) && File.Exists(BindBackups.Add(prof, BindBackups.Profile, "")), "links: the bindings and backup folders themselves may be links");
+                Check(BindsServer.SavePhoto("a", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }, "image/png", out saved) == null && BindsServer.ServePhoto(saved) != null, "links: and photos work there");
+                Directory.Delete(Path.Combine(home, "photos"), true);
+
+                link(Path.Combine(home, "photos"), outside); link(Path.Combine(home, "web"), outside); link(Path.Combine(home, ".applied"), outside); link(Path.Combine(home, ".backups"), outside);
+                string why = BindsServer.WriteProfileAtomic(Path.Combine(home, ".applied", "LIVE.xml"), "<x/>"); Check(why != null && why.Contains("is a link to another place"), "links: nothing is written through one (" + why + ")");
+                Check(BindsServer.SavePhoto("b", new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 }, "image/png", out saved) != null && BindsServer.DeletePhoto("k") != null, "links: no photo is saved or deleted through one");
+                Check(BindsServer.ServePhoto("k.png") == null && !BindsServer.PhotosJson().Contains("k.png") && BindsServer.ServeWeb("k.png") == null, "links: nor shown");
+                int moved, failed = BindBackups.Collect(new string[0], out moved); Check(moved == 0 && failed == 1, "links: old backups are not gathered through one");
+                link(Path.Combine(bk, BindBackups.OldName), outside); string bk2 = Path.Combine(d, "bk2"); failed = BindBackups.MoveTo(bk, bk2, out moved); Check(moved == 1 && failed == 1 && !Directory.Exists(Path.Combine(bk2, BindBackups.OldName)), "links: choosing another backup folder leaves one behind");
+                BindBackups.Root = delegate { return bk2; }; link(Path.Combine(bk2, BindBackups.OldName, "editor"), outside); Directory.Delete(Path.Combine(home, ".backups")); links.Remove(Path.Combine(home, ".backups")); Put("old", home, ".backups", "20260101", "note.txt");
+                failed = BindBackups.Collect(new string[0], out moved); Check(moved == 0 && failed == 1 && Get(home, ".backups", "20260101", "note.txt") == "old", "links: nor are they put into one");
+                Check(Tree(outside) == before, "links: what they point to is untouched");
+
+                // backup and restore: the game's own top folders may be links, nothing below them is followed
+                string live = Path.Combine(d, "LIVE"), hot = Path.Combine(d, "HOTFIX"); Put("1", d, "real user", "a.txt"); link(Path.Combine(live, "user"), Path.Combine(d, "real user")); link(Path.Combine(d, "real user", "mod"), outside); BackupOps.Root = Path.Combine(d, "snaps");
+                CopyResult r = BackupOps.Backup(live, Path.Combine(d, "snaps", "LIVE-1"), true, false, false, delegate { }); Check(r.Copied == 1 && r.Skipped == 1 && r.Text.Contains("mod: it is a link to another place") && !Directory.Exists(Path.Combine(d, "snaps", "LIVE-1", "user", "mod")), "links: a backup leaves one out and says so (" + r.Text + ")");
+                Put("new", d, "snaps", "LIVE-1", "user", "sub", "x.txt"); link(Path.Combine(hot, "user", "sub"), Path.Combine(outside, "sub")); r = BackupOps.Restore(Path.Combine(d, "snaps", "LIVE-1"), hot, true, false, false, delegate { }); Check(r.Copied == 1 && r.Skipped == 1 && Get(hot, "user", "a.txt") == "1" && Tree(outside) == before, "links: a restore doesn't write through one (" + r.Text + ")");
+                link(Path.Combine(d, "snaps", "LIVE-2"), outside); Put("2", outside, "user", "y.txt"); before = Tree(outside); r = BackupOps.Restore(Path.Combine(d, "snaps", "LIVE-2"), hot, true, false, false, delegate { }); Check(r.Copied == 0 && Get(hot, "user", "y.txt") == null, "links: a snapshot that is one isn't restored (" + r.Text + ")");
+                r = BackupOps.Backup(live, Path.Combine(d, "snaps", "LIVE-2"), true, false, false, delegate { }); Check(r.Copied == 0 && Tree(outside) == before, "links: or written to");
+
+                // the shader cache, itself on another drive
+                string cache = Path.Combine(d, "cache"); Put("s", d, "real cache", "sc_1", "shaders", "a.bin"); Put("s", d, "real cache", "sc_2", Renderer.Folder, "GraphicsSettings.json"); link(cache, Path.Combine(d, "real cache")); link(Path.Combine(cache, "sc_3"), outside); link(Path.Combine(cache, "sc_2", "x"), outside);
+                why = null; try { Renderer.ClearCache(cache); } catch (IOException ex) { why = ex.Message; } Check((why ?? "").Contains("is a link to another place") && !Directory.Exists(Path.Combine(cache, "sc_1")) && Tree(outside) == before && Links.IsLink(Path.Combine(cache, "sc_3")) && Links.IsLink(Path.Combine(cache, "sc_2", "x")), "links: clearing the shader cache goes round them (" + why + ")");
+            } finally { BindsServer.HomeRoot = null; BindBackups.Root = null; BackupOps.Root = null; links.Reverse(); foreach (string l in links) try { Directory.Delete(l); } catch { } }
+        }
+        // which backups stay
+        static void PruneTests(string d) {
+            string bk = Path.Combine(d, "bk"), f = Put("<ActionMaps/>", d, "a.xml"); int maxFiles = BindBackups.MaxFiles; long maxBytes = BindBackups.MaxBytes; BindBackups.Root = delegate { return bk; };
+            Func<DateTime, int, string> old = delegate (DateTime t, int size) { return Path.GetFileName(Put(new string('x', size), bk, "actionmaps.LIVE." + t.ToString("yyyyMMdd-HHmmss") + ".xml")); }; Func<string, bool> has = delegate (string n) { return File.Exists(Path.Combine(bk, n)); };
+            Func<int> count = delegate { return Directory.GetFiles(bk).Length; }; Action start = delegate { if (Directory.Exists(bk)) Directory.Delete(bk, true); Directory.CreateDirectory(bk); };
+            try {
+                start(); DateTime today = DateTime.Today, week = today.AddDays(-7), then = today.AddDays(-60); List<string> recent = new List<string>();
+                for (int i = 0; i < 70; i++) recent.Add(old(week.AddMinutes(i), 1)); string morning = old(then.AddHours(8), 1), noon = old(then.AddHours(12), 1), evening = old(then.AddHours(20), 1), other = old(then.AddDays(-3), 1);
+                BindBackups.Add(f, BindBackups.Binds, "LIVE"); Check(recent.All(has), "backups: many saves in a day don't push out one from last week"); Check(!has(morning) && !has(noon) && has(evening) && has(other) && count() == 73, "backups: of the older ones, each day's last is kept (" + count() + ")");
+
+                BindBackups.MaxFiles = 40; start(); recent.Clear(); string oldest = old(week.AddDays(-2), 1); for (int i = 0; i < 100; i++) recent.Add(old(week.AddMinutes(i), 1));
+                BindBackups.Add(f, BindBackups.Binds, "LIVE"); Check(count() == 40 && has(oldest) && has(recent[0]) && has(recent[99]) && !has(recent[1]), "backups: never more than the most allowed, and one busy day doesn't cost the days before it (" + count() + ")");
+                BindBackups.MaxFiles = 1000; BindBackups.MaxBytes = 20000; start(); for (int i = 0; i < 60; i++) old(week.AddMinutes(i), 1000);
+                BindBackups.Add(f, BindBackups.Binds, "LIVE"); Check(count() == 20, "backups: nor more room (" + count() + ")");
+                BindBackups.MaxBytes = 1; for (int i = 0; i < 60; i++) old(week.AddMinutes(i), 1000); BindBackups.Add(f, BindBackups.Binds, "LIVE"); Check(count() == 10, "backups: the newest ten always stay (" + count() + ")");
+            } finally { BindBackups.Root = null; BindBackups.MaxFiles = maxFiles; BindBackups.MaxBytes = maxBytes; }
+
+            // photos: one per stick is plenty
+            string home = Path.Combine(d, "home"), name; Directory.CreateDirectory(home); BindsServer.HomeRoot = delegate { return home; }; byte[] png = { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1 };
+            try {
+                bool all = true; for (int i = 0; i < BindsServer.MaxPhotos; i++) all &= BindsServer.SavePhoto("p" + i, png, "image/png", out name) == null; string why = BindsServer.SavePhoto("more", png, "image/png", out name);
+                Check(all && (why ?? "").Contains("already " + BindsServer.MaxPhotos + " photos") && Directory.GetFiles(Path.Combine(home, "photos")).Length == BindsServer.MaxPhotos, "photos: no more than " + BindsServer.MaxPhotos + " (" + why + ")");
+                Check(BindsServer.SavePhoto("p3", png, "image/png", out name) == null && BindsServer.DeletePhoto("p4") == null && BindsServer.SavePhoto("more", png, "image/png", out name) == null, "photos: one can still be replaced, and there is room again after a delete");
+            } finally { BindsServer.HomeRoot = null; }
         }
 
         // a small zip64 archive like Data.p4k, files stored as they are

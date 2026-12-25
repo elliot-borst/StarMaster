@@ -270,7 +270,7 @@ function differs(j) {
 function stale() { ask('The binds changed somewhere else', [h('p', {}, 'The file was changed since this page opened it. Reload to see it; your unsaved changes here would be lost.')], 'Reload', () => { run(() => load(G.channel, G.source)); }, true); }
 
 // ---- words -------------------------------------------------------------------------------------------
-const KEYN = { lalt: 'Left Alt', ralt: 'Right Alt', lctrl: 'Left Ctrl', rctrl: 'Right Ctrl', lshift: 'Left Shift', rshift: 'Right Shift', mouse1: 'Left click', mouse2: 'Right click', mouse3: 'Middle click', mouse4: 'Mouse 4', mouse5: 'Mouse 5', shoulderl: 'Left bumper', shoulderr: 'Right bumper', triggerl_btn: 'Left trigger', triggerr_btn: 'Right trigger', thumbl: 'Left stick click', thumbr: 'Right stick click', dpad_up: 'D-pad up', dpad_down: 'D-pad down', dpad_left: 'D-pad left', dpad_right: 'D-pad right', mwheel_up: 'Wheel up', mwheel_down: 'Wheel down', maxis_x: 'Mouse left/right', maxis_y: 'Mouse up/down', maxis_z: 'Mouse wheel', pgup: 'Page Up', pgdn: 'Page Down', lbracket: '[', rbracket: ']', comma: ',', period: '.', slash: '/', minus: '-', equals: '=', semicolon: ';', apostrophe: '\'', backslash: '\\', tilde: '`',
+const KEYN = { __proto__: null, lalt: 'Left Alt', ralt: 'Right Alt', lctrl: 'Left Ctrl', rctrl: 'Right Ctrl', lshift: 'Left Shift', rshift: 'Right Shift', mouse1: 'Left click', mouse2: 'Right click', mouse3: 'Middle click', mouse4: 'Mouse 4', mouse5: 'Mouse 5', shoulderl: 'Left bumper', shoulderr: 'Right bumper', triggerl_btn: 'Left trigger', triggerr_btn: 'Right trigger', thumbl: 'Left stick click', thumbr: 'Right stick click', dpad_up: 'D-pad up', dpad_down: 'D-pad down', dpad_left: 'D-pad left', dpad_right: 'D-pad right', mwheel_up: 'Wheel up', mwheel_down: 'Wheel down', maxis_x: 'Mouse left/right', maxis_y: 'Mouse up/down', maxis_z: 'Mouse wheel', pgup: 'Page Up', pgdn: 'Page Down', lbracket: '[', rbracket: ']', comma: ',', period: '.', slash: '/', minus: '-', equals: '=', semicolon: ';', apostrophe: '\'', backslash: '\\', tilde: '`',
   x: 'X axis', y: 'Y axis', z: 'Z axis', rotx: 'X rotation', roty: 'Y rotation', rotz: 'Twist', slider1: 'Slider 1', slider2: 'Slider 2' };
 function bare(input, dev) {
   return input.split('+').map(p => { p = p.trim(); let m;
@@ -310,7 +310,7 @@ const GLAD = [
   { id: 'sw', n: 'Switch (SW1)', at: [343, 1508], same: true, keys: [b(25, 'up'), b(26, 'down')] },
   { id: 'lv', n: 'Base lever', at: [517, 1504], same: true, keys: [['z']] },
   { id: 'en', n: 'Dial (EN1)', at: [691, 1508], same: true, keys: [b(23), b(24)] }];
-const REACH = { a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [26, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [84, 98], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
+const REACH = { __proto__: null, a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [26, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [84, 98], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
 const atOf = (g, flip) => [flip && !g.same ? MIRROR - g.at[0] : g.at[0], g.at[1]];
 const ART = Object.fromEntries([...document.querySelectorAll('template[data-art]')].map(e => { const s = e.content.querySelector('svg'), g = s && s.querySelector('mask > g'); return [e.dataset.art, g && { box: s.getAttribute('viewBox').split(' ').map(Number), lines: g.outerHTML }]; }));
 function drawing(built) {
@@ -339,7 +339,7 @@ for (const k in BUILT) if (!ART[BUILT[k].art]) delete BUILT[k];   // no drawing 
 const devKey = s => s[2] || 'stick-' + s[0];
 
 function device(s) {
-  const k = devKey(s), own = devs[k] || {}, built = BUILT[k], groups = [], seen = new Set(), names = own.names || {};
+  const k = devKey(s), own = devs[k] || {}, built = BUILT[k], groups = [], seen = new Set(), names = own.names || bag();
   for (const g of built ? built.groups : []) {
     const p = atOf(g, built.flip), xy = own.art === 2 && own.at && own.at[g.id] || [p[0] / AW, p[1] / AH];   // before art 2 the places were on another drawing
     groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
@@ -355,7 +355,19 @@ function device(s) {
 }
 function spotOf(s, input) { for (const g of device(s).groups) for (const [i, t] of g.keys) if (i === input) return { id: g.id, n: g.n, key: t || (g.keys.length > 1 ? bare(i, 'js').toLowerCase() : '') }; return null; }
 const saveDevs = async k => { try { await api('/api/editor/devices', { [k]: devs[k] && Object.keys(devs[k]).length ? devs[k] : null }); } catch (e) { toast(e.message, false, true); } };
-const dev = k => devs[k] || (devs[k] = {});
+const dev = k => devs[k] || (devs[k] = bag());
+// Objects whose names come from a file have no prototype: an input may be called "constructor"
+const bag = o => Object.assign(Object.create(null), o);
+// What StarMaster kept per stick, with anything the drawing can't use left out: it can be edited by hand, and one bad value must not keep the page from opening
+function tidy(l) {
+  const num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b, two = v => Array.isArray(v) && v.length === 2, out = bag();
+  const ok = { at: v => two(v) && v.every(x => num(x, 0, 1)), box: v => two(v) && (v[0] === 0 || v[0] === 1) && num(v[1], 0, 20000), side: v => ['top', 'bottom', 'left', 'right'].includes(v), names: v => typeof v === 'string' && v.length <= 40 };
+  for (const [k, d] of Object.entries(l || {})) if (d && typeof d === 'object') {
+    const o = out[k] = bag(); if (d.art === 2) o.art = 2; if (d.box) o.pic = num(d.pic, 0, 20000) ? d.pic : 0;
+    for (const x in ok) if (d[x] && typeof d[x] === 'object') o[x] = bag(Object.fromEntries(Object.entries(d[x]).filter(e => ok[x](e[1]))));
+  }
+  return out;
+}
 
 // ---- drawing the page ----------------------------------------------------------------------------------
 function draw(fit) { drawTop(); drawNav(); drawList(); drawMid(fit); drawInfo(); }
@@ -419,7 +431,7 @@ function labels(key) {   // what one input does, in the chosen place
 function keyRow(s, g, [input, t]) {
   const key = norm('js' + s[0] + '_' + input), { l, text, tip } = labels(key), m = /^button(\d+)$/.exec(input);
   return h('button', { cls: 'key' + (l.some(x => x.bad.length) ? ' bad' : '') + (sel && sel.key === key ? ' on' : ''), 'data-key': key, title: tip || text, onclick: () => pick(key, 'js' + s[0] + '_' + input) },
-    h('b', {}, { up: '\u25b2', down: '\u25bc', left: '\u25c0', right: '\u25b6' }[t] || (m ? m[1] : { x: 'X', y: 'Y', z: 'Z', rotx: t ? '\u2194\ufe0e' : 'RX', roty: t ? '\u2195\ufe0e' : 'RY', rotz: '\u21bb' }[input] || input)), h('span', { cls: !text ? 'none' : l.every(x => x.def) ? 'def' : '' }, text || (t ? t : '\u2013')));
+    h('b', {}, { up: '\u25b2', down: '\u25bc', left: '\u25c0', right: '\u25b6' }[t] || (m ? m[1] : { __proto__: null, x: 'X', y: 'Y', z: 'Z', rotx: t ? '\u2194\ufe0e' : 'RX', roty: t ? '\u2195\ufe0e' : 'RY', rotz: '\u21bb' }[input] || input)), h('span', { cls: !text ? 'none' : l.every(x => x.def) ? 'def' : '' }, text || (t ? t : '\u2013')));
 }
 function drawStick(s) {
   const d = device(s), cols = [[], []], loose = [];
@@ -455,8 +467,8 @@ function drawStick(s) {
 }
 function dot(s, d, g) {
   const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot ghost' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': (REACH[g.id] || [40])[0], 'data-t': (REACH[g.id] || [40, 40])[1], title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` });
-  e.dataset.side = ((devs[d.k] || {}).side || {})[g.id] || '';
-  if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; wires(); }, () => { const P = e.parentElement.getBoundingClientRect(), D = e.getBoundingClientRect(), c = v => +Math.min(1, Math.max(0, v)).toFixed(4), o = dev(d.k); if (o.art !== 2) { o.art = 2; o.at = {}; } (o.at || (o.at = {}))[g.id] = [c((D.left + D.width / 2 - P.left) / P.width), c((D.top + D.height / 2 - P.top) / P.height)]; saveDevs(d.k); });
+  e.dataset.side = ((devs[d.k] || {}).side || bag())[g.id] || '';
+  if (arrange) drag(e, (x, y) => { e.style.transform = `translate(${x}px,${y}px)`; wires(); }, () => { const P = e.parentElement.getBoundingClientRect(), D = e.getBoundingClientRect(), c = v => +Math.min(1, Math.max(0, v)).toFixed(4), o = dev(d.k); if (o.art !== 2) { o.art = 2; o.at = bag(); } (o.at || (o.at = bag()))[g.id] = [c((D.left + D.width / 2 - P.left) / P.width), c((D.top + D.height / 2 - P.top) / P.height)]; saveDevs(d.k); });
   e.addEventListener('click', ev => { ev.stopPropagation(); if (arrange) return; const i = keys.indexOf(sel && sel.key), k = g.keys[(i + 1) % g.keys.length]; pick(norm('js' + s[0] + '_' + k[0]), 'js' + s[0] + '_' + k[0]); });
   return e;
 }
@@ -469,7 +481,7 @@ function drag(e, move, drop) {
   e.addEventListener('pointerup', end(true)); e.addEventListener('pointercancel', end(false));
 }
 function dropBox(e, k) {
-  const st = e.closest('.stick'), z = Z.k, H = st.querySelector('h2').getBoundingClientRect(), top = H.bottom + 6 * z, y = x => Math.round((x.getBoundingClientRect().top - top) / z), o = dev(k), first = !o.box, put = o.box || (o.box = {});
+  const st = e.closest('.stick'), z = Z.k, H = st.querySelector('h2').getBoundingClientRect(), top = H.bottom + 6 * z, y = x => Math.round((x.getBoundingClientRect().top - top) / z), o = dev(k), first = !o.box, put = o.box || (o.box = bag());
   const mid = st.children[2].getBoundingClientRect(), B = e.getBoundingClientRect();
   st.querySelectorAll('.col').forEach((c, i) => c.querySelectorAll('.box').forEach(b => { if (!put[b.dataset.g]) put[b.dataset.g] = [i, y(b)]; })); if (first) o.pic = y(st.children[2]);
   put[e.dataset.g] = [B.left + B.width / 2 < mid.left + mid.width / 2 ? 0 : 1, y(e)];
@@ -484,8 +496,8 @@ function settle() {
   });
 }
 function sides(k, g) {
-  const now = ((devs[k] || {}).side || {})[g.id];
-  return h('span', { cls: 'sides', role: 'group', 'aria-label': 'Where the line meets the button' }, [['top', '\u25b2'], ['bottom', '\u25bc'], ['left', '\u25c0'], ['right', '\u25b6']].map(([n, t]) => h('button', { cls: n === now ? 'on' : '', 'aria-pressed': String(n === now), 'aria-label': n, title: n === now ? 'Back to automatic' : 'Line meets the button at the ' + n, onclick: () => { const o = dev(k), all = o.side || (o.side = {}); if (n === now) delete all[g.id]; else all[g.id] = n; saveDevs(k); draw(); } }, t + '\ufe0e')));
+  const now = ((devs[k] || {}).side || bag())[g.id];
+  return h('span', { cls: 'sides', role: 'group', 'aria-label': 'Where the line meets the button' }, [['top', '\u25b2'], ['bottom', '\u25bc'], ['left', '\u25c0'], ['right', '\u25b6']].map(([n, t]) => h('button', { cls: n === now ? 'on' : '', 'aria-pressed': String(n === now), 'aria-label': n, title: n === now ? 'Back to automatic' : 'Line meets the button at the ' + n, onclick: () => { const o = dev(k), all = o.side || (o.side = bag()); if (n === now) delete all[g.id]; else all[g.id] = n; saveDevs(k); draw(); } }, t + '\ufe0e')));
 }
 const placedDevs = () => G.sticks.map(devKey).filter(k => devs[k] && ['at', 'box', 'side'].some(x => (x !== 'at' || devs[k].art === 2) && devs[k][x] && Object.keys(devs[k][x]).length));
 function putBack() { ask('Put everything back?', [h('p', {}, 'The boxes and lines go back to where they were to start with, on every stick here.')], 'Put back', () => { for (const k of placedDevs()) { for (const x of ['at', 'box', 'side', 'pic', 'photo', 'art']) delete devs[k][x]; saveDevs(k); } draw(true); }); }
@@ -576,7 +588,7 @@ function chooseAction(input) {
   const box = h('input', { type: 'search', placeholder: 'e.g. landing gear', 'aria-label': 'Search actions', style: 'width:100%', oninput: e => { q = e.target.value; show(); } });
   const close = ask('What should ' + pretty(input) + ' do?', [box, res], 'Cancel'); show(); box.focus();
 }
-function rename(s, g) { const box = h('input', { type: 'text', value: g.n, maxLength: 40, 'aria-label': 'Name', style: 'width:100%' }); ask('Name this control', [box], 'Save', () => { const d = dev(devKey(s)); d.names = d.names || {}; if (box.value.trim()) d.names[g.id] = box.value.trim(); else delete d.names[g.id]; saveDevs(devKey(s)); draw(); }, true); box.focus(); box.select(); }
+function rename(s, g) { const box = h('input', { type: 'text', value: g.n, maxLength: 40, 'aria-label': 'Name', style: 'width:100%' }); ask('Name this control', [box], 'Save', () => { const d = dev(devKey(s)); d.names = d.names || bag(); if (box.value.trim()) d.names[g.id] = box.value.trim(); else delete d.names[g.id]; saveDevs(devKey(s)); draw(); }, true); box.focus(); box.select(); }
 function drawNav() { $('nav').replaceChildren(...[['acts', 'Actions'], ['mid', 'Controls'], ['info', 'Details']].map(([k, t]) => h('button', { cls: document.body.dataset.v === k ? 'on' : '', onclick: () => { phone(k); drawNav(); } }, t))); }
 function phone(v) { const was = document.body.dataset.v; document.body.dataset.v = v; if (v === 'mid' && was !== 'mid') requestAnimationFrame(wires); }
 
@@ -679,7 +691,7 @@ paint(store.get('theme', {})); setInterval(tick, 5000); document.addEventListene
 (async () => {
   tick();
   try {
-    devs = await api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; });
+    devs = tidy(await api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; }));
     if (innerWidth < 900 && !store.get('view')) tab = 's2';
     try { await load(store.get('channel'), store.get('source')); } catch { await load(); }
     drawFind(); poll();

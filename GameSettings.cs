@@ -70,7 +70,7 @@ namespace StarMaster {
             if (ac == null) { if (!create) return null; ac = doc.CreateElement("action"); ac.SetAttribute("name", action); am.AppendChild(ac); }
             return ac;
         }
-        static System.Xml.XmlDocument Load(string xml) { System.Xml.XmlDocument d = new System.Xml.XmlDocument { PreserveWhitespace = true }; d.LoadXml(xml); return d; }
+        static System.Xml.XmlDocument Load(string xml) { return BindsCheck.Load(xml, true); }
 
         // the keyboard key bound in the file (null = none written there, i.e. the game's default applies)
         public static string GetKb(string xml, string map, string action) {
@@ -215,7 +215,7 @@ namespace StarMaster {
                 foreach (string d in Directory.GetDirectories(CacheDir())) {
                     if (Path.GetFileName(d).IndexOf("(" + b.Groups[1].Value + ")", StringComparison.OrdinalIgnoreCase) < 0) continue;
                     string f = Path.Combine(d, Folder, "GraphicsSettings.json");
-                    if (File.Exists(f) && (best == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(best))) best = f;
+                    if (File.Exists(f) && Links.Between(CacheDir(), f) == null && (best == null || File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(best))) best = f;
                 }
                 return best;
             } catch { return null; }
@@ -228,10 +228,11 @@ namespace StarMaster {
             foreach (string f in Directory.GetFiles(dir)) try { File.Delete(f); } catch (Exception ex) { first = first ?? ex; }
             foreach (string v in Directory.GetDirectories(dir)) {
                 try {
+                    if (Links.IsLink(v)) throw new IOException(Links.Say(v));   // the folder itself may be one, when the player keeps the cache on another drive
                     if (!Directory.Exists(Path.Combine(v, Folder))) { Directory.Delete(v, true); continue; }
                     foreach (string f in Directory.GetFiles(v)) File.Delete(f);
                 } catch (Exception ex) { first = first ?? ex; continue; }
-                foreach (string d in Directory.GetDirectories(v)) if (!string.Equals(Path.GetFileName(d), Folder, StringComparison.OrdinalIgnoreCase)) try { Directory.Delete(d, true); } catch (Exception ex) { first = first ?? ex; }
+                foreach (string d in Directory.GetDirectories(v)) if (!string.Equals(Path.GetFileName(d), Folder, StringComparison.OrdinalIgnoreCase)) try { if (Links.IsLink(d)) throw new IOException(Links.Say(d)); Directory.Delete(d, true); } catch (Exception ex) { first = first ?? ex; }
             }
             if (first != null) throw first;
         }
@@ -450,7 +451,7 @@ namespace StarMaster {
         public static string KeyFor(RemoteAction a, string actionmapsXml) {
             if (!string.IsNullOrEmpty(actionmapsXml)) {
                 try {
-                    System.Xml.XmlDocument d = new System.Xml.XmlDocument(); d.LoadXml(actionmapsXml);
+                    System.Xml.XmlDocument d = BindsCheck.Load(actionmapsXml);
                     System.Xml.XmlElement prof = d.SelectSingleNode("/ActionMaps/ActionProfiles[@profileName='default']") as System.Xml.XmlElement;
                     if (prof == null) prof = d.SelectSingleNode("/ActionMaps/ActionProfiles") as System.Xml.XmlElement;
                     System.Xml.XmlElement ac = prof == null ? null : prof.SelectSingleNode("actionmap[@name='" + a.Map + "']/action[@name='" + a.Action + "']") as System.Xml.XmlElement;

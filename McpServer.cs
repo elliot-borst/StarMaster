@@ -73,8 +73,9 @@ namespace StarMaster {
                     default: return Error(id, -32602, "Unknown tool: " + name, null);
                 }
             } catch (ToolError ex) { text = ex.Message; failed = true; }
+            catch (System.Xml.XmlException ex) { text = "A binds file is damaged: " + BindsCheck.Damage(ex) + "."; failed = true; }
             catch (Exception ex) { text = "StarMaster could not do that: " + ex.Message; failed = true; }
-            return Result(id, D("content", new object[] { D("type", "text", "text", text) }, "isError", failed));
+            return Result(id, D("content", new object[] { D("type", "text", "text", BindText.Lines(text)) }, "isError", failed));
         }
 
         // ---- the tool list ------------------------------------------------------------------

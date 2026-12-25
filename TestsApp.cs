@@ -215,13 +215,63 @@ namespace StarMaster {
                 string got = null; Seam.Download = delegate (string u, string f) { got = f; File.Copy(Self, f); };
                 Check("download: an unsigned installer is refused", Updater.DownloadInstaller(i, cur) == null);
                 Check("download: says why", Updater.LastDownloadError.Length > 0); Check("download: unsigned is definite", Updater.LastDownloadDefinite);
-                Check("download: the refused file is deleted", got != null && !File.Exists(got)); Eq("download: into the update folder", Path.GetDirectoryName(got), w.Dir);
+                Check("download: the refused file is deleted", got != null && !File.Exists(got)); Eq("download: into the update folder", Path.GetDirectoryName(Path.GetDirectoryName(got)), Path.Combine(w.Dir, "updates"));
+                string first = Path.GetDirectoryName(got); Updater.DownloadInstaller(i, cur); Check("download: a new folder with a name nobody can guess each time", Path.GetDirectoryName(got) != first && Path.GetFileName(first).Length == 32);
+                bool swapped = true; Updater.Ready.Checking = delegate { try { using (new FileStream(got, FileMode.Open, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete)) { } } catch (IOException) { swapped = false; } };
+                try { Check("download: the checks can read a held file", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadDefinite); } finally { Updater.Ready.Checking = delegate { }; }
+                Check("download: can't be changed from the checks on", !swapped);
                 Seam.Download = delegate (string u, string f) { File.WriteAllText(f, "not a program"); };
                 Check("download: junk is refused", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadError.Length > 0);
                 Seam.Download = delegate { };
                 Check("download: a vanished file is refused", Updater.DownloadInstaller(i, cur) == null && Updater.LastDownloadError.Length > 0); Check("download: a vanished file may be retried", !Updater.LastDownloadDefinite);
-                Eq("download: nothing left behind", Directory.GetFiles(w.Dir, "*.exe").Length, 0);
+                Eq("download: nothing left behind", Directory.GetFileSystemEntries(Updater.UpdateDir()).Length, 0);
+                string left = Path.Combine(Updater.UpdateDir(), "abc"), busy = Path.Combine(Updater.UpdateDir(), "busy"); Write(Path.Combine(left, "StarMaster-Setup.exe"), "x"); Write(Path.Combine(busy, "StarMaster-Setup.exe"), "x");
+                using (new FileStream(Path.Combine(busy, "StarMaster-Setup.exe"), FileMode.Open, FileAccess.Read, FileShare.Read)) Updater.Sweep(); Check("sweep: old installers go, one still running stays", !Directory.Exists(left) && File.Exists(Path.Combine(busy, "StarMaster-Setup.exe")));
+                Updater.Sweep(); Check("sweep: and goes the next time", !Directory.Exists(busy));
             }
+        }
+        // ---------- the start of the app: rights ----------
+        static void TestStartWithRights() {
+            string dir = Path.Combine(root, "start"), exe = Path.Combine(dir, "StarMaster.exe"), hop = Path.Combine(dir, "hop.txt"); Directory.CreateDirectory(dir);
+            Func<bool> take = Elevated.Take, running = Elevated.Running, can = Elevate.CanDropNow; Action free = Elevated.Free; Func<string, string, int> install = Elevated.Install; Func<string, string, bool> shell = Elevate.ShellStart;
+            Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> start = Elevate.StartProcess; int ms = Elevated.TaskMs, up = Elevate.UpWaitMs, wait = Elevate.ShellWaitMs, poll = Elevate.PollMs, tryMs = Elevate.ShellTryMs;
+            List<string> did = new List<string>(); bool other = false, next = false, explorer = true, taskOk = true, picksUp = true;
+            try {
+                Elevated.TaskMs = 300; Elevate.UpWaitMs = 300; Elevate.ShellWaitMs = 400; Elevate.PollMs = 20; Elevate.ShellTryMs = 100;
+                Elevated.Take = delegate { did.Add("take"); return !other; }; Elevated.Free = delegate { did.Add("free"); }; Elevated.Running = delegate { return other || next; };
+                Elevated.Install = delegate (string sid, string d) { did.Add("install " + (sid ?? "me") + " " + (d == dir)); return 0; }; Elevate.CanDropNow = delegate { return true; };
+                Elevate.ShellStart = delegate (string e, string a) { if (!explorer) return false; did.Add("explorer " + (e == exe) + " " + a); next = picksUp; return true; };
+                Elevate.StartProcess = delegate (System.Diagnostics.ProcessStartInfo p) {
+                    did.Add(p.Arguments + " hop=" + File.ReadAllText(hop).Split('\n')[1]); if (taskOk && picksUp) File.Delete(hop);
+                    return System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c exit " + (taskOk ? 0 : 1)) { UseShellExecute = false, CreateNoWindow = true });
+                };
+                Func<Elevate.Start, bool, string> go = delegate (Elevate.Start s, bool min) { did.Clear(); next = false; bool on = Elevated.Continue(s, exe, min); return string.Join(", ", did) + (on ? " -> app" : " -> quit"); };
+                const string Task = "/run /tn \"StarMaster (admin)\" hop=";
+                Eq("start: nothing to do", go(Elevate.Start.Run, false), " -> app");
+                Eq("start: the old task takes over", go(Elevate.Start.AskTask, true), Task + "--minimized -> quit"); Eq("start: not minimised", go(Elevate.Start.AskTask, false), Task + " -> quit");
+                taskOk = false; Eq("start: the task won't run, so carry on", go(Elevate.Start.AskTask, true), Task + "--minimized -> app"); Check("start: hop file cleared", !File.Exists(hop));
+                taskOk = true; picksUp = false; Eq("start: the task's copy never came, so carry on", go(Elevate.Start.AskTask, true), Task + "--minimized -> app"); Check("start: hop file cleared again", !File.Exists(hop)); picksUp = true;
+                Eq("move: set up, then normal rights", go(Elevate.Start.Move, true), "take, install me True, free, explorer True --moved --minimized -> quit"); Eq("move: not minimised", go(Elevate.Start.Move, false), "take, install me True, free, explorer True --moved -> quit");
+                Eq("drop: no set up", go(Elevate.Start.Drop, true), "take, free, explorer True --moved --minimized -> quit");
+                explorer = false; Eq("move: no Explorer, so this copy stays", go(Elevate.Start.Move, true), "take, install me True, free -> app");
+                explorer = true; picksUp = false; Eq("move: the new copy never came, so this one stays", go(Elevate.Start.Move, true), "take, install me True, free, explorer True --moved --minimized -> app"); picksUp = true;
+                int tries = 0; Elevate.ShellWaitMs = 5000; Elevate.ShellStart = delegate { if (++tries < 3) return false; if (tries == 3) Thread.Sleep(400); if (tries == 4) throw new Exception("not ready"); next = tries == 5; return true; };
+                Eq("move: a slow, hung or failing Explorer is asked again", go(Elevate.Start.Move, false) + " " + tries, "take, install me True, free -> quit 5");
+                Elevate.CanDropNow = delegate { return false; }; Eq("move: one set of rights only -> set up and stay", go(Elevate.Start.Move, false), "take, install me True, free -> app"); Elevate.CanDropNow = delegate { return true; };
+                other = true; foreach (Elevate.Start s in new[] { Elevate.Start.AskTask, Elevate.Start.Move, Elevate.Start.Drop }) Eq("start: running already, so nothing is started or set up (" + s + ")", go(s, false), " -> app");
+            } finally { Elevated.Take = take; Elevated.Running = running; Elevated.Free = free; Elevated.Install = install; Elevate.CanDropNow = can; Elevate.ShellStart = shell; Elevate.StartProcess = start; Elevated.TaskMs = ms; Elevate.UpWaitMs = up; Elevate.ShellWaitMs = wait; Elevate.PollMs = poll; Elevate.ShellTryMs = tryMs; }
+        }
+        static void TestPageFileHelper() {
+            Func<string, bool> disk = PageFileSetup.Fixed; Action<string[]> write = PageFileSetup.Write; Func<System.Diagnostics.ProcessStartInfo, System.Diagnostics.Process> start = Elevate.StartProcess;
+            try {
+                string got = null; PageFileSetup.Write = delegate (string[] l) { got = string.Join("|", l); }; PageFileSetup.Fixed = delegate (string d) { return d != "E:"; };
+                Check("page file helper: a fixed size", PageFileSetup.Run("D", "32") == 0 && got == "D:\\pagefile.sys 32768 32768"); Check("page file helper: Windows managed", PageFileSetup.Run("C", "0") == 0 && got == "?:\\pagefile.sys");
+                got = null; foreach (string[] a in new[] { new[] { "C:", "32" }, new[] { "c", "32" }, new[] { "", "32" }, new[] { "\\", "32" }, new[] { "C", "33" }, new[] { "C", "-1" }, new[] { "C", "032" }, new[] { "C", " 32" }, new[] { "C", "+32" }, new[] { "C", "" }, new[] { "C", "4294967328" }, new[] { "C", "32 1" }, new[] { "E", "32" } })
+                    Check("page file helper: <" + a[0] + "> <" + a[1] + "> is refused", PageFileSetup.Run(a[0], a[1]) == 2 && got == null);
+                PageFileSetup.Write = delegate { throw new UnauthorizedAccessException(); }; Eq("page file helper: Windows says no", PageFileSetup.Run("C", "8"), 3);
+                System.Diagnostics.ProcessStartInfo asked = null; Elevate.StartProcess = delegate (System.Diagnostics.ProcessStartInfo p) { asked = p; throw new System.ComponentModel.Win32Exception(1223); };
+                Eq("page file: prompt declined", PageFileSetup.Ask("x.exe", "d:", 16), -1); Eq("page file: what is asked for", asked.Verb + " " + asked.FileName + " " + asked.Arguments, "runas x.exe --elevated-pagefile D 16");
+            } finally { PageFileSetup.Fixed = disk; PageFileSetup.Write = write; Elevate.StartProcess = start; }
         }
         static void TestUpdateCheckInTheWindow() {
             using (World w = new World().Open()) {
@@ -700,7 +750,7 @@ namespace StarMaster {
         static void TestPageFileCard() {
             using (World w = new World().Open()) {
                 Call(w.W, "UpdatePageFile"); Check("page file: a reading", Txt(w.W, "pageFileTxt").Length > 0); Has("page file: a drive", (string)Call(typeof(MainWindow), "PageFileDrive"), ":");
-                Up(F<Border>(w.W, "pfSetBtn")); Has("page file: asks or explains, never writes by itself", w.DialogText, Elevate.IsAdmin() ? "Windows applies it after a restart" : "needs admin rights"); Call(w.W, "HideOverlay");
+                Up(F<Border>(w.W, "pfSetBtn")); Has("page file: asks first", w.DialogText, "Windows applies it after a restart"); Has("page file: says a Windows prompt follows", w.DialogText, "Windows asks for permission first"); Call(w.W, "HideOverlay");
             }
         }
         static void TestFpsReader() {

@@ -10,6 +10,7 @@ try {
     $list = [regex]::Matches($mcp.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value }
     $cscArgs = $call.Groups[1].Value.Trim().Replace('$mcpSrc', $list -join ' ') -split '\s+'
     New-Item -ItemType Directory -Force dist | Out-Null
+    & (Join-Path $PSScriptRoot 'build-service.ps1')   # the service itself: the tests look at its version info
     & $csc @cscArgs /nowarn:0649
     if ($LASTEXITCODE -ne 0) { throw 'csc failed (unit tests)' }
     & dist\StarMaster.Tests.exe

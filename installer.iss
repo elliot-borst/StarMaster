@@ -63,7 +63,10 @@ Source: "StarMaster.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; v201: the MCP server Claude starts, and the extension file that connects the Claude desktop app to it
 Source: "dist\StarMasterMcp.exe"; DestDir: "{app}"; Flags: ignoreversion; BeforeInstall: MoveMcpAside
 Source: "dist\StarMaster.mcpb"; DestDir: "{app}"; Flags: ignoreversion
-; LibreHardwareMonitorLib (CPU temperature, v93) + its System.* dependencies; the app loads them from {app}\lib
+; the sensor service (v229): never runs from here. StarMaster's one-time setup copies it and lib\ to an administrators-only
+; folder, checks the copies and installs them (ServiceSetup.cs)
+Source: "dist\StarMasterService.exe"; DestDir: "{app}"; Flags: ignoreversion
+; LibreHardwareMonitorLib (CPU temperature, v93) + its System.* dependencies, for the sensor service
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "lib\THIRD-PARTY.txt"; DestDir: "{app}\lib"; Flags: ignoreversion
 ; Voice Alerts (v146): SC Betty's sounds (CC BY 4.0) + ship / weapon tables + credits
@@ -85,6 +88,7 @@ Type: files; Name: "{app}\StarMasterMcp.old*.exe"
 ; the binding editor window's own browser profile (Elevate.OpenApp)
 Type: filesandordirs; Name: "{app}\browser"
 Type: files; Name: "{app}\StarMasterMcp.old*.exe"
+Type: filesandordirs; Name: "{app}\updates"
 
 [Icons]
 Name: "{group}\StarMaster"; Filename: "{app}\{#MyAppExe}"
@@ -126,4 +130,22 @@ begin
       CloseHandle(H);
     end;
   end;
+end;
+// v229: the sensor service, its firewall rule and web address, and the admin task of v228 and older are machine-wide, so
+// removing them needs one Windows prompt. The service removes itself: the copy that runs is the one in Program Files, which
+// only administrators can change, never the one in {app}. Declined, or anything fails: the uninstall just goes on.
+function OldTaskExists: Boolean;
+var Code: Integer;
+begin
+  Result := Exec(ExpandConstant('{sys}\schtasks.exe'), '/query /tn "StarMaster (admin)"', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+end;
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var Service: String; Code: Integer;
+begin
+  if (CurUninstallStep <> usUninstall) or not IsWin64 then Exit;
+  Service := ExpandConstant('{commonpf64}\StarMaster\service\StarMasterService.exe');
+  if FileExists(Service) and (RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\StarMasterSensors') or OldTaskExists) then
+    ShellExec('runas', Service, '--remove', '', SW_HIDE, ewWaitUntilTerminated, Code)
+  else if OldTaskExists then
+    ShellExec('runas', ExpandConstant('{sys}\schtasks.exe'), '/delete /tn "StarMaster (admin)" /f', '', SW_HIDE, ewWaitUntilTerminated, Code);
 end;

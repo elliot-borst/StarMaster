@@ -191,37 +191,45 @@ namespace StarMaster {
                 || wex.Status == WebExceptionStatus.Timeout || wex.Status == WebExceptionStatus.SendFailure) return "No connection";
             return "Check failed";
         }
-        // Elevated, the installer runs as admin, so it is downloaded to (and run from) an admin-only folder: no
-        // user-level process can swap it between the signature check and the run. Not elevated: %TEMP%, as before.
+        // Installers are downloaded to a new folder of their own in here, and swept at the next start
         public static string UpdateDir() {
-            if (Seam.Headless) return Seam.Dir;
-            return Elevate.IsAdmin()
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "StarMaster", "updates")
-                : Path.GetTempPath();
+            return Path.Combine(Seam.Headless ? Seam.Dir : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StarMaster"), "updates");
+        }
+        public static void Sweep() {   // the one that just installed us may still be running: it goes the next time
+            try { foreach (string d in Directory.GetDirectories(UpdateDir())) try { Directory.Delete(d, true); } catch { } } catch { }
+        }
+        // A checked installer, held open so that nothing can write, replace or rename it until it has been started
+        public sealed class Ready : IDisposable {
+            public string Path; internal FileStream Hold;
+            internal static Action Checking = delegate { };           // set only by the tests: runs just before the checks
+            public void Dispose() { if (Hold != null) Hold.Dispose(); Hold = null; }
         }
         public static string LastDownloadError = "";
         public static bool LastDownloadDefinite;   // the download itself is bad (see Signing): don't retry this release
         public static string BlockedTag;   // a release whose installer failed the signature check (this session)
-        // Returns the path of a downloaded installer that is signed by the owner AND is the release's own version, newer
-        // than this copy (see Signing), or null.
-        public static string DownloadInstaller(Info info, int[] running) {
+        // Returns a downloaded installer that is signed by the owner AND is the release's own version, newer than this copy (see
+        // Signing), or null.
+        public static Ready DownloadInstaller(Info info, int[] running) {
             string url = info.SetupUrl;
             LastDownloadError = ""; LastDownloadDefinite = false;
-            string tmp = null;
+            string dir = null; Ready got = new Ready();
             try {
                 ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
-                string dir = UpdateDir(); Directory.CreateDirectory(dir);
-                tmp = Path.Combine(dir, "StarMaster-Setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
-                if (Seam.Headless) Seam.Download(url, tmp);
-                else using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, tmp); }   // 10-min timeout - installers are big on slow links
-            } catch { try { if (tmp != null) File.Delete(tmp); } catch { } return null; }
-            string why; bool definite;
-            if (Signing.VerifyOwnerSigned(tmp, out why, out definite)) {
-                if (Signing.VerifyInstallerVersion(tmp, info.Version, running, out why, out definite)) return tmp;
-            }
-            LastDownloadError = why; LastDownloadDefinite = definite; try { File.Delete(tmp); } catch { }
+                dir = Path.Combine(UpdateDir(), Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
+                got.Path = Path.Combine(dir, "StarMaster-Setup.exe");
+                if (Seam.Headless) Seam.Download(url, got.Path);
+                else using (WebClient wc = new TimedWebClient(600000)) { wc.Headers.Add("User-Agent", "StarMaster-Updater"); wc.DownloadFile(url, got.Path); }   // 10-min timeout - installers are big on slow links
+            } catch { Drop(dir); return null; }
+            string why; bool definite = false;
+            try {
+                got.Hold = new FileStream(got.Path, FileMode.Open, FileAccess.Read, FileShare.Read);   // before the checks: what they see is what runs
+                Ready.Checking();
+                if (Signing.VerifyOwnerSigned(got.Path, out why, out definite) && Signing.VerifyInstallerVersion(got.Path, info.Version, running, out why, out definite)) return got;
+            } catch (Exception ex) { why = "couldn't open it (" + ex.Message + ")"; }
+            LastDownloadError = why; LastDownloadDefinite = definite; got.Dispose(); Drop(dir);
             return null;
         }
+        static void Drop(string dir) { try { if (dir != null) Directory.Delete(dir, true); } catch { } }
     }
 
     static class StarStrings {
@@ -1366,20 +1374,19 @@ namespace StarMaster {
         }
         void PageFileSet() {
             if (pfDrop == null) return;
-            if (!Elevate.IsAdmin()) { ShowAlert("Page file", "Setting the page file needs admin rights. Run the one-time Set up (the CPU temperature tile on the Overlay tab asks for it), then try again."); return; }
             int gb = PageFileCfg.ParseLabel(pfDrop.Value);
             string drive = PageFileDrive();
-            string[] lines = PageFileCfg.Build(drive, gb);
             string what = gb <= 0 ? "Let Windows manage the page file size on every drive." : "Set a fixed " + gb + " GB page file on " + drive + " (the only page file).";
-            ShowConfirm("Set page file", what + "\n\nWindows applies it after a restart. Make sure " + drive + " has " + (gb > 0 ? gb + " GB" : "enough space") + " free.", "Set", delegate {
-                try {
-                    using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key, true)) {
-                        if (k == null) throw new Exception("registry key not found");
-                        k.SetValue(PageFileCfg.Value, lines, Microsoft.Win32.RegistryValueKind.MultiString);
-                    }
-                    UpdatePageFile();
-                    ShowAlert("Page file set", "Done - restart Windows to apply it.");
-                } catch (Exception ex) { ShowAlert("Page file", "Couldn't set it: " + ex.Message); }
+            ShowConfirm("Set page file", what + "\n\nWindows applies it after a restart. Make sure " + drive + " has " + (gb > 0 ? gb + " GB" : "enough space") + " free. Windows asks for permission first.", "Set", delegate {
+                string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
+                System.Threading.ThreadPool.QueueUserWorkItem(delegate {
+                    int r = PageFileSetup.Ask(exe, drive, gb);
+                    Dispatcher.BeginInvoke(new Action(delegate {
+                        UpdatePageFile();
+                        if (r == 0) ShowAlert("Page file set", "Done - restart Windows to apply it.");
+                        else ShowAlert("Page file", r == -1 ? "Not changed: the Windows prompt was declined." : "Couldn't set it. Set it in Windows instead: System > About > Advanced system settings > Performance.");
+                    }));
+                });
             });
         }
         void SetShaderBtnEnabled(bool on) {
@@ -1721,41 +1728,22 @@ namespace StarMaster {
             else { FpsMon.Stop(); }
             RefreshStats();
         }
-        // One-time setup: download PawnIO (non-elevated, hash-checked), then ONE UAC prompt for the elevated
-        // helper (StarMaster.exe --elevated-setup), which installs PawnIO silently + registers the admin task.
-        // Then hand over to the elevated instance. Already elevated (e.g. PawnIO was removed) -> do it in-process.
+        // One-time setup: ONE Windows prompt for the elevated run (StarMaster.exe --elevated-setup, see ServiceSetup), which puts the
+        // sensor service in place. We keep running: the tiles pick the service up by themselves.
         void SetupSensors() {
             if (sensorSetupBusy || Seam.Headless) return;
             sensorSetupBusy = true; RefreshStats();
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location;
-            bool admin = Elevate.IsAdmin();
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string pawn = null; int r;
-                if (!Elevate.PawnIoInstalled()) pawn = Elevate.DownloadPawnIo();
-                if (!Elevate.PawnIoInstalled() && pawn == null) r = -2;
-                else r = admin ? Elevate.RunSetup(null, pawn, exe) : Elevate.RunSetupElevated(exe, pawn);
-                if (admin && (r & Elevate.OkPawnIo) != 0) InitCpuSensors();   // reopen now the driver exists
+                int r = Elevate.RunElevated(exe, Elevate.SetupArgs());
                 Dispatcher.BeginInvoke(new Action(delegate {
-                    sensorSetupBusy = false; pawnIoNow = Elevate.PawnIoInstalled();
-                    if (r == -2) ShowAlert("Setup not completed", "StarMaster " + Elevate.LastError + ". Check your connection and click Set up again.");
-                    else if (r == -1) ShowAlert("Setup not completed", "The Windows prompt was declined. Click Set up and choose Yes to try again.");
-                    else if ((r & Elevate.ErrOtherUser) != 0) ShowAlert("Needs an administrator account", "Windows elevated a different account, so the setup can't apply to yours. Sign in with an administrator account and run the setup there.");
-                    else if ((r & Elevate.ErrPawnIo) != 0) ShowAlert("Setup not completed", "The PawnIO sensor driver didn't install. Try Set up again; if it keeps failing, install PawnIO from pawnio.eu.");
-                    else if ((r & Elevate.ErrTask) != 0) ShowAlert("Setup partly done", "PawnIO is installed, but StarMaster couldn't register its admin start task, so it can't read the sensors without running as administrator. Try Set up again.");
-                    else if (!admin) { HandOverToElevated(); return; }
+                    sensorSetupBusy = false;
+                    string[] t = ServiceSetup.Explain(r);
+                    if (t != null) ShowAlert(t[0], t[1]);
+                    if (screenOn && !SecondScreen.Running) ScreenApply();   // it may listen now
                     RefreshStats();
                 }));
             });
-        }
-        // swap this (non-elevated) instance for the elevated one: start the task, then quit. The new instance waits
-        // for our single-instance mutex to be released ("handover" in the hop file).
-        void HandOverToElevated() {
-            string dir = Path.GetDirectoryName(System.Reflection.Assembly.GetExecutingAssembly().Location);
-            Elevate.WriteHop(dir, "handover" + (IsVisible ? "" : " --minimized"));
-            if (!Elevate.RunTask()) { ShowAlert("Almost done", "Setup finished. Quit StarMaster from the tray and start it again to switch on CPU temperature and FPS."); return; }
-            exiting = true;
-            if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
-            System.Windows.Application.Current.Shutdown();
         }
         // re-run the tiles from the last sample right away (a status change between 1 s ticks)
         SysMon.Sample lastSmp; int lastLhmW = -1;
@@ -1918,7 +1906,7 @@ namespace StarMaster {
             bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
             Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = 9.5 } };
-            openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); System.Diagnostics.Process.Start("explorer.exe", "\"" + BackupOps.BackupsRoot + "\""); } catch { } };
+            openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); OpenLink(BackupOps.BackupsRoot); } catch { } };
             DockPanel.SetDock(openFld, Dock.Right); rb.Children.Add(openFld); body.Children.Add(rb);
             bkChips = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; body.Children.Add(bkChips);
             RefreshChannels();
@@ -2399,7 +2387,7 @@ namespace StarMaster {
             updating = true;
             ShowUpdateStatus("Updating to " + info.Tag + " - downloading...");
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
-                string p = Updater.DownloadInstaller(info, CurrentVer);
+                Updater.Ready p = Updater.DownloadInstaller(info, CurrentVer);
                 Dispatcher.BeginInvoke(new Action(delegate {
                     if (p == null && Updater.LastDownloadError.Length > 0) {
                         // downloaded but failed the signature check: never run it and don't send the user to the Releases
@@ -2411,15 +2399,14 @@ namespace StarMaster {
                         return;
                     }
                     if (p == null) { updating = false; ShowUpdateStatus("Update download failed - opening the Releases page"); OpenPage(info); return; }
-                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here);
-                    // elevated it sits in the admin-only updates folder, so it can't have been swapped since
+                    // p was verified on the worker thread (WinVerifyTrust can block on the network, so never here) and is held open since
                     ShowUpdateStatus("Updating to " + info.Tag + " - installing...");
                     try {
                         exiting = true;
                         if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }   // release before the installer replaces us
-                        System.Diagnostics.Process.Start(p, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS /SMPID=" + System.Diagnostics.Process.GetCurrentProcess().Id);   // v113: the installer waits for this process to exit before copying (it used to race us and leave the old exe in place)
+                        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(p.Path, "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /FORCECLOSEAPPLICATIONS /SMPID=" + System.Diagnostics.Process.GetCurrentProcess().Id) { UseShellExecute = false });   // v113: the installer waits for this process to exit before copying (it used to race us and leave the old exe in place)
                         System.Windows.Application.Current.Shutdown();
-                    } catch { exiting = false; updating = false; ShowUpdateStatus("Update failed - opening the Releases page"); OpenPage(info); }
+                    } catch { p.Dispose(); exiting = false; updating = false; ShowUpdateStatus("Update failed - opening the Releases page"); OpenPage(info); }
                 }));
             });
         }
@@ -2826,6 +2813,51 @@ namespace StarMaster {
         [DllImport("user32.dll", EntryPoint = "SetWindowLongW")] static extern int SetWindowLong(IntPtr h, int n, int v);
     }
 
+    // The part of the start that is about rights (see Elevate.Decide): true = go on and show the app, false = quit, another copy takes
+    // over. Someone always ends up running: a copy only quits once it has seen the next one, and otherwise carries on itself.
+    static class Elevated {
+        internal static Func<bool> Take = App.TakeMutex, Running = App.SomeoneRunning; internal static Action Free = App.FreeMutex;   // seams for TestsApp.cs
+        internal static Func<string, string, int> Install = ServiceSetup.RunInstall;
+        internal static int TaskMs = 30000;
+        internal static bool Continue(Elevate.Start what, string exe, bool minimized) {
+            string dir = Path.GetDirectoryName(exe);
+            if (what == Elevate.Start.Run || Running()) return true;   // running already: the normal way on shows that copy and quits
+            if (what == Elevate.Start.AskTask) {
+                Elevate.WriteHop(dir, minimized ? "--minimized" : "");
+                if (Elevate.RunTask() && Elevate.HopTaken(dir, TaskMs)) return false;
+                Elevate.ReadHop(dir);   // (clears the file)
+                return true;
+            }
+            // Holding the app's mutex keeps a second start (Start with Windows and a click, say) from doing the same thing at once
+            if (!Take()) return true;
+            if (what == Elevate.Start.Move) Install(null, dir);   // what it couldn't do shows on the tiles, which then offer Set up
+            Free();
+            // no use when Windows has only one set of rights for this user
+            if (!Elevate.CanDropNow()) return true;
+            return !Elevate.StartNormal(exe, Elevate.MovedArg + (minimized ? " --minimized" : ""), Running);
+        }
+    }
+
+    // Windows' page file setting is machine-wide, so it is written by a separate elevated run of this exe (one Windows prompt). That
+    // run takes a drive letter and one of our own sizes, and nothing else.
+    static class PageFileSetup {
+        internal static Func<string, bool> Fixed = delegate (string drive) { return new DriveInfo(drive).DriveType == DriveType.Fixed; };
+        internal static Action<string[]> Write = delegate (string[] lines) {
+            using (Microsoft.Win32.RegistryKey k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(PageFileCfg.Key, true)) k.SetValue(PageFileCfg.Value, lines, Microsoft.Win32.RegistryValueKind.MultiString);
+        };
+        public static int Ask(string exe, string drive, int gb) { return Elevate.RunElevated(exe, Elevate.PageFileArg + " " + drive.Substring(0, 1).ToUpperInvariant() + " " + gb); }
+        // 0 = done, 2 = not something we ask for, 3 = Windows said no
+        public static int Run(string drive, string gb) {
+            try {
+                int size = gb == "0" ? 0 : -1;
+                foreach (int s in PageFileCfg.SizesGb) if (gb == s.ToString(System.Globalization.CultureInfo.InvariantCulture)) size = s;
+                if (size < 0 || drive.Length != 1 || drive[0] < 'A' || drive[0] > 'Z' || !Fixed(drive + ":")) return 2;
+                Write(PageFileCfg.Build(drive + ":", size));
+                return 0;
+            } catch { return 3; }
+        }
+    }
+
     public class App {
         // single-instance plumbing (shared by the installed and portable builds, per-user)
         public const string MutexName = "StarMaster.SingleInstance.v1";
@@ -2834,6 +2866,17 @@ namespace StarMaster {
         // tray when it's present (unless it's a true first run - no config yet - which always shows)
         public static bool MinimizedArg;
         static System.Threading.Mutex mtx;
+        internal static bool TakeMutex() {
+            bool first = false;
+            try { mtx = new System.Threading.Mutex(true, MutexName, out first); } catch (UnauthorizedAccessException) { }   // an elevated copy has it
+            if (!first && mtx != null) { mtx.Dispose(); mtx = null; }
+            return first;
+        }
+        internal static void FreeMutex() { if (mtx != null) { mtx.ReleaseMutex(); mtx.Dispose(); mtx = null; } }
+        internal static bool SomeoneRunning() {
+            System.Threading.Mutex m;
+            try { if (!System.Threading.Mutex.TryOpenExisting(MutexName, out m)) return false; m.Dispose(); return true; } catch (UnauthorizedAccessException) { return true; }
+        }
         [STAThread]
         static void Main(string[] args) {
             // Per-monitor DPI (v72) - MUST be the first thing we do: WPF caches this switch the moment it
@@ -2845,42 +2888,31 @@ namespace StarMaster {
             try { AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false); } catch { }
             HookLibResolve();
             string exe = System.Reflection.Assembly.GetExecutingAssembly().Location, exeDir = Path.GetDirectoryName(exe);
-            // the elevated half of the one-time sensor setup (v93): no UI, no single-instance mutex - just do it and exit
-            if (args.Length >= 2 && args[0] == Elevate.SetupArg) { Environment.ExitCode = Elevate.RunSetup(args[1], args.Length >= 3 ? args[2] : null, exe); return; }
-            bool viaTask = false, handover = false;
+            // the elevated runs we ask for ourselves: no UI, no single-instance mutex - just do it and exit
+            if (args.Length > 0 && args[0].StartsWith("--elevated-", StringComparison.Ordinal)) {
+                Environment.ExitCode = args[0] == Elevate.SetupArg && args.Length == 2 ? ServiceSetup.RunInstall(args[1], exeDir)
+                    : args[0] == Elevate.PageFileArg && args.Length == 3 ? PageFileSetup.Run(args[1], args[2]) : 2;
+                return;
+            }
+            bool viaTask = false, moved = false, admin = Elevate.IsAdmin();
             foreach (string a in args) {
                 if (string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) MinimizedArg = true;
                 else if (a == Elevate.ViaTaskArg) viaTask = true;
+                else if (a == Elevate.MovedArg) moved = true;
             }
-            if (viaTask) {   // started by the admin task: our real arguments came via the hop file
-                foreach (string a in Elevate.ReadHop(exeDir).Split(' ')) {
-                    if (string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase)) MinimizedArg = true;
-                    else if (a == "handover") handover = true;
-                }
-            } else if (!Elevate.IsAdmin() && MainWindow.RunningFromInstallDir()) {
-                // The hop (v93): once the setup has registered the admin task, every normal launch of the installed
-                // copy (Start menu, Start-with-Windows, the updater's relaunch) just runs the task - which starts
-                // StarMaster elevated with no UAC prompt - and exits. No task yet -> carry on unelevated.
-                Elevate.WriteHop(exeDir, MinimizedArg ? "--minimized" : "");
-                if (Elevate.RunTask()) return;
-                Elevate.ReadHop(exeDir);   // (clears the file)
-            }
-            // sweep installers left in %TEMP% by earlier auto-updates (the one that just ran us may
-            // still be executing - its delete fails quietly and succeeds on the launch after)
-            try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
-            try { if (Updater.UpdateDir() != Path.GetTempPath()) foreach (string f in Directory.GetFiles(Updater.UpdateDir(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }
-            bool createdNew;
-            mtx = new System.Threading.Mutex(true, MutexName, out createdNew);
-            // handing over from the unelevated copy that ran the setup: it quits right after starting us, so wait for it
-            if (!createdNew && handover) {
-                try { createdNew = mtx.WaitOne(15000); } catch (System.Threading.AbandonedMutexException) { createdNew = true; }
-            }
+            if (viaTask && Array.IndexOf(Elevate.ReadHop(exeDir).Split(' '), "--minimized") >= 0) MinimizedArg = true;   // started by the old admin task: our real arguments came via the hop file
+            if (!Elevated.Continue(Elevate.Decide(admin, admin && Elevate.CanDrop(), MainWindow.RunningFromInstallDir(), Elevate.TaskExists(), viaTask, moved), exe, MinimizedArg)) return;
+            bool createdNew = TakeMutex();
             if (!createdNew) {                                  // already running
                 // A --minimized launch means "start in the background" - it must never pull the live instance
                 // to the foreground. On boot the Start-with-Windows Run key can fire alongside a Windows
                 // "restart apps" relaunch; only a deliberate re-run (no --minimized) should surface the window.
                 if (!MinimizedArg) { try { System.Threading.EventWaitHandle.OpenExisting(ActivateEvent).Set(); } catch { } }
                 return;
+            }
+            if (!Elevate.CanDrop()) {   // not in the rare copy that had to stay elevated: any program can turn a folder in these into a link to another one
+                Updater.Sweep();
+                try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }   // where v228 and older put them
             }
             System.Windows.Application app = new System.Windows.Application();
             app.Run(new MainWindow());

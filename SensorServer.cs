@@ -193,7 +193,7 @@ namespace StarMaster {
         // One free instance stays open the whole time, so while the service runs nobody else can create the pipe
         void Serve(ref bool working) {
             int next = Environment.TickCount, left = next;
-            listen = Create(name, Access(WindowsIdentity.GetCurrent().User), true); connect = listen.BeginWaitForConnection(null, null);
+            listen = Create(name, Access(WindowsIdentity.GetCurrent().User), true); connect = Wait();
             while (true) {
                 int wait = working ? Math.Max(0, unchecked(next - Environment.TickCount)) : Timeout.Infinite;
                 int w = WaitHandle.WaitAny(new WaitHandle[] { quit, connect.AsyncWaitHandle }, wait);
@@ -208,6 +208,12 @@ namespace StarMaster {
                 if (clients.Count == 0 && unchecked(now - left) >= LingerMs) { working = false; stop(); }
             }
         }
+        // A listener that connects and leaves again before we wait makes the wait fail: free the instance and wait again
+        IAsyncResult Wait() {
+            while (true) {
+                try { return listen.BeginWaitForConnection(null, null); } catch (IOException) { if (quit.WaitOne(20)) throw; DisconnectNamedPipe(listen.SafePipeHandle); }
+            }
+        }
         void Accept() {
             NamedPipeServerStream more = null;
             try {
@@ -216,14 +222,14 @@ namespace StarMaster {
             } catch (IOException) { } catch (Win32Exception) { }
             if (more != null) {
                 Client c = new Client { Pipe = listen }; listen = more;
-                connect = listen.BeginWaitForConnection(null, null);
+                connect = Wait();
                 if (Send(c, Encoding.UTF8.GetBytes("v " + ServiceInfo.Protocol + "\n"))) clients.Add(c); else c.Pipe.Dispose();
                 return;
             }
             // full, or it left again: hang up and wait on the same instance, not faster than a few times a second
             quit.WaitOne(200);
             try { listen.Disconnect(); } catch (InvalidOperationException) { } catch (IOException) { }
-            connect = listen.BeginWaitForConnection(null, null);
+            connect = Wait();
         }
         // Never waits. A listener that doesn't read misses blocks, and after 5 seconds is cut off.
         static bool Send(Client c, byte[] b) {
@@ -261,6 +267,7 @@ namespace StarMaster {
                 return new NamedPipeServerStream(PipeDirection.Out, true, false, h);
             } finally { pin.Free(); }
         }
+        [DllImport("kernel32.dll", SetLastError = true)] [DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern bool DisconnectNamedPipe(SafePipeHandle pipe);
         [StructLayout(LayoutKind.Sequential)] struct SecurityAttributes { public int Length; public IntPtr Descriptor; public int Inherit; }
         [DllImport("kernel32.dll", EntryPoint = "CreateNamedPipeW", CharSet = CharSet.Unicode, SetLastError = true)] [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         static extern SafePipeHandle CreateNamedPipe(string name, int open, int mode, int max, int outSize, int inSize, int timeout, ref SecurityAttributes sa);

@@ -506,8 +506,8 @@ namespace StarMaster {
             return dir;
         }
         static readonly object namesLock = new object(); static string namesPath; static DateTime namesStamp; static Dictionary<string, string> namesMap;
-        string ScreenNames(string q) {
-            Dictionary<string, string> map = null;
+        // the names in the running game's own text file (there is one when StarStrings is installed), else null
+        Dictionary<string, string> NamesMap() {
             try {
                 string dir = ScreenDir();
                 string f = dir == null ? null : Path.Combine(dir, @"data\Localization\english\global.ini");
@@ -515,10 +515,14 @@ namespace StarMaster {
                     DateTime t = File.GetLastWriteTimeUtc(f);
                     lock (namesLock) {
                         if (namesMap == null || namesPath != f || namesStamp != t) { namesMap = ItemNames.Parse(File.ReadAllText(f)); namesPath = f; namesStamp = t; }
-                        map = namesMap;
+                        return namesMap;
                     }
                 }
             } catch { }
+            return null;
+        }
+        string ScreenNames(string q) {
+            Dictionary<string, string> map = NamesMap();
             System.Text.StringBuilder sb = new System.Text.StringBuilder("{");
             int n = 0;
             foreach (string part in q.Split(',')) {

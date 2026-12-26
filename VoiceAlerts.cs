@@ -1,1058 +1,718 @@
+// Voice alerts: the rules and the scheduling. Pure: no Windows calls and no clock, time is always passed in.
+// Everything in a frame comes from the game and is untrusted: read it only through Num / Word / Bool / Sub.
 using System;
 using System.Collections.Generic;
-using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 
-namespace StarMaster {
-    // v146: spoken cockpit alerts, ported from SC Betty by TurboSock (https://github.com/TurboSock/sc-betty).
-    // SC Betty's code is MIT licensed (Copyright (c) 2026 TurboSock); its voice clips and tones (voice\) are CC BY 4.0,
-    // credit "TurboSock / SC Betty". See THIRD-PARTY.txt. This file is a line-by-line C# port of SC Betty 1.0's
-    // betty/state.py, filters.py, signals.py, ship_voice.py, weapons.py, ships.py, rules.py and engine.py, with every
-    // number from its settings.toml, field_map.toml and ship_classes.toml. Keep it close to the original so their
-    // later fixes can be carried over: the comments name the Python each part comes from.
-    // UI-free (compiled into the tests); the sound output lives in VoiceAudio.cs.
-
-    // ---------------------------------------------------------------- field_map.toml
-    public class VField {
-        public string Name; public string[] Path; public char Kind;   // b bool, n number, e enum, s string, l list, m message
-        public object Default; public string[] Enum; public string Prefix; public double InvalidAbove = double.NaN; public bool Optional;
+namespace StarMaster
+{
+    public class VoiceAlert
+    {
+        public string Id, Label, Group;
+        public string[] TestClips;
+        public bool Urgent;
+        internal double Steady, Again;   // seconds; Again = Once: not again until it has been clear for a while
+        internal bool Event;             // happens once, is not a condition that holds
     }
 
-    public static class VFields {
-        public static readonly string[] Ann = { "UNSPECIFIED", "NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON" };
-        public static readonly string[] Dep = { "UNSPECIFIED", "RETRACTED", "DEPLOYING", "DEPLOYED", "RETRACTING" };
-        public static readonly string[] VType = { "UNSPECIFIED", "SPACESHIP", "GROUND", "GRAVLEV", "BOAT" };
-        public static readonly string[] Loco = { "UNSPECIFIED", "ON_FOOT", "EVA", "SEATED" };
-        public static readonly string[] Role = { "UNSPECIFIED", "PILOT", "GUNNER", "CREW" };
-        public static readonly string[] Cm = { "UNSPECIFIED", "DECOY", "NOISE" };
-        public static readonly List<VField> All = new List<VField>();
-        public static readonly Dictionary<string, VField> ByName = new Dictionary<string, VField>();
-        static void F(string name, string path, char kind, object def, string[] en, string prefix, double invalid, bool optional) {
-            VField f = new VField { Name = name, Path = path.Split('.'), Kind = kind, Default = def, Enum = en, Prefix = prefix, InvalidAbove = invalid, Optional = optional };
-            All.Add(f); ByName[name] = f;
-        }
-        static VFields() {
-            double N = double.NaN;
-            const string DS = "VEHICLE_COMPONENT_DEPLOYMENT_STATE_", AS = "ANNUNCIATOR_STATE_";
-            F("ship_model", "vehicle.state.class_name", 's', "", null, null, N, false);
-            F("vehicle_type", "vehicle.state.type", 'e', "VEHICLE_TYPE_UNSPECIFIED", VType, "VEHICLE_TYPE_", N, false);
-            F("locomotion", "actor.state.locomotion", 'e', "ACTOR_LOCOMOTION_STATE_UNSPECIFIED", Loco, "ACTOR_LOCOMOTION_STATE_", N, false);
-            F("crew_role", "actor.state.crew_role", 'e', "ACTOR_CREW_ROLE_UNSPECIFIED", Role, "ACTOR_CREW_ROLE_", N, false);
-            F("coupled", "vehicle.state.flight.settings.ifcs_coupled.enabled", 'b', false, null, null, N, false);
-            F("engines_on", "vehicle.state.power.engines", 'b', false, null, null, N, false);
-            F("hydrogen_fuel", "vehicle.state.flight.instruments.hydrogen_fuel", 'n', 0.0, null, null, N, false);
-            F("quantum_fuel", "vehicle.state.flight.instruments.quantum_fuel", 'n', 0.0, null, null, N, false);
-            F("boost_reserves", "vehicle.state.flight.instruments.boost.reserves", 'n', 0.0, null, null, N, false);
-            F("boost_critical", "vehicle.state.flight.instruments.boost.critical", 'b', false, null, null, N, false);
-            F("countermeasures", "weapons.countermeasures", 'l', new List<object>(), null, null, N, false);
-            F("vtol", "vehicle.state.flight.state.vtol", 'e', DS + "UNSPECIFIED", Dep, DS, N, false);
-            F("transformation", "vehicle.state.flight.state.transformation", 'e', DS + "UNSPECIFIED", Dep, DS, N, true);
-            F("weapon_list", "weapons.weapons", 'l', new List<object>(), null, null, N, false);
-            F("thr_light", "vehicle.state.annunciators.thr", 'e', AS + "UNSPECIFIED", Ann, AS, N, false);
-            F("qdrv_light", "vehicle.state.annunciators.qdrv", 'e', AS + "UNSPECIFIED", Ann, AS, N, false);
-            F("power_state", "vehicle.state.power", 'm', new Dictionary<string, object>(), null, null, N, false);
-            F("atmospheric_density", "vehicle.state.flight.instruments.atmospheric_density", 'n', 0.0, null, null, N, false);
-            F("radar_altitude", "vehicle.state.flight.instruments.radar_altitude", 'n', 0.0, null, null, 1e30, false);
-            F("altitude", "vehicle.state.flight.instruments.altitude", 'n', 0.0, null, null, 1e30, false);
-            F("vertical_speed", "vehicle.state.flight.instruments.vertical_speed_indicator", 'n', 0.0, null, null, N, false);
-            F("speed", "vehicle.state.flight.instruments.speed", 'n', 0.0, null, null, N, false);
-            F("gear", "vehicle.state.flight.state.gear", 'e', DS + "UNSPECIFIED", Dep, DS, N, false);
-            F("is_landed", "vehicle.state.flight.state.is_landed", 'b', false, null, null, N, false);
-            F("prox_light", "vehicle.state.annunciators.prox", 'e', AS + "UNSPECIFIED", Ann, AS, N, false);
-            F("missile_light", "vehicle.state.annunciators.misl", 'e', AS + "UNSPECIFIED", Ann, AS, N, false);
-            F("hit_light", "vehicle.state.annunciators.hit", 'e', AS + "UNSPECIFIED", Ann, AS, N, false);
-            F("gsafe_on", "vehicle.state.flight.settings.ifcs_g_safe.enabled", 'b', true, null, null, N, true);
-            F("gsafe_active", "vehicle.state.flight.settings.ifcs_g_safe.active", 'b', true, null, null, N, true);
-            F("esp_on", "vehicle.state.flight.settings.ifcs_esp.enabled", 'b', true, null, null, N, true);
-            F("esp_active", "vehicle.state.flight.settings.ifcs_esp.active", 'b', true, null, null, N, true);
-        }
-        // An enum as SC Betty sees it: the name without its prefix. Accepts the number StarMaster's decoder gives
-        // and the full name a JSON recording holds.
-        public static string EnumName(object v, string[] names, string prefix) {
-            string s = v as string;
-            if (s != null) return prefix != null && s.StartsWith(prefix, StringComparison.Ordinal) ? s.Substring(prefix.Length) : s;
-            if (v is long || v is int || v is double) {
-                long i = Convert.ToInt64(v);
-                return names != null && i >= 0 && i < names.Length ? names[i] : i.ToString(CultureInfo.InvariantCulture);
-            }
-            return v == null ? null : v.ToString();
-        }
-        public static bool IsNum(object v) { return v is double || v is long || v is int || v is float || v is decimal; }
+    // One name per row of VoiceRules.All, in the same order (the tests check it).
+    enum V
+    {
+        pull_up, terrain, missile, launch_noise, @lock, engines_critical, hit, sink_rate, too_low_gear, surfaces, proximity,
+        weapon_down, engine_damage, decoys_out, noise_out, decoys_low, noise_low, bingo_fuel, quantum_low, boost_low, boost_ready,
+        systems, quantum_ready, quantum_jump, quantum_arrived, quantum_off, decoupled, coupled, takeoff, touchdown,
+        gear_up, gear_down, vtol_on, vtol_off, wings_out, wings_in, atmo_enter, atmo_leave
     }
 
-    // ---------------------------------------------------------------- filters.py
-    public class SpikeFilter {
-        readonly int window; readonly double maxJumpPct, minJumpM, acceptAfter;
-        readonly List<double> history = new List<double>();
-        List<double> candidate = new List<double>();
-        double? candidateSince;
-        public double? Value;
-        public int Rejected;
-        public SpikeFilter(int windowFrames, double maxJumpPercent, double minJumpM, double acceptAfterS) {
-            window = windowFrames; maxJumpPct = maxJumpPercent; this.minJumpM = minJumpM; acceptAfter = acceptAfterS;
-        }
-        static double Median(List<double> l) {
-            List<double> s = new List<double>(l); s.Sort(); int n = s.Count;
-            return n % 2 == 1 ? s[n / 2] : (s[n / 2 - 1] + s[n / 2]) / 2.0;
-        }
-        bool IsJump(double v, double r) { double d = Math.Abs(v - r); return d > minJumpM && d / Math.Max(Math.Abs(r), 1.0) * 100 > maxJumpPct; }
-        public double? Update(double? value, double t) {
-            if (value == null) { history.Clear(); candidate = new List<double>(); candidateSince = null; Value = null; return null; }
-            double v = value.Value;
-            if (history.Count == 0) return Accept(v);
-            if (!IsJump(v, Median(history))) return Accept(v);
-            if (candidate.Count > 0 && !IsJump(v, Median(candidate))) candidate.Add(v);
-            else { candidate = new List<double> { v }; candidateSince = t; }
-            if (t - candidateSince.Value >= acceptAfter) {
-                history.Clear();
-                for (int i = Math.Max(0, candidate.Count - window); i < candidate.Count; i++) history.Add(candidate[i]);
-                candidate = new List<double>(); candidateSince = null; Value = v; return v;
-            }
-            Rejected++;
-            return Value;
-        }
-        double? Accept(double v) {
-            history.Add(v); while (history.Count > window) history.RemoveAt(0);
-            candidate = new List<double>(); candidateSince = null; Value = v; return v;
-        }
-    }
+    public static class VoiceRules
+    {
+        internal const double Once = double.PositiveInfinity;
+        const string G = "Ground", C = "Combat", F = "Fuel & atmosphere", S = "Ship voice", L = "Flight";
 
-    // ---------------------------------------------------------------- state.py
-    public class VGameState {
-        static readonly object MISSING = new object();
-        public double StaleAfter = 2.0, MissingAfter = 30.0;
-        // true = live data from StarMaster's decoder, which (like protobuf) leaves out zeros / false. SC Betty decodes with
-        // always_print_fields_with_no_presence, so a scalar inside a received message is always there for it: we treat a
-        // missing scalar as its zero value. false = SC Betty's recording semantics (the field map's default), for the tests.
-        public bool ProtoZeros;
-        readonly Dictionary<string, Dictionary<string, object>> sections = new Dictionary<string, Dictionary<string, object>>();
-        readonly Dictionary<string, double> sectionTime = new Dictionary<string, double>();
-        readonly Dictionary<string, double> sectionFirst = new Dictionary<string, double>();
-        readonly HashSet<string> seen = new HashSet<string>();
-        public readonly HashSet<string> Disabled = new HashSet<string>();
-        readonly Dictionary<string, SpikeFilter> filters = new Dictionary<string, SpikeFilter>();
-        public readonly VSignals Signals;
-        public readonly WeaponVoice WeaponVoice;
-        public double Now;
-
-        public VGameState(Dictionary<string, string> wingGuns, List<KeyValuePair<string, string>> weaponNames) {
-            filters["radar_altitude"] = new SpikeFilter(5, 50, 20, 0.5);   // settings.toml [spike_filter]
-            Signals = new VSignals(wingGuns);
-            WeaponVoice = new WeaponVoice(weaponNames);
-        }
-
-        public void Update(Dictionary<string, object> frame, double t) {
-            Now = t;
-            foreach (KeyValuePair<string, object> kv in frame) {
-                if (kv.Key == "t" || kv.Key == "_meta" || kv.Key == "events") continue;
-                Dictionary<string, object> d = kv.Value as Dictionary<string, object>;
-                if (d == null) continue;
-                sections[kv.Key] = d; sectionTime[kv.Key] = t;
-                if (!sectionFirst.ContainsKey(kv.Key)) sectionFirst[kv.Key] = t;
-            }
-            foreach (KeyValuePair<string, SpikeFilter> f in filters)
-                if (frame.ContainsKey(VFields.ByName[f.Key].Path[0])) f.Value.Update(Num(f.Key), t);
-            Signals.Update(this, t);
-            TrackAvailability();
-        }
-        public void Tick(double t) { Now = Math.Max(Now, t); TrackAvailability(); }
-
-        public object Get(string name) {
-            if (Disabled.Contains(name)) return null;
-            VField f; if (!VFields.ByName.TryGetValue(name, out f)) return null;
-            object v = Raw(f);
-            if (v == MISSING || v == null) return null;
-            return Clean(v, f);
-        }
-        public double? Num(string name) { object v = Get(name); return v != null && VFields.IsNum(v) ? (double?)Convert.ToDouble(v, CultureInfo.InvariantCulture) : null; }
-        public bool? Bool(string name) { object v = Get(name); return v is bool ? (bool?)(bool)v : null; }
-        public string Str(string name) { return Get(name) as string; }
-        public double? Filtered(string name) {
-            double? raw = Num(name); SpikeFilter f;
-            if (raw == null || !filters.TryGetValue(name, out f)) return raw;
-            return f.Value;
-        }
-        public bool Has(string dotted) {
-            string[] parts = dotted.Split('.');
-            Dictionary<string, object> node;
-            if (!sections.TryGetValue(parts[0], out node) || Now - sectionTime[parts[0]] > StaleAfter) return false;
-            object cur = node;
-            for (int i = 1; i < parts.Length; i++) {
-                Dictionary<string, object> d = cur as Dictionary<string, object>; object nx;
-                if (d == null || !d.TryGetValue(parts[i], out nx)) return false;
-                cur = nx;
-            }
-            return true;
-        }
-        public bool Available(string name) { return VFields.ByName.ContainsKey(name) && !Disabled.Contains(name); }
-
-        object Zero(VField f) {
-            switch (f.Kind) {
-                case 'b': return false;
-                case 'n': return 0.0;
-                case 'e': return (long)0;
-                case 's': return "";
-                case 'l': return new List<object>();
-                default: return f.Default;   // a message: no presence-free zero, SC Betty uses the field map default
-            }
-        }
-        object Raw(VField f) {
-            Dictionary<string, object> data;
-            if (!sections.TryGetValue(f.Path[0], out data)) return MISSING;
-            if (Now - sectionTime[f.Path[0]] > StaleAfter) return MISSING;
-            object node = data;
-            for (int i = 1; i < f.Path.Length; i++) {
-                Dictionary<string, object> d = node as Dictionary<string, object>;
-                if (d == null) return MISSING;
-                object nx;
-                if (!d.TryGetValue(f.Path[i], out nx)) {
-                    if (i != f.Path.Length - 1) return MISSING;
-                    return ProtoZeros ? Zero(f) : f.Default;
-                }
-                node = nx;
-            }
-            return node;
-        }
-        bool Explicit(VField f) {
-            Dictionary<string, object> data;
-            if (!sections.TryGetValue(f.Path[0], out data)) return false;
-            object node = data;
-            for (int i = 1; i < f.Path.Length; i++) {
-                Dictionary<string, object> d = node as Dictionary<string, object>;
-                object nx;
-                if (d == null) return false;
-                if (!d.TryGetValue(f.Path[i], out nx)) return ProtoZeros && i == f.Path.Length - 1 && f.Kind != 'm';
-                node = nx;
-            }
-            return true;
-        }
-        void TrackAvailability() {
-            foreach (VField f in VFields.All) {
-                if (f.Optional) continue;
-                if (!seen.Contains(f.Name) && Explicit(f)) { seen.Add(f.Name); Disabled.Remove(f.Name); continue; }
-                if (seen.Contains(f.Name) || Disabled.Contains(f.Name)) continue;
-                double first;
-                if (sectionFirst.TryGetValue(f.Path[0], out first) && Now - first > MissingAfter) Disabled.Add(f.Name);
-            }
-        }
-        static object Clean(object v, VField f) {
-            if (f.Kind == 'e') return VFields.EnumName(v, f.Enum, f.Prefix);
-            if (f.Kind == 's' && v is string && f.Prefix != null && ((string)v).StartsWith(f.Prefix, StringComparison.Ordinal)) return ((string)v).Substring(f.Prefix.Length);
-            if (VFields.IsNum(v) && !double.IsNaN(f.InvalidAbove) && Convert.ToDouble(v, CultureInfo.InvariantCulture) > f.InvalidAbove) return null;
-            return v;
-        }
-    }
-
-    // ---------------------------------------------------------------- small helpers for the ported dict lookups
-    static class VD {
-        public static object G(Dictionary<string, object> d, string k) { object v; return d != null && d.TryGetValue(k, out v) ? v : null; }
-        public static bool Truthy(object v) {
-            if (v == null) return false;
-            if (v is bool) return (bool)v;
-            if (VFields.IsNum(v)) return Convert.ToDouble(v, CultureInfo.InvariantCulture) != 0;
-            string s = v as string; if (s != null) return s.Length > 0;
-            return true;
-        }
-        public static string S(object v) { return v == null ? "" : v is string ? (string)v : Convert.ToString(v, CultureInfo.InvariantCulture); }
-        public static bool In(string v, params string[] set) { return v != null && Array.IndexOf(set, v) >= 0; }
-    }
-
-    // ---------------------------------------------------------------- weapons.py
-    public class WeaponVoice {
-        readonly List<KeyValuePair<string, string>> names;
-        public WeaponVoice(List<KeyValuePair<string, string>> map) {
-            // longest prefix first; a stable sort keeps the file order for equal lengths (like Python's sorted)
-            names = (map ?? new List<KeyValuePair<string, string>>()).Select(kv => new KeyValuePair<string, string>(kv.Key.ToLowerInvariant(), kv.Value))
-                .OrderBy(kv => -kv.Key.Length).ToList();
-        }
-        public static int? SizeOf(string feedName) {
-            Match m = Regex.Match(feedName, @"_S(\d{1,2})(?:_|$)");
-            return m.Success ? (int?)int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) : null;
-        }
-        public static string ClassOf(string feedName) { return Regex.Replace(feedName, @"_\d{6,}$", ""); }
-        public string NameClip(string feedName) {
-            string cls = ClassOf(feedName).ToLowerInvariant();
-            foreach (KeyValuePair<string, string> kv in names) if (cls.StartsWith(kv.Key, StringComparison.Ordinal)) return kv.Value;
-            return "weapon";
-        }
-        public List<string> Clips(string feedName) {
-            List<string> parts = new List<string>();
-            int? size = SizeOf(feedName);
-            if (size != null) parts.Add("weapons/size_" + size.Value + ".wav");
-            parts.Add("weapons/" + NameClip(feedName) + ".wav");
-            parts.Add("weapons/inop.wav");
-            return parts;
-        }
-    }
-
-    public class GunWatch {
-        public const double InopAfterS = 5.0;
-        const int MaxGuns = 100, MaxName = 128, MaxKept = 200;   // far beyond any ship; what is remembered stays small whatever is sent
-        Dictionary<string, double> since; HashSet<string> inop;
-        public List<string> Queue;
-        public GunWatch() { Reset(); }
-        public void Reset() { since = new Dictionary<string, double>(); inop = new HashSet<string>(); Queue = new List<string>(); }
-        public void Update(object gunsObj, double t, bool settled) {
-            List<object> guns = gunsObj as List<object>;
-            if (guns == null) return;
-            List<Dictionary<string, object>> powered = new List<Dictionary<string, object>>();
-            foreach (object o in guns.Take(MaxGuns)) { Dictionary<string, object> g = o as Dictionary<string, object>; if (g != null && VD.Truthy(VD.G(g, "is_powered"))) powered.Add(g); }
-            int ready = powered.Count(g => VD.Truthy(VD.G(g, "ready_to_fire")));
-            HashSet<string> present = new HashSet<string>();
-            foreach (Dictionary<string, object> g in powered) {
-                string name = VD.S(VD.G(g, "name")); if (name.Length > MaxName) name = name.Substring(0, MaxName);
-                present.Add(name);
-                if (VD.Truthy(VD.G(g, "ready_to_fire"))) { since.Remove(name); inop.Remove(name); continue; }
-                if (!since.ContainsKey(name)) since[name] = t;
-                if (settled && !inop.Contains(name) && t - since[name] >= InopAfterS && ready >= 1) { inop.Add(name); if (Queue.Count < MaxKept) Queue.Add(name); }
-            }
-            foreach (string name in since.Keys.ToList()) if (!present.Contains(name)) since.Remove(name);
-            if (inop.Count > MaxKept) inop.IntersectWith(present);
-        }
-    }
-
-    // ---------------------------------------------------------------- ship_voice.py
-    public class ShipVoice {
-        static readonly string[][] Systems = {   // feed power switch -> clip name (voice\systems\<name>_online.wav)
-            new[] { "powerplants", "power_plant" }, new[] { "engines", "engines" }, new[] { "shield_generators", "shields" },
-            new[] { "weapons", "weapons" }, new[] { "life_support", "life_support" }, new[] { "sensors", "sensors" }, new[] { "coolers", "coolers" } };
-        const double GroupGapS = 0.7, QuantumShieldQuietS = 3.0, JumpMinS = 1.0;
-        const int GroupMin = 3, MaxWaiting = 100;   // callouts still to be spoken
-        static readonly string[] Lit = { "NOMINAL", "MINOR_ON", "MINOR_FLASHING", "MAJOR_ON", "MAJOR_FLASHING" };
-        static readonly string[] Major = { "MAJOR_ON", "MAJOR_FLASHING" };
-
-        Dictionary<string, bool> power;
-        List<Tuple<double, string, bool>> pending;
-        public List<List<string>> Queue;
-        bool? qdrv; double? qdrvChanged, jumpSince;
-        Dictionary<string, double> events;
-        public ShipVoice() { Reset(); }
-        public void Reset() {
-            power = null; pending = new List<Tuple<double, string, bool>>(); Queue = new List<List<string>>();
-            qdrv = null; qdrvChanged = null; jumpSince = null; events = new Dictionary<string, double>();
-        }
-        public bool Event(string name, double now) { double u; return events.TryGetValue(name, out u) && now < u; }
-
-        static bool Jumping(VGameState s) {
-            List<bool> forced = new List<bool>();
-            string[][] pairs = { new[] { "gsafe_on", "gsafe_active" }, new[] { "esp_on", "esp_active" } };
-            foreach (string[] p in pairs)
-                if (s.Bool(p[0]) != false) forced.Add(s.Bool(p[0]) != false && s.Bool(p[1]) == false);
-            if (forced.Count > 0) return forced.All(x => x);
-            return VD.In(s.Str("thr_light"), Major);
-        }
-
-        public void Update(VGameState s, double t, bool settled, double pulseS, bool systemsSettled) {
-            string q = s.Str("qdrv_light");
-            if (q != null) {
-                bool on = VD.In(q, Lit);
-                if (qdrv != null && on != qdrv.Value) { qdrvChanged = t; if (settled) events[on ? "quantum_on" : "quantum_off"] = t + pulseS; }
-                qdrv = on;
-            }
-            if (qdrv == true && Jumping(s)) {
-                if (jumpSince == null) { jumpSince = t; if (settled) events["jump_start"] = t + pulseS; }
-            } else if (jumpSince != null) {
-                if (settled && t - jumpSince.Value >= JumpMinS) events["jump_end"] = t + pulseS;
-                jumpSince = null;
-            }
-            Dictionary<string, object> pw = s.Get("power_state") as Dictionary<string, object>;
-            if (pw != null) {
-                Dictionary<string, bool> now = new Dictionary<string, bool>();
-                foreach (string[] sy in Systems) now[sy[0]] = VD.Truthy(VD.G(pw, sy[0]));
-                if (power != null && systemsSettled)
-                    foreach (string[] sy in Systems) {
-                        if (now[sy[0]] == power[sy[0]]) continue;
-                        if (sy[0] == "shield_generators" && (qdrv == true || (qdrvChanged != null && t - qdrvChanged.Value <= QuantumShieldQuietS))) continue;
-                        if (pending.Count < MaxWaiting) pending.Add(Tuple.Create(t, sy[1], now[sy[0]]));
-                    }
-                power = now;
-            }
-            if (pending.Count > 0 && t - pending[pending.Count - 1].Item1 > GroupGapS) Flush();
-        }
-        void Flush() {
-            List<Tuple<double, string, bool>> group = pending; pending = new List<Tuple<double, string, bool>>();
-            if (Queue.Count >= MaxWaiting) return;
-            HashSet<bool> ons = new HashSet<bool>(group.Select(g => g.Item3));
-            if (group.Count >= GroupMin && ons.Count == 1) {
-                Queue.Add(new List<string> { ons.First() ? "systems/systems_online.wav" : "systems/systems_offline.wav" }); return;
-            }
-            foreach (Tuple<double, string, bool> g in group) Queue.Add(new List<string> { "systems/" + g.Item2 + "_" + (g.Item3 ? "online" : "offline") + ".wav" });
-        }
-    }
-
-    // ---------------------------------------------------------------- signals.py
-    public class VSignals {
-        const double ReadyAfterOffS = 1.0, ReadyPulseS = 3.0, CoupledHoldS = 1.0, SettleS = 3.0, SystemsSettleS = 1.0, PulseS = 3.0;
-        const double AtmSteadyS = 2.0, AtmMinDensity = 0.0005, PlanetRecentS = 60.0, BrakeWindowS = 0.7;
-        static readonly string[] Minor = { "MINOR_ON", "MINOR_FLASHING" }, Major = { "MAJOR_ON", "MAJOR_FLASHING" };
-        static readonly string[] OnStates = { "DEPLOYING", "DEPLOYED" }, OffStates = { "RETRACTING", "RETRACTED" };
-
-        public string Ship;
-        readonly Dictionary<string, string> wingGuns = new Dictionary<string, string>();
-        public readonly GunWatch Guns = new GunWatch();
-        public readonly ShipVoice Voice = new ShipVoice();
-
-        public bool H2Armed, QtArmed; bool boostWasLow; public double BoostReadyUntil; double? critOffSince;
-        public Dictionary<string, int[]> Cm;   // "DECOY" / "NOISE" -> {amount, most seen in this ship}
-        bool? coupledLast; Tuple<bool, double> coupledCand;
-        double? shipSince; string vtol; public string Wings; Dictionary<string, double> events;
-        List<double[]> vsHist; public double DescentBraking; string gear; bool? landed; bool? inAtmo; Tuple<bool, double> atmoCandidate;
-        public bool ThrMinorSeen; double? lastPlanetT; public double? ThrMajorSince;
-
-        public VSignals(Dictionary<string, string> wing) {
-            if (wing != null) foreach (KeyValuePair<string, string> kv in wing) wingGuns[kv.Key.ToLowerInvariant()] = kv.Value;
-            Reset();
-        }
-        public void Reset() {
-            H2Armed = false; QtArmed = false; boostWasLow = false; BoostReadyUntil = 0.0; critOffSince = null;
-            Cm = new Dictionary<string, int[]>(); coupledLast = null; coupledCand = null; shipSince = null;
-            vtol = null; Wings = null; events = new Dictionary<string, double>(); vsHist = new List<double[]>(); DescentBraking = 0.0;
-            gear = null; landed = null; inAtmo = null; atmoCandidate = null; ThrMinorSeen = false; lastPlanetT = null; ThrMajorSince = null;
-            Guns.Reset(); Voice.Reset();
-        }
-        public bool Event(string name, double now) { double u; return events.TryGetValue(name, out u) && now < u; }
-
-        public void Update(VGameState s, double t) {
-            string ship = s.Str("ship_model"); if (ship == "") ship = null;
-            if (ship != Ship || shipSince == null) {
-                if (ship != Ship) Reset();
-                Ship = ship; shipSince = t;
-            }
-            bool settled = shipSince != null && t - shipSince.Value >= SettleS;
-            VtolAndWings(s, t, settled);
-            Braking(s, t);
-            Guns.Update(s.Get("weapon_list"), t, settled);
-            bool systemsSettled = shipSince != null && t - shipSince.Value >= SystemsSettleS;
-            Voice.Update(s, t, settled, PulseS, systemsSettled);
-            GearAtmoDrives(s, t, settled);
-            bool? coupled = s.Bool("coupled");
-            if (coupled != null) {
-                if (coupledLast == null) coupledLast = coupled;
-                else if (coupled == coupledLast) coupledCand = null;
-                else if (coupledCand == null || coupledCand.Item1 != coupled.Value) coupledCand = Tuple.Create(coupled.Value, t);
-                else if (t - coupledCand.Item2 >= CoupledHoldS) {
-                    if (settled) events[coupled.Value ? "coupled" : "decoupled"] = t + PulseS;
-                    coupledLast = coupled; coupledCand = null;
-                }
-            }
-            double? h2 = s.Num("hydrogen_fuel"), qt = s.Num("quantum_fuel");
-            if (h2 != null && h2.Value > 0.001) H2Armed = true;
-            if (qt != null && qt.Value > 0.001) QtArmed = true;
-            bool? critical = s.Bool("boost_critical");
-            if (critical == true) { boostWasLow = true; critOffSince = null; }
-            else if (critical == false) {
-                if (critOffSince == null) critOffSince = t;
-                if (boostWasLow && t - critOffSince.Value >= ReadyAfterOffS) { boostWasLow = false; BoostReadyUntil = t + ReadyPulseS; }
-            }
-            List<object> cms = s.Get("countermeasures") as List<object>;
-            if (cms != null)
-                foreach (object o in cms) {
-                    Dictionary<string, object> c = o as Dictionary<string, object>; if (c == null) continue;
-                    string kind = VFields.EnumName(VD.G(c, "type"), VFields.Cm, "COUNTERMEASURE_TYPE_"); if (kind != "DECOY" && kind != "NOISE") continue;   // the only two there are callouts for
-                    object am = VD.G(c, "amount");
-                    int amount = VFields.IsNum(am) ? (int)Convert.ToDouble(am, CultureInfo.InvariantCulture) : 0;
-                    int[] e; if (!Cm.TryGetValue(kind, out e)) { e = new[] { amount, 0 }; Cm[kind] = e; }
-                    e[0] = amount; e[1] = Math.Max(e[1], amount);
-                }
-        }
-
-        void VtolAndWings(VGameState s, double t, bool settled) {
-            string v = s.Str("vtol");
-            string vt = VD.In(v, OnStates) ? "on" : VD.In(v, OffStates) ? "off" : null;
-            if (vt != null) {
-                if (settled && vtol != null && vt != vtol) events["vtol_" + vt] = t + PulseS;
-                vtol = vt;
-            }
-            string wings = null;
-            string tr = s.Str("transformation");
-            if (VD.In(tr, OnStates)) wings = "out";
-            else if (VD.In(tr, OffStates)) wings = "in";
-            else {
-                string marker; wingGuns.TryGetValue((Ship ?? "").ToLowerInvariant(), out marker);
-                List<object> guns = s.Get("weapon_list") as List<object>;
-                if (!string.IsNullOrEmpty(marker) && guns != null)
-                    wings = guns.Any(g => VD.S(VD.G(g as Dictionary<string, object>, "name")).ToLowerInvariant().Contains(marker.ToLowerInvariant())) ? "out" : "in";
-            }
-            if (wings != null) {
-                if (settled && Wings != null && wings != Wings) events["wings_" + wings] = t + PulseS;
-                Wings = wings;
-            }
-        }
-
-        void GearAtmoDrives(VGameState s, double t, bool settled) {
-            string g = s.Str("gear");
-            string gr = g == "DEPLOYED" ? "down" : g == "RETRACTED" ? "up" : null;
-            if (gr != null) {
-                if (settled && gear != null && gr != gear) events["gear_" + gr] = t + PulseS;
-                gear = gr;
-            }
-            bool? l = s.Bool("is_landed");
-            if (l != null) {
-                if (settled && landed != null && l != landed) events[l.Value ? "touchdown" : "takeoff"] = t + PulseS;
-                landed = l;
-            }
-            if (s.Num("altitude") != null) lastPlanetT = t;
-            bool nearPlanet = lastPlanetT != null && t - lastPlanetT.Value <= PlanetRecentS;
-            double? d = s.Num("atmospheric_density");
-            if (d != null) {
-                bool air = d.Value > AtmMinDensity;
-                if (inAtmo == null) inAtmo = air;
-                else if (air != inAtmo.Value) {
-                    if (atmoCandidate == null || atmoCandidate.Item1 != air) atmoCandidate = Tuple.Create(air, t);
-                    else if (t - atmoCandidate.Item2 >= AtmSteadyS) {
-                        inAtmo = air; atmoCandidate = null;
-                        if (settled && nearPlanet) events[air ? "atmo_enter" : "atmo_leave"] = t + PulseS;
-                    }
-                } else atmoCandidate = null;
-            }
-            string thr = s.Str("thr_light");
-            if (VD.In(thr, Minor)) ThrMinorSeen = true;
-            if (VD.In(thr, Major)) { if (ThrMajorSince == null) ThrMajorSince = t; }
-            else ThrMajorSince = null;
-        }
-
-        void Braking(VGameState s, double t) {
-            double? vs = s.Num("vertical_speed");
-            if (vs == null) { vsHist.Clear(); DescentBraking = 0.0; return; }
-            if (vsHist.Count > 0 && vsHist[vsHist.Count - 1][0] == t) return;
-            vsHist.Add(new[] { t, vs.Value });
-            while (vsHist.Count > 0 && t - vsHist[0][0] > BrakeWindowS) vsHist.RemoveAt(0);
-            double t0 = vsHist[0][0], vs0 = vsHist[0][1];
-            DescentBraking = t - t0 >= 0.3 ? (vs.Value - vs0) / (t - t0) : 0.0;
-        }
-    }
-
-    // ---------------------------------------------------------------- ships.py
-    public class VShipEntry { public string Name, MakerCode, Maker, Size, Type, Kind; public HashSet<string> Tok; public string MakerLower; }
-    public class VShipInfo { public string Cls, Source, Matched; public bool GroundVehicle, NoGroundAlerts; }
-
-    public class ShipMatcher {
-        static readonly HashSet<string> Noise = new HashSet<string> { "pu", "ai", "unmanned", "template", "base", "scitem" };
-        public readonly List<VShipEntry> Ships = new List<VShipEntry>();
-        readonly HashSet<string> makers = new HashSet<string>();
-        public static HashSet<string> Tokens(string text) {
-            string t = (text ?? "").ToLowerInvariant().Replace("-", " ").Replace("_", " ").Replace("'", "");
-            t = Regex.Replace(t, @"\bmk\s*(ii|2)\b", "mk2");
-            t = Regex.Replace(t, @"\bmk\s*(i|1)\b", "mk1");
-            HashSet<string> r = new HashSet<string>();
-            foreach (string w in Regex.Split(t, "[^a-z0-9]+")) if (w.Length > 0 && !Noise.Contains(w)) r.Add(w);
-            return r;
-        }
-        static readonly Dictionary<string, string> SizeToClass = new Dictionary<string, string> { { "snub", "small" }, { "small", "small" }, { "medium", "medium" }, { "large", "heavy" }, { "capital", "heavy" } };
-        public static string Kind(VShipEntry e) {
-            string size = (e.Size ?? "").ToLowerInvariant(), typ = (e.Type ?? "").ToLowerInvariant();
-            if (size == "" || size == "vehicle" || typ == "ground") return "ground";
-            string c; return SizeToClass.TryGetValue(size, out c) ? c : null;
-        }
-        public ShipMatcher(IEnumerable<VShipEntry> ships) {
-            foreach (VShipEntry s in ships) {
-                string k = Kind(s); if (k == null) continue;
-                s.Kind = k; s.Tok = Tokens(s.Name); s.MakerLower = (s.MakerCode ?? "").ToLowerInvariant();
-                Ships.Add(s); makers.Add(s.MakerLower);
-            }
-        }
-        public VShipEntry Match(string model) {
-            string[] parts = model.ToLowerInvariant().Split(new[] { '_' }, 2);
-            string maker = makers.Contains(parts[0]) ? parts[0] : null;
-            HashSet<string> want = Tokens(maker != null && parts.Length > 1 ? parts[1] : model);
-            if (want.Count == 0) return null;
-            IEnumerable<VShipEntry> pool = maker != null ? Ships.Where(s => s.MakerLower == maker) : Ships;
-            List<VShipEntry> best = new List<VShipEntry>(); int bh = 0, be = 0; bool have = false;
-            foreach (VShipEntry s in pool) {
-                int hits = s.Tok.Count(w => want.Contains(w));
-                if (hits == 0) continue;
-                int extra = -s.Tok.Count(w => !want.Contains(w));
-                if (!have || hits > bh || (hits == bh && extra > be)) { best = new List<VShipEntry> { s }; bh = hits; be = extra; have = true; }
-                else if (hits == bh && extra == be) best.Add(s);
-            }
-            if (best.Count == 0) return null;
-            if (best.Select(s => s.Kind).Distinct().Count() > 1) return null;
-            return best[0];
-        }
-    }
-
-    public class ShipClasses {
-        public static readonly List<KeyValuePair<string, string>> Overrides = new List<KeyValuePair<string, string>> {   // ship_classes.toml [ships]
-            new KeyValuePair<string, string>("ANVL_Asgard", "medium"), new KeyValuePair<string, string>("ARGO_RAFT", "medium"),
-            new KeyValuePair<string, string>("DRAK_Vulture", "medium"), new KeyValuePair<string, string>("VNCL_Scythe", "small"),
-            new KeyValuePair<string, string>("ARGO_MOTH", "heavy") };
-        public static readonly string[] NoGroundNames = {   // ship_classes.toml [no_ground_alerts]
-            "ROC", "Greycat ROC", "Ursa", "Nova", "Spartan", "Lynx", "Cyclone", "Storm", "Ballista", "Centurion", "Mule", "PTV", "STV", "MTC",
-            "Ranger", "G12", "G12a", "G12r", "ATLS", "MDC", "ORIG_X1", "XNAA_Nox", "DRAK_Dragonfly", "MRAI_Pulse", "CNOU_HoverQuad" };
-        public static readonly Dictionary<string, string> WingGuns = new Dictionary<string, string> { { "DRAK_Corsair", "_S5" } };   // [wing_guns]
-        public const string Default = "medium";
-
-        readonly Dictionary<string, string> ships = new Dictionary<string, string>();
-        readonly List<KeyValuePair<string, string>> families = new List<KeyValuePair<string, string>>();
-        readonly List<string> noGroundPrefixes = new List<string>();
-        readonly List<HashSet<string>> noGroundWords = new List<HashSet<string>>();
-        public readonly ShipMatcher Matcher;
-        readonly Dictionary<string, string> overrideByEntry = new Dictionary<string, string>();
-        readonly Dictionary<string, VShipInfo> cache = new Dictionary<string, VShipInfo>();
-
-        public ShipClasses(IEnumerable<KeyValuePair<string, string>> overrides, IEnumerable<KeyValuePair<string, string>> fams, IEnumerable<string> noGround, IEnumerable<VShipEntry> db) {
-            foreach (KeyValuePair<string, string> kv in overrides) ships[kv.Key.ToLowerInvariant()] = kv.Value;
-            families = (fams ?? new List<KeyValuePair<string, string>>()).Select(kv => new KeyValuePair<string, string>(kv.Key.ToLowerInvariant(), kv.Value)).OrderBy(kv => -kv.Key.Length).ToList();
-            foreach (string n in noGround) { if (n.Contains("_")) noGroundPrefixes.Add(n.ToLowerInvariant()); else noGroundWords.Add(ShipMatcher.Tokens(n)); }
-            Matcher = new ShipMatcher(db ?? new List<VShipEntry>());
-            foreach (KeyValuePair<string, string> kv in overrides) { VShipEntry e = Matcher.Match(kv.Key); if (e != null) overrideByEntry[e.Name] = kv.Value; }
-        }
-        public static ShipClasses Standard(IEnumerable<VShipEntry> db) { return new ShipClasses(Overrides, null, NoGroundNames, db); }
-
-        public VShipInfo Info(string model) {
-            if (string.IsNullOrEmpty(model)) return new VShipInfo { Cls = Default, Source = "no ship" };
-            if (model.Length > 128) model = model.Substring(0, 128);
-            VShipInfo r;
-            if (cache.TryGetValue(model, out r)) return r;
-            if (cache.Count >= 256) cache.Clear();
-            string key = model.ToLowerInvariant(); r = null; string c;
-            if (ships.TryGetValue(key, out c)) r = new VShipInfo { Cls = c, Source = "override" };
-            else foreach (KeyValuePair<string, string> f in families) if (key.StartsWith(f.Key, StringComparison.Ordinal)) { r = new VShipInfo { Cls = f.Value, Source = "override" }; break; }
-            VShipEntry e = Matcher.Match(model);
-            if (r == null && e != null && overrideByEntry.ContainsKey(e.Name)) r = new VShipInfo { Cls = overrideByEntry[e.Name], Source = "override" };
-            if (r == null && e != null) r = new VShipInfo { Cls = e.Kind == "ground" ? Default : e.Kind, Source = "ship list", GroundVehicle = e.Kind == "ground", Matched = e.Name };
-            else if (r != null && e != null) { r.GroundVehicle = e.Kind == "ground"; r.Matched = e.Name; }
-            if (r == null) r = new VShipInfo { Cls = Default, Source = "unknown" };
-            r.NoGroundAlerts = NoGroundFor(model, e);
-            cache[model] = r;
-            return r;
-        }
-        bool NoGroundFor(string model, VShipEntry e) {
-            string key = (model ?? "").ToLowerInvariant();
-            if (noGroundPrefixes.Any(p => key.StartsWith(p, StringComparison.Ordinal))) return true;
-            HashSet<string> have = ShipMatcher.Tokens(model ?? "");
-            if (e != null) { have.UnionWith(e.Tok); have.UnionWith(ShipMatcher.Tokens(e.Maker ?? "")); }
-            return noGroundWords.Any(w => w.Count > 0 && w.IsSubsetOf(have));
-        }
-
-        // voice\ships.txt: name|maker code|maker|size|type
-        public static List<VShipEntry> LoadDb(string path) {
-            List<VShipEntry> l = new List<VShipEntry>();
-            if (!File.Exists(path)) return l;
-            foreach (string line in File.ReadAllLines(path)) {
-                if (line.StartsWith("#") || line.Trim().Length == 0) continue;
-                string[] p = line.Split('|'); if (p.Length < 5) continue;
-                l.Add(new VShipEntry { Name = p[0], MakerCode = p[1], Maker = p[2], Size = p[3], Type = p[4] });
-            }
-            return l;
-        }
-        // voice\weapons.txt: <start of the class name>=<clip>
-        public static List<KeyValuePair<string, string>> LoadWeapons(string path) {
-            List<KeyValuePair<string, string>> l = new List<KeyValuePair<string, string>>();
-            if (!File.Exists(path)) return l;
-            foreach (string line in File.ReadAllLines(path)) {
-                if (line.StartsWith("#")) continue;
-                int i = line.IndexOf('='); if (i <= 0) continue;
-                l.Add(new KeyValuePair<string, string>(line.Substring(0, i).Trim(), line.Substring(i + 1).Trim()));
-            }
-            return l;
-        }
-    }
-
-    // ---------------------------------------------------------------- settings.toml [alerts.*]
-    public class VAlert {
-        public string Name, Label, Group, Sound;
-        public bool Loop, Enabled = true;
-        public double Repeat, Cooldown, Quiet; public int MaxPlays; public double? Confirm;
-        public Dictionary<string, double> P = new Dictionary<string, double>();
-        public double G(string k, double def) { double v; return P.TryGetValue(k, out v) ? v : def; }
-    }
-
-    public static class VAlerts {
-        // [engine] priority: most urgent first
-        public static readonly string[] Priority = { "pull_up", "terrain", "missile", "chaff", "lock", "sink_rate", "too_low_gear",
-            "surfaces_warning", "drives_critical", "drives_damaged", "weapon_inop", "flares_out", "chaff_out", "bingo_fuel", "bingo_quantum",
-            "boost_low", "flares_low", "chaff_low", "decoupled", "coupled", "touchdown", "takeoff", "gear_up", "gear_down", "vtol_on", "vtol_off",
-            "wings_out", "wings_in", "atmo_enter", "atmo_leave", "quantum_jump", "quantum_complete", "quantum_on", "quantum_off", "systems",
-            "boost_ready", "proximity", "hit" };
-        public const double ConfirmS = 1.5, ClearS = 0.5;
-
-        static VAlert A(string name, string group, string label, string sound, bool loop, double repeat, double cooldown, double? confirm, params object[] kv) {
-            VAlert a = new VAlert { Name = name, Group = group, Label = label, Sound = sound, Loop = loop, Repeat = repeat, Cooldown = cooldown, Confirm = confirm };
-            for (int i = 0; i + 1 < kv.Length; i += 2) {
-                string k = (string)kv[i];
-                if (k == "max_plays") a.MaxPlays = Convert.ToInt32(kv[i + 1]);
-                else if (k == "quiet_seconds") a.Quiet = Convert.ToDouble(kv[i + 1]);
-                else a.P[k] = Convert.ToDouble(kv[i + 1]);
-            }
-            return a;
-        }
-        public static List<VAlert> Catalog() {
-            const string G = "Ground", C = "Combat", S = "Status", V = "Ship voice";
-            return new List<VAlert> {
-                A("pull_up", G, "Pull up", "pull_up.wav", false, 2, 2, 0.3, "min_descent_mps", 50),
-                A("terrain", G, "Terrain", "terrain.wav", false, 3, 3, 0.3, "below_m", 200, "speed_above_mps", 80, "vs_below_mps", -10,
-                  "fallback_enabled", 1, "fallback_near_planet_below_m", 3000, "fallback_vs_below_mps", -10),
-                A("missile", C, "Missile warning tone", "missile.wav", true, 0, 0, 0.3),
-                A("chaff", C, "Chaff, flares", "chaff_flares.wav", false, 2, 0, 0.3, "max_plays", 2),
-                A("lock", C, "Missile lock tone", "lock.wav", true, 0, 0, 0.5),
-                A("sink_rate", G, "Sink rate", "sink_rate.wav", false, 3, 3, null, "min_descent_mps", 60, "min_dive_angle_deg", 30),
-                A("too_low_gear", G, "Deploy landing gear", "deploy_landing_gear.wav", false, 0, 30, null, "below_m", 50, "speed_below_mps", 60, "descending_mps", 1.0),
-                A("decoupled", S, "Decoupled", "decoupled.wav", false, 0, 5, 0.3),
-                A("coupled", S, "Coupled", "coupled.wav", false, 0, 5, 0.3),
-                A("weapon_inop", C, "Size N, <gun>, INOP", "weapons/inop.wav", false, 0.5, 0, 0),
-                A("surfaces_warning", G, "Control surfaces deployed", "warning_control_surfaces.wav", false, 0, 20, 0.5),
-                A("drives_critical", C, "Primary drives critical", "primary_drives_critical.wav", false, 0, 60, 1.5, "major_alone_seconds", 8),
-                A("drives_damaged", C, "Primary drives damaged", "primary_drives_damaged.wav", false, 0, 60, 1.5),
-                A("touchdown", S, "Touchdown", "touchdown.wav", false, 0, 5, 1.0),
-                A("takeoff", S, "Takeoff", "takeoff.wav", false, 0, 5, 1.0),
-                A("gear_up", S, "Landing gear up", "landing_gear_up.wav", false, 0, 2, 0.3),
-                A("gear_down", S, "Landing gear down", "landing_gear_down.wav", false, 0, 2, 0.3),
-                A("atmo_enter", S, "Entering atmosphere", "entering_atmosphere.wav", false, 0, 10, 0.3),
-                A("atmo_leave", S, "Leaving atmosphere", "leaving_atmosphere.wav", false, 0, 10, 0.3),
-                A("quantum_on", V, "Quantum drive engaged", "quantum_engaged.wav", false, 0, 3, 0.3),
-                A("quantum_jump", V, "Quantum jump", "quantum_jump.wav", false, 0, 3, 0),
-                A("quantum_complete", V, "Quantum travel complete", "quantum_complete.wav", false, 0, 3, 0),
-                A("quantum_off", V, "Quantum drive disengaged", "quantum_disengaged.wav", false, 0, 3, 0.3),
-                A("systems", V, "Systems online / offline", "systems/systems_online.wav", false, 0.3, 0, 0),
-                A("vtol_on", S, "VTOL on", "vtol_on.wav", false, 0, 2, 0.3),
-                A("vtol_off", S, "VTOL off", "vtol_off.wav", false, 0, 2, 0.3),
-                A("wings_out", S, "Control surface extended", "control_surface_extended.wav", false, 0, 2, 0.3),
-                A("wings_in", S, "Control surface retracted", "control_surface_retracted.wav", false, 0, 2, 2.0),
-                A("bingo_fuel", S, "Bingo fuel", "bingo_fuel.wav", false, 0, 60, null, "below_percent", 25),
-                A("bingo_quantum", S, "Bingo quantum fuel", "bingo_quantum.wav", false, 0, 60, null, "below_percent", 25),
-                A("boost_low", S, "Boost low", "boost_low.wav", false, 0, 10, 0.3),
-                A("boost_ready", S, "Boost ready", "boost_ready.wav", false, 0, 10, 0.3),
-                A("chaff_low", C, "Chaff low", "chaff_low.wav", false, 0, 10, null, "low_percent", 25),
-                A("chaff_out", C, "Bingo chaff", "bingo_chaff.wav", false, 0, 10, null),
-                A("flares_low", C, "Flares low", "flares_low.wav", false, 0, 10, null, "low_percent", 25),
-                A("flares_out", C, "Bingo flares", "bingo_flares.wav", false, 0, 10, null),
-                A("proximity", G, "Proximity", "proximity.wav", false, 0, 10, 1.0, "not_below_m", 300, "ground_impact_seconds", 20),
-                A("hit", C, "Under attack", "under_attack.wav", false, 0, 0, 0.3, "quiet_seconds", 180),
-            };
-        }
-        // [ship_classes]: seconds to impact per size class + how hard it can brake a descent
-        public static readonly Dictionary<string, double[]> ClassLimits = new Dictionary<string, double[]> {
-            { "small", new[] { 3.0, 1.5, 35 } }, { "medium", new[] { 4.0, 2.0, 25 } }, { "heavy", new[] { 5.0, 2.5, 18 } } };   // sink_rate_seconds, pull_up_seconds, braking_mps2
-        public static readonly string[] GroundAlerts = { "sink_rate", "pull_up", "too_low_gear", "terrain" };            // [ground_alerts]
-        public static readonly string[] LandingMuted = { "pull_up", "terrain", "sink_rate", "too_low_gear", "proximity" }; // [landing_mute]
-        public const double MuteSpeedBelow = 40;
-        public const double TtiMinDescent = 5, BrakingMargin = 0.8, MinBraking = 2.0;                               // [time_to_impact]
-    }
-
-    // ---------------------------------------------------------------- rules.py
-    public class VResult {
-        public bool Active, Approximate; public List<string> Sounds; public Action OnPlayed;
-        public static readonly VResult Off = new VResult();
-        public static VResult Of(bool a) { return a ? new VResult { Active = true } : Off; }
-    }
-
-    public static class VRules {
-        static readonly string[] LightOn = { "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON" };
-        static readonly string[] MissileInbound = { "MAJOR_FLASHING", "MAJOR_ON" }, MissileLock = { "MINOR_FLASHING", "MINOR_ON" };
-        static readonly string[] GearUp = { "RETRACTED", "RETRACTING" };
-
-        static bool Lt(double? v, double lim) { return v != null && v.Value < lim; }
-        static bool Gt(double? v, double lim) { return v != null && v.Value > lim; }
-
-        public static double? TimeToImpact(VGameState s, double minDescent) {
-            double? radar = s.Filtered("radar_altitude"), vs = s.Num("vertical_speed");
-            if (radar == null || vs == null || -vs.Value <= minDescent) return null;
-            return Math.Max(radar.Value, 0.0) / -vs.Value;
-        }
-        static bool TooClose(VGameState s, Dictionary<string, double> c) {
-            double? radar = s.Filtered("radar_altitude"), vs = s.Num("vertical_speed");
-            if (radar == null || vs == null) return false;
-            double descent = -vs.Value;
-            if (descent <= c["min_descent_mps"]) return false;
-            double height = descent * c["seconds"], braking = c["braking_mps2"];
-            if (braking != 0) height += descent * descent / (2.0 * braking);
-            return Math.Max(radar.Value, 0.0) < height;
-        }
-        static double? DiveAngle(VGameState s) {
-            double? vs = s.Num("vertical_speed"), speed = s.Num("speed");
-            if (vs == null || speed == null || speed.Value < 1) return null;
-            return Math.Asin(Math.Max(-1.0, Math.Min(1.0, -vs.Value / speed.Value))) * 180.0 / Math.PI;
-        }
-        static bool BrakingOut(VGameState s, Dictionary<string, double> c) {
-            double? radar = s.Filtered("radar_altitude"), vs = s.Num("vertical_speed");
-            double brake = s.Signals.DescentBraking;
-            if (radar == null || vs == null || vs.Value >= 0 || brake < c["min_braking_mps2"]) return false;
-            return vs.Value * vs.Value / (2 * brake) < radar.Value * c["braking_margin"];
-        }
-        static bool InQuantum(VGameState s) { return VD.In(s.Str("qdrv_light"), "NOMINAL", "MINOR_ON", "MINOR_FLASHING", "MAJOR_ON", "MAJOR_FLASHING"); }
-        static bool Flying(VGameState s) { return s.Bool("engines_on") != false && s.Bool("is_landed") != true; }
-        static int[] CmOf(VGameState s, string which) {
-            string kind = which == "chaff" ? "NOISE" : "DECOY";   // [states] countermeasure_types
-            int[] e;
-            if (!s.Signals.Cm.TryGetValue(kind, out e) || s.Get("countermeasures") == null) return null;
-            return e;
-        }
-        static VResult CmLow(VGameState s, VAlert a, string which) { int[] e = CmOf(s, which); return VResult.Of(e != null && e[1] >= 2 && 0 < e[0] && e[0] <= e[1] * a.G("low_percent", 25) / 100); }
-        static VResult CmOut(VGameState s, string which) { int[] e = CmOf(s, which); return VResult.Of(e != null && e[1] > 0 && e[0] == 0); }
-
-        // c = the merged config for sink_rate / pull_up ([time_to_impact] + the alert + this ship's seconds and braking)
-        public static VResult Eval(string name, VGameState s, VAlert a, Dictionary<string, double> c) {
-            double now = s.Now;
-            switch (name) {
-                case "proximity": {
-                    double? radar = s.Filtered("radar_altitude");
-                    bool low = Lt(radar, a.G("not_below_m", 300));
-                    double? tti = TimeToImpact(s, a.G("min_descent_mps", 5));
-                    bool intoGround = tti != null && tti.Value < a.G("ground_impact_seconds", 20);
-                    return VResult.Of(VD.In(s.Str("prox_light"), LightOn) && !low && !intoGround);
-                }
-                case "missile": case "chaff": return VResult.Of(VD.In(s.Str("missile_light"), MissileInbound));
-                case "lock": return VResult.Of(VD.In(s.Str("missile_light"), MissileLock));
-                case "hit": return VResult.Of(VD.In(s.Str("hit_light"), LightOn));
-                case "sink_rate": {
-                    double? angle = DiveAngle(s);
-                    bool steep = angle != null && angle.Value >= c["min_dive_angle_deg"];
-                    return VResult.Of(TooClose(s, c) && steep && !BrakingOut(s, c));
-                }
-                case "pull_up": return VResult.Of(TooClose(s, c) && !BrakingOut(s, c));
-                case "too_low_gear":
-                    if (s.Num("altitude") == null) return VResult.Off;
-                    if (!Lt(s.Num("vertical_speed"), -a.G("descending_mps", 1.0))) return VResult.Off;
-                    return VResult.Of(Lt(s.Num("radar_altitude"), a.P["below_m"]) && Lt(s.Num("speed"), a.P["speed_below_mps"]) && VD.In(s.Str("gear"), GearUp));
-                case "terrain": {
-                    bool prox = VD.In(s.Str("prox_light"), LightOn);
-                    bool fast = Gt(s.Num("speed"), a.P["speed_above_mps"]);
-                    bool desc = Lt(s.Num("vertical_speed"), a.G("vs_below_mps", -10));
-                    double? radar = s.Filtered("radar_altitude");
-                    if (radar != null) return VResult.Of(prox && fast && desc && radar.Value < a.P["below_m"]);
-                    if (a.G("fallback_enabled", 1) == 0) return VResult.Off;
-                    bool nearPlanet = Lt(s.Num("altitude"), a.P["fallback_near_planet_below_m"]);
-                    desc = Lt(s.Num("vertical_speed"), a.P["fallback_vs_below_mps"]);
-                    bool act = prox && fast && nearPlanet && desc;
-                    return new VResult { Active = act, Approximate = act };
-                }
-                case "decoupled": return VResult.Of(s.Signals.Event("decoupled", now) && s.Bool("coupled") == false && Flying(s));
-                case "coupled": return VResult.Of(s.Signals.Event("coupled", now) && s.Bool("coupled") == true && Flying(s));
-                case "drives_damaged": return VResult.Of(VD.In(s.Str("thr_light"), "MINOR_ON", "MINOR_FLASHING") && !InQuantum(s));
-                case "drives_critical": {
-                    if (!VD.In(s.Str("thr_light"), "MAJOR_ON", "MAJOR_FLASHING") || InQuantum(s)) return VResult.Off;
-                    double? since = s.Signals.ThrMajorSince;
-                    bool longEnough = since != null && now - since.Value >= a.G("major_alone_seconds", 8);
-                    return VResult.Of(s.Signals.ThrMinorSeen || longEnough);
-                }
-                case "gear_up": case "gear_down": case "atmo_enter": case "atmo_leave": case "vtol_on": case "vtol_off": case "wings_out": case "wings_in":
-                    return VResult.Of(s.Signals.Event(name, now));
-                case "touchdown": return VResult.Of(s.Signals.Event("touchdown", now) && s.Bool("is_landed") == true);
-                case "takeoff": return VResult.Of(s.Signals.Event("takeoff", now) && s.Bool("is_landed") == false);
-                case "surfaces_warning":
-                    return VResult.Of(s.Signals.Wings == "out" && VD.In(s.Str("gear"), "DEPLOYED", "DEPLOYING") && VD.In(s.Str("prox_light"), LightOn));
-                case "weapon_inop": {
-                    List<string> queue = s.Signals.Guns.Queue;
-                    if (queue.Count == 0) return VResult.Off;
-                    string gun = queue[0];
-                    return new VResult { Active = true, Sounds = s.WeaponVoice.Clips(gun), OnPlayed = delegate { if (queue.Count > 0 && queue[0] == gun) queue.RemoveAt(0); } };
-                }
-                case "quantum_on": return VResult.Of(s.Signals.Voice.Event("quantum_on", now));
-                case "quantum_jump": return VResult.Of(s.Signals.Voice.Event("jump_start", now));
-                case "quantum_complete": return VResult.Of(s.Signals.Voice.Event("jump_end", now));
-                case "quantum_off": return VResult.Of(s.Signals.Voice.Event("quantum_off", now));
-                case "systems": {
-                    List<List<string>> queue = s.Signals.Voice.Queue;
-                    if (queue.Count == 0) return VResult.Off;
-                    List<string> clips = queue[0];
-                    return new VResult { Active = true, Sounds = clips, OnPlayed = delegate { if (queue.Count > 0 && ReferenceEquals(queue[0], clips)) queue.RemoveAt(0); } };
-                }
-                case "bingo_fuel": { double? h2 = s.Num("hydrogen_fuel"); return VResult.Of(s.Signals.H2Armed && h2 != null && 0 < h2.Value * 100 && h2.Value * 100 < a.P["below_percent"]); }
-                case "bingo_quantum": { double? qt = s.Num("quantum_fuel"); return VResult.Of(s.Signals.QtArmed && qt != null && 0 < qt.Value * 100 && qt.Value * 100 < a.P["below_percent"]); }
-                case "boost_low": return VResult.Of(s.Bool("boost_critical") == true);
-                case "boost_ready": return VResult.Of(now < s.Signals.BoostReadyUntil);
-                case "chaff_low": return CmLow(s, a, "chaff");
-                case "chaff_out": return CmOut(s, "chaff");
-                case "flares_low": return CmLow(s, a, "flares");
-                case "flares_out": return CmOut(s, "flares");
-            }
-            return VResult.Off;
-        }
-
-        // RULES registry: the fields each rule needs (any one set will do)
-        static readonly Dictionary<string, string[][]> Needs = new Dictionary<string, string[][]> {
-            { "pull_up", new[] { new[] { "radar_altitude", "vertical_speed" } } },
-            { "terrain", new[] { new[] { "prox_light", "speed", "radar_altitude" }, new[] { "prox_light", "speed", "altitude", "vertical_speed" } } },
-            { "missile", new[] { new[] { "missile_light" } } }, { "chaff", new[] { new[] { "missile_light" } } }, { "lock", new[] { new[] { "missile_light" } } },
-            { "sink_rate", new[] { new[] { "radar_altitude", "vertical_speed" } } },
-            { "too_low_gear", new[] { new[] { "radar_altitude", "speed", "gear" } } },
-            { "proximity", new[] { new[] { "prox_light" } } },
-            { "decoupled", new[] { new[] { "coupled" } } }, { "coupled", new[] { new[] { "coupled" } } },
-            { "weapon_inop", new[] { new[] { "weapon_list" } } },
-            { "drives_damaged", new[] { new[] { "thr_light" } } }, { "drives_critical", new[] { new[] { "thr_light" } } },
-            { "gear_up", new[] { new[] { "gear" } } }, { "gear_down", new[] { new[] { "gear" } } },
-            { "touchdown", new[] { new[] { "is_landed" } } }, { "takeoff", new[] { new[] { "is_landed" } } },
-            { "quantum_on", new[] { new[] { "qdrv_light" } } }, { "quantum_jump", new[] { new[] { "qdrv_light" } } },
-            { "quantum_complete", new[] { new[] { "qdrv_light" } } }, { "quantum_off", new[] { new[] { "qdrv_light" } } },
-            { "systems", new[] { new[] { "power_state" } } },
-            { "atmo_enter", new[] { new[] { "atmospheric_density" } } }, { "atmo_leave", new[] { new[] { "atmospheric_density" } } },
-            { "surfaces_warning", new[] { new[] { "gear", "prox_light" } } },
-            { "vtol_on", new[] { new[] { "vtol" } } }, { "vtol_off", new[] { new[] { "vtol" } } },
-            { "wings_out", new[] { new[] { "ship_model" } } }, { "wings_in", new[] { new[] { "ship_model" } } },
-            { "bingo_fuel", new[] { new[] { "hydrogen_fuel" } } }, { "bingo_quantum", new[] { new[] { "quantum_fuel" } } },
-            { "boost_low", new[] { new[] { "boost_critical" } } }, { "boost_ready", new[] { new[] { "boost_critical" } } },
-            { "chaff_low", new[] { new[] { "countermeasures" } } }, { "chaff_out", new[] { new[] { "countermeasures" } } },
-            { "flares_low", new[] { new[] { "countermeasures" } } }, { "flares_out", new[] { new[] { "countermeasures" } } },
-            { "hit", new[] { new[] { "hit_light" } } },
+        // Most important first. Steady = how long it must hold, Again = when it may repeat while it still holds.
+        // The label is the line as it is spoken (owner); weapon_down and systems show the line their Test button says.
+        public static readonly VoiceAlert[] All =
+        {
+            Hold("pull_up", "Pull up! Pull up!", G, true, 0.1, 1.6),
+            Hold("terrain", "Terrain! Terrain!", G, true, 0.3, 3),
+            Hold("missile", "Missile inbound!", C, true, 0, 2.2),
+            Hold("launch_noise", "Launch noise!", C, true, 1, 6),
+            Hold("lock", "Missile lock!", C, false, 0.2, 5),
+            Hold("engines_critical", "Engines critical!", C, true, 4, 20),
+            Hold("hit", "We're hit!", C, true, 0, 8),
+            Hold("sink_rate", "Descending too fast!", G, true, 0.3, 4),
+            Hold("too_low_gear", "Landing gear!", G, true, 0.6, 6),
+            Hold("surfaces", "Wings are out! Watch the ground!", G, true, 0.5, 8),
+            Hold("proximity", "Too close!", G, false, 0.4, 6),
+            Happens("weapon_down", "Size four weapon offline", C, 0, "size_4", "gun_unknown"),
+            Hold("engine_damage", "Engine damage", C, false, 1.5, Once),
+            Hold("decoys_out", "Out of decoys", C, false, 0.3, Once),
+            Hold("noise_out", "Out of noise", C, false, 0.3, Once),
+            Hold("decoys_low", "Decoys low", C, false, 0.3, Once),
+            Hold("noise_low", "Noise low", C, false, 0.3, Once),
+            Hold("bingo_fuel", "Hydrogen fuel low", F, false, 3, 180),
+            Hold("quantum_low", "Quantum fuel low", F, false, 3, 180),
+            Hold("boost_low", "Boost low", F, false, 0.2, 12),
+            Happens("boost_ready", "Boost ready", F, 0.3),
+            Happens("systems", "All systems online", S, 0.7, "all_online"),
+            Happens("quantum_ready", "Quantum drive ready", S, 0.5),
+            Happens("quantum_jump", "Quantum jump", S, 0),
+            Happens("quantum_arrived", "Arrived", S, 0.5),
+            Happens("quantum_off", "Quantum drive off", S, 0.5),
+            Happens("decoupled", "Decoupled", L, 0.25),
+            Happens("coupled", "Coupled", L, 0.25),
+            Happens("takeoff", "We're airborne", L, 0.6),
+            Happens("touchdown", "Landed", L, 0.6),
+            Happens("gear_up", "Gear up", L, 0),
+            Happens("gear_down", "Gear down", L, 0),
+            Happens("vtol_on", "VTOL on", L, 0),
+            Happens("vtol_off", "VTOL off", L, 0),
+            Happens("wings_out", "Wings out", L, 0),
+            Happens("wings_in", "Wings in", L, 0),
+            Happens("atmo_enter", "Entering atmosphere", F, 1.5),
+            Happens("atmo_leave", "Leaving atmosphere", F, 1.5)
         };
-        public static bool Available(string name, VGameState s) { return Needs[name].Any(opt => opt.All(s.Available)); }
-    }
 
-    // ---------------------------------------------------------------- sound.py BasePlayer: what the engine sees
-    public abstract class VPlayer {
-        public string LoopName, VoiceName; public double VoiceUntil;
-        readonly object vgate = new object();
-        readonly Dictionary<string, double> volumes = new Dictionary<string, double>();
-        readonly HashSet<string> mutes = new HashSet<string>();
-        public double Master = 1.0;
-        public void SetVolume(string n, double v) { lock (vgate) volumes[n] = Math.Max(0, v); }
-        public void SetMute(string n, bool m) { lock (vgate) { if (m) mutes.Add(n); else mutes.Remove(n); } }
-        public bool IsMuted(string n) { lock (vgate) return mutes.Contains(n); }
-        public double Gain(string n) { lock (vgate) { double v; if (n == null || mutes.Contains(n)) return 0; return (volumes.TryGetValue(n, out v) ? v : 1.0) * Master; } }
-        public double Volume(string n) { lock (vgate) { double v; return volumes.TryGetValue(n, out v) ? v : 1.0; } }
-        public bool VoiceBusy(double now) { return VoiceName != null && now < VoiceUntil; }
-        public abstract void Loop(string name, string file, double now);
-        public abstract void StopLoop();
-        public abstract void PlayOnce(string name, List<string> files, double now);
-        public abstract void Stop();
-        public virtual void Update(double now) { }
-    }
-
-    public class FakePlayer : VPlayer {
-        public readonly double Seconds;
-        public readonly List<string> Calls = new List<string>();   // "<time> play|loop|stop <alert> <files>"
-        public FakePlayer(double seconds) { Seconds = seconds; }
-        public override void PlayOnce(string name, List<string> files, double now) {
-            if (IsMuted(name)) return;
-            Calls.Add("play " + name + " " + string.Join("+", files));
-            VoiceName = name; VoiceUntil = now + Seconds;
-        }
-        public override void Loop(string name, string file, double now) { Calls.Add("loop " + name); LoopName = name; }
-        public override void StopLoop() { Calls.Add("stop " + LoopName); LoopName = null; }
-        public override void Stop() { Calls.Add("stop " + LoopName); LoopName = null; VoiceName = null; }
-    }
-
-    // ---------------------------------------------------------------- engine.py
-    public class VTrack {
-        public string Name; public VAlert Cfg;
-        public double? TrueSince, FalseSince, LastPlayed, LastTrue; public bool Confirmed, Approximate, Available = true;
-        public int Plays; public double QuietBefore = double.PositiveInfinity; public VResult Result;
-    }
-
-    public class VEngine {
-        public readonly ShipClasses Ships;
-        public string ShipModel, ShipClass = ShipClasses.Default, GroundOff;
-        public bool Muted;
-        public readonly VPlayer Player;
-        public readonly List<string> Priority;
-        public readonly Dictionary<string, VTrack> Tracks = new Dictionary<string, VTrack>();
-        public Action<string, bool, bool, double> OnChange;
-
-        public VEngine(VPlayer player, ShipClasses ships, List<VAlert> catalog) {
-            Player = player; Ships = ships;
-            Dictionary<string, VAlert> byName = catalog.ToDictionary(a => a.Name);
-            Priority = VAlerts.Priority.Where(n => byName[n].Enabled).ToList();
-            foreach (string n in Priority) Tracks[n] = new VTrack { Name = n, Cfg = byName[n] };
+        static VoiceAlert Hold(string id, string label, string group, bool urgent, double steady, double again)
+        {
+            return new VoiceAlert { Id = id, Label = label, Group = group, TestClips = new[] { id }, Urgent = urgent, Steady = steady, Again = again };
         }
 
-        public void Tick(VGameState s, double now) {
-            Muted = LandingMute(s);
-            double[] lim = ShipLimits(s);
-            GroundOff = GroundOffReason(s);
-            foreach (string name in Priority) {
-                VTrack tr = Tracks[name];
-                bool ok = VRules.Available(name, s);
-                tr.Available = ok;
-                Dictionary<string, double> c = null;
-                if (name == "sink_rate" || name == "pull_up") {
-                    c = new Dictionary<string, double> { { "min_descent_mps", VAlerts.TtiMinDescent }, { "braking_margin", VAlerts.BrakingMargin }, { "min_braking_mps2", VAlerts.MinBraking } };
-                    foreach (KeyValuePair<string, double> kv in tr.Cfg.P) c[kv.Key] = kv.Value;
-                    if (!c.ContainsKey("min_dive_angle_deg")) c["min_dive_angle_deg"] = 0;
-                    c["seconds"] = name == "sink_rate" ? lim[0] : lim[1];
-                    c["braking_mps2"] = lim[2];
+        static VoiceAlert Happens(string id, string label, string group, double steady, params string[] test)
+        {
+            return new VoiceAlert { Id = id, Label = label, Group = group, TestClips = test.Length > 0 ? test : new[] { id }, Steady = steady, Event = true };
+        }
+
+        internal static int IndexOf(string id)
+        {
+            for (int i = 0; i < All.Length; i++) if (All[i].Id == id) return i;
+            return -1;
+        }
+    }
+
+    public class Say { public string Id; public string[] Clips; public bool Cut; }
+
+    public class VoiceEngine
+    {
+        // ---- numbers that are not in the table ----
+        const double ShipGone = 3, Clear = 3, EventLife = 4, GunLife = 10, Gap = 0.12, FuelGrace = 5;
+        const double PullReact = 1.2, SinkReact = 3, MinDescent = 6, BrakeStart = 20, BrakeMin = 12, BrakeMax = 45;
+        const double RadarHold = 0.4, TakeoffQuiet = 4, JumpQuiet = 3, JumpSpeed = 5000, JumpOver = 2000;
+        const double GunNotReady = 2.5, GunVanished = 2, GunHealed = 5, GunPowerQuiet = 3;
+        const int MaxGuns = 64, MaxList = 256, MaxWaiting = 3;
+        const double Never = -1e9, Eps = 1e-6;
+        static readonly double SinkSine = Math.Sin(12 * Math.PI / 180);
+
+        static readonly string[] LampWords = { "NOMINAL", "OFF", "MINOR_FLASHING", "MINOR_ON", "MAJOR_FLASHING", "MAJOR_ON" };
+        static readonly string[] MoveWords = { "RETRACTED", "DEPLOYING", "DEPLOYED", "RETRACTING" };
+        static readonly string[] RoleWords = { "PILOT", "GUNNER", "CREW" };
+        static readonly string[] CounterWords = { "DECOY", "NOISE" };
+        static readonly string[] PowerFields = { "powerplants", "engines", "weapons", "shield_generators", "coolers", "sensors", "life_support" };
+        static readonly string[] PowerWords = { "power", "engines", "weapons", "shields", "coolers", "sensors", "life" };
+
+        public Func<string, bool> Muted;
+        public string Ship;
+        public string GroundOff = "not in a ship";
+
+        // One alert: is its condition true, since when, when was it last said. Fired = an event that waits to be said.
+        sealed class Slot { public bool On; public double Since, Off = Never, Said = Never, Fired = Never; }
+
+        // A value whose change counts only after it held for a while. The first value is the starting point.
+        sealed class Track
+        {
+            public int Val = -1; public double At; int cand = -1;
+            public bool Feed(int v, double now, double steady)
+            {
+                if (Val < 0) { Val = cand = v; At = now; return false; }
+                if (v != cand) { cand = v; At = now; }
+                if (v == Val || now - At < steady - Eps) return false;
+                Val = v; return true;
+            }
+        }
+
+        sealed class Gun
+        {
+            public string Class; public int Frame; public bool Ready, Down;
+            public double First, Seen, ReadySince, NotSince, GoneSince, DownAt;
+        }
+
+        sealed class Counter { public double? Left; public double Most; }
+
+        readonly Func<string, string> gunName;
+        readonly List<KeyValuePair<string, string[]>> slugs = new List<KeyValuePair<string, string[]>>();   // slug, its words; longest first
+
+        double clock = Never, busyAt = Never;
+        int role;
+
+        // Everything below is about the ship the player sits in and goes with it (Forget).
+        bool aboard; double satAt, vehAt, weapAt;
+        Slot[] slots;
+        int wpn, thr, qdrv, prox, hit, misl;
+        bool haveIns, engines, boostCritical, boostWas; double boostSince;
+        double speed, vsi, takeoffAt, jumpEnd, slowSince; double? hyd, qfuel;
+        bool jump, insSeen; int landRaw, gear, wings;
+        Track land, gearT, vtolT, wingT, coupleT, driveT, airT;
+        double? alt, cand; bool odd; double radAt, oddAt, holdAt, lowAt;           // radar filter
+        List<double> histT, histV; double acc, acc1, acc2, hardest, brake; bool proven, lumpy;
+        int sysBase, sysCur, sysPend, sysSeen; double sysAt, sysPendAt;             // bit masks over PowerFields, -1 = not known yet
+        int weaponPower; double weaponPowerAt, recoverAt; int gunFrame;
+        Dictionary<string, Gun> guns; List<Gun> waiting;
+        Counter decoys, noise;
+
+        public VoiceEngine(Func<string, string> gunName, IEnumerable<string> gunSlugs)
+        {
+            this.gunName = gunName;
+            if (gunSlugs != null)
+                foreach (string s in gunSlugs)
+                {
+                    if (string.IsNullOrEmpty(s) || s.Length > 80) continue;
+                    string slug = s.StartsWith("gun_", StringComparison.Ordinal) ? s.Substring(4) : s;
+                    string[] w = Words(slug);
+                    if (w.Length > 0 && slug != "unknown") slugs.Add(new KeyValuePair<string, string[]>(slug, w));
                 }
-                VResult r = ok ? VRules.Eval(name, s, tr.Cfg, c) : null;
-                bool raw = r != null && r.Active;
-                if (Muted && VAlerts.LandingMuted.Contains(name)) raw = false;
-                if (GroundOff != null && VAlerts.GroundAlerts.Contains(name)) raw = false;
-                Confirm(tr, raw, r, now);
-            }
-            ChooseSound(now);
+            slugs = slugs.OrderByDescending(s => s.Key.Length).ToList();   // keeps the given order for the same length
+            Forget();
         }
 
-        public List<string> ActiveAlerts() { return Priority.Where(n => Tracks[n].Confirmed).ToList(); }
+        public void Reset() { Forget(); role = 0; clock = busyAt = Never; }
 
-        double[] ShipLimits(VGameState s) {
-            string model = s.Str("ship_model"); if (model != null && model.Length > 128) model = model.Substring(0, 128);
-            ShipModel = string.IsNullOrEmpty(model) ? null : model;
-            ShipClass = Ships != null ? Ships.Info(model).Cls : ShipClasses.Default;
-            return VAlerts.ClassLimits[ShipClass];
+        void Forget()
+        {
+            aboard = false; Ship = null; GroundOff = "not in a ship";
+            slots = new Slot[VoiceRules.All.Length];
+            for (int i = 0; i < slots.Length; i++) slots[i] = new Slot();
+            wpn = thr = qdrv = prox = hit = misl = 0;
+            haveIns = engines = boostCritical = boostWas = jump = insSeen = false;
+            speed = vsi = 0; hyd = qfuel = null; landRaw = gear = wings = 0;
+            satAt = vehAt = weapAt = boostSince = takeoffAt = jumpEnd = slowSince = Never;
+            land = new Track(); gearT = new Track(); vtolT = new Track(); wingT = new Track();
+            coupleT = new Track(); driveT = new Track(); airT = new Track();
+            alt = cand = null; odd = false; radAt = oddAt = holdAt = lowAt = Never;
+            histT = new List<double>(); histV = new List<double>();
+            acc = acc1 = acc2 = hardest = 0; brake = BrakeStart; proven = lumpy = false;
+            sysBase = sysCur = sysPend = -1; sysSeen = 0; sysAt = sysPendAt = Never;
+            weaponPower = -1; weaponPowerAt = recoverAt = Never; gunFrame = 0;
+            guns = new Dictionary<string, Gun>(); waiting = new List<Gun>();
+            decoys = new Counter(); noise = new Counter();
         }
 
-        string GroundOffReason(VGameState s) {
-            string loc = s.Str("locomotion");
-            if (loc == "ON_FOOT" || loc == "EVA") return loc == "ON_FOOT" ? "on foot" : "EVA";
-            string role = s.Str("crew_role");
-            if (loc == "SEATED" && !(role == null || role == "PILOT" || role == "UNSPECIFIED")) return "not the pilot (" + role.ToLowerInvariant() + ")";
-            if (!s.Has("vehicle")) return "no ship data";
-            string vt = s.Str("vehicle_type");
-            if (vt == "GROUND") return "ground vehicle";
-            if (vt == "GRAVLEV") return "hover vehicle";
-            if (vt == "BOAT") return "boat";
-            if (Ships != null && ShipModel != null) {
-                VShipInfo i = Ships.Info(ShipModel);
-                if (i.NoGroundAlerts) return "hover bike / ground vehicle (StarMaster list)";
-                if (i.GroundVehicle) return "ground vehicle (ship list: " + i.Matched + ")";
+        // ---- reading untrusted data ----
+        static object Get(Dictionary<string, object> d, string key) { object o; return d != null && d.TryGetValue(key, out o) ? o : null; }
+        static Dictionary<string, object> Sub(Dictionary<string, object> d, string key) { return Get(d, key) as Dictionary<string, object>; }
+        static bool Bool(Dictionary<string, object> d, string key) { object o = Get(d, key); return o is bool && (bool)o; }
+        static double? Num(Dictionary<string, object> d, string key) { return Num(Get(d, key)); }
+
+        static double? Num(object o)
+        {
+            double v;
+            switch (Convert.GetTypeCode(o))
+            {
+                case TypeCode.Single: case TypeCode.Double: case TypeCode.Decimal:
+                case TypeCode.SByte: case TypeCode.Byte: case TypeCode.Int16: case TypeCode.UInt16:
+                case TypeCode.Int32: case TypeCode.UInt32: case TypeCode.Int64: case TypeCode.UInt64:
+                    v = Convert.ToDouble(o); break;
+                default: return null;
             }
-            if (!s.Has("vehicle.state.flight")) return "no flight frame";
+            return double.IsNaN(v) || double.IsInfinity(v) ? (double?)null : v;
+        }
+
+        // Physical range check: a value no ship can have is no value.
+        static double? Num(Dictionary<string, object> d, string key, double min, double max)
+        {
+            double? v = Num(d, key);
+            return v.HasValue && v.Value >= min && v.Value <= max ? v : null;
+        }
+
+        // An enum: its number, or its name with any prefix. 0 = no data.
+        static int Word(object o, string[] names)
+        {
+            string s = o as string;
+            if (s == null) { double? d = Num(o); return d.HasValue && d.Value >= 0 && d.Value <= names.Length ? (int)d.Value : 0; }
+            if (s.Length > 100) return 0;
+            for (int i = 0; i < names.Length; i++)
+            {
+                int before = s.Length - names[i].Length - 1;
+                if (s.EndsWith(names[i], StringComparison.OrdinalIgnoreCase) && (before < 0 || !char.IsLetterOrDigit(s[before]))) return i + 1;
+            }
+            return 0;
+        }
+
+        static bool Lit(int lamp) { return lamp >= 3; }
+        static bool Minor(int lamp) { return lamp == 3 || lamp == 4; }
+        static bool Major(int lamp) { return lamp >= 5; }
+
+        // ---- frames ----
+        double Clock(double now)
+        {
+            if (double.IsNaN(now) || double.IsInfinity(now) || now < clock) return clock;   // time never runs backwards
+            return clock = now;
+        }
+
+        void Leave(double now) { if (aboard && now - vehAt >= ShipGone - Eps) Forget(); }
+
+        public void OnFrame(Dictionary<string, object> frame, double now)
+        {
+            if (frame == null) return;
+            now = Clock(now);
+            Leave(now);
+            var actor = Sub(frame, "actor");
+            if (actor != null) role = Word(Get(Sub(actor, "state"), "crew_role"), RoleWords);
+            var v = Sub(Sub(frame, "vehicle"), "state");
+            if (v != null) Vehicle(v, now);
+            var w = Sub(frame, "weapons");
+            if (w != null && aboard) Weapons(w, now);
+            Judge(now);
+        }
+
+        void Vehicle(Dictionary<string, object> v, double now)
+        {
+            string cls = Get(v, "class_name") as string;
+            if (cls != null && cls.Length > 100) cls = cls.Substring(0, 100);
+            if (!string.IsNullOrEmpty(cls) && aboard && Ship.Length > 0 && cls != Ship) Forget();
+            if (!aboard) { aboard = true; satAt = now; Ship = ""; }
+            if (!string.IsNullOrEmpty(cls)) Ship = cls;
+            vehAt = now;
+
+            var lamps = Sub(v, "annunciators");
+            wpn = Word(Get(lamps, "wpn"), LampWords); thr = Word(Get(lamps, "thr"), LampWords);
+            prox = Word(Get(lamps, "prox"), LampWords); hit = Word(Get(lamps, "hit"), LampWords);
+            misl = Word(Get(lamps, "misl"), LampWords); qdrv = Word(Get(lamps, "qdrv"), LampWords);
+
+            Power(Sub(v, "power"), now);
+            var flight = Sub(v, "flight");
+            State(Sub(flight, "state"), now);
+            Instruments(Sub(flight, "instruments"), now);
+            Drive(lamps != null, now);
+
+            // Coupled means something only in flight with the engines on; outside that the starting point is forgotten.
+            var ifcs = Sub(Sub(flight, "settings"), "ifcs_coupled");
+            if (!(engines && land.Val == 0 && landRaw == 0 && Bool(ifcs, "enabled"))) coupleT.Val = -1;
+            else if (coupleT.Feed(Bool(ifcs, "active") ? 1 : 0, now, Steady(V.coupled)))
+                Pair(V.coupled, V.decoupled, coupleT.Val == 1, now);
+        }
+
+        static double Steady(V id) { return VoiceRules.All[(int)id].Steady; }
+
+        void Fire(V id, double now) { slots[(int)id].Fired = now; }
+        void Drop(V id) { slots[(int)id].Fired = Never; }
+
+        // Two opposite events: the newer one makes a waiting older one pointless.
+        void Pair(V yes, V no, bool isYes, double now) { Drop(isYes ? no : yes); Fire(isYes ? yes : no, now); }
+
+        void Power(Dictionary<string, object> p, double now)
+        {
+            engines = Bool(p, "engines");
+            if (p == null) return;   // not sent: nothing is known about it now, so nothing changed
+            int w = Bool(p, "weapons") ? 1 : 0;
+            if (weaponPower >= 0 && w != weaponPower) weaponPowerAt = now;
+            weaponPower = w;
+            int cur = 0;
+            for (int i = 0; i < PowerFields.Length; i++) if (Bool(p, PowerFields[i])) cur |= 1 << i;
+            sysSeen |= cur;
+            if (sysBase < 0) sysBase = sysCur = cur;
+            else if (cur != sysCur) { sysCur = cur; sysAt = now; }
+        }
+
+        // 1 = down / out / on (or on its way), 0 = the other way, -1 = unknown
+        static int Side(int move) { return move == 2 || move == 3 ? 1 : move == 1 || move == 4 ? 0 : -1; }
+
+        void Moved(Track t, int move, V yes, V no, double now)
+        {
+            int side = Side(move);
+            if (side >= 0 && t.Feed(side, now, Steady(yes))) Pair(yes, no, side == 1, now);
+        }
+
+        void State(Dictionary<string, object> s, double now)
+        {
+            gear = Word(Get(s, "gear"), MoveWords); wings = Word(Get(s, "transformation"), MoveWords);
+            if (s == null) return;
+            landRaw = Bool(s, "is_landed") ? 1 : 0;
+            if (land.Feed(landRaw, now, Steady(V.takeoff)))
+            {
+                if (landRaw == 0) takeoffAt = land.At;
+                Pair(V.touchdown, V.takeoff, landRaw == 1, now);
+            }
+            Moved(gearT, gear, V.gear_down, V.gear_up, now);
+            Moved(vtolT, Word(Get(s, "vtol"), MoveWords), V.vtol_on, V.vtol_off, now);
+            Moved(wingT, wings, V.wings_out, V.wings_in, now);
+        }
+
+        void Instruments(Dictionary<string, object> n, double now)
+        {
+            haveIns = n != null;
+            if (n == null) { hyd = null; boostCritical = false; return; }
+            // A speed of exactly 0 is not sent. No rule fires on a low speed alone, and a jump must be able to end.
+            speed = Num(n, "speed", 0, 1e10) ?? 0;
+            double? vs = Num(n, "vertical_speed_indicator", -20000, 20000);
+            vsi = vs ?? 0;
+            Braking(vs, now);
+            Radar(Num(n, "radar_altitude", -100, 1e8), now);
+
+            // Gone with the engines off and in a gunner's seat; for a pilot with engines on, gone means empty.
+            object h = Get(n, "hydrogen_fuel");
+            hyd = h == null ? (role == 1 && engines ? 0 : (double?)null) : Num(n, "hydrogen_fuel", 0, 100);
+            qfuel = Num(n, "quantum_fuel", 0, 100) ?? qfuel;
+
+            var b = Sub(n, "boost");
+            boostCritical = Bool(b, "critical");
+            if (boostCritical) { boostWas = true; boostSince = Never; Drop(V.boost_ready); }
+            else if (boostWas && (Num(b, "reserves") ?? 0) > 0.9)
+            {
+                if (boostSince == Never) boostSince = now;
+                if (now - boostSince >= Steady(V.boost_ready) - Eps) { boostWas = false; Fire(V.boost_ready, now); }
+            }
+            else boostSince = Never;
+
+            // Between the two limits the air counts as what it was before (2 = sat down right between them).
+            object dens = Get(n, "atmospheric_density");
+            double? air = dens == null ? 0 : Num(dens);
+            if (air.HasValue)
+            {
+                int a = air.Value > 0.02 ? 1 : air.Value < 0.005 ? 0 : airT.Val < 0 ? 2 : airT.Val;
+                if (airT.Feed(a, now, Steady(V.atmo_enter))) Pair(V.atmo_enter, V.atmo_leave, a == 1, now);
+            }
+        }
+
+        void Drive(bool lampsSent, double now)
+        {
+            if (haveIns)
+            {
+                if (!jump && speed > JumpSpeed && (qdrv == 1 || Lit(qdrv)))
+                {
+                    jump = true; slowSince = Never;
+                    if (insSeen) Pair(V.quantum_jump, V.quantum_arrived, true, now);   // sitting down during a jump is no news
+                }
+                if (jump && speed >= JumpOver) slowSince = Never;
+                else if (jump)
+                {
+                    if (slowSince == Never) slowSince = now;
+                    if (now - slowSince >= Steady(V.quantum_arrived) - Eps)
+                    {
+                        jump = false; jumpEnd = now;
+                        Pair(V.quantum_jump, V.quantum_arrived, false, now);
+                    }
+                }
+                insSeen = true;
+            }
+            if (!lampsSent) return;
+            int on = qdrv == 1 || Lit(qdrv) ? 1 : 0;
+            if (!driveT.Feed(on, now, Steady(V.quantum_ready))) return;
+            if (on == 1) Pair(V.quantum_ready, V.quantum_off, true, now);
+            else if (jump || driveT.At - jumpEnd < JumpQuiet) Drop(V.quantum_ready);
+            else Pair(V.quantum_ready, V.quantum_off, false, now);
+        }
+
+        // How hard the ship brakes: change of vertical speed over about half a second. The smallest of three readings
+        // in a row, so that a glitch of a frame or two is not taken for braking.
+        void Braking(double? v, double now)
+        {
+            if (!v.HasValue || histT.Count > 0 && now - histT[histT.Count - 1] > 1) { histT.Clear(); histV.Clear(); }
+            double a = 0; lumpy = true;
+            if (v.HasValue)
+            {
+                while (histT.Count > 1 && now - histT[1] >= 0.5) { histT.RemoveAt(0); histV.RemoveAt(0); }
+                if (histT.Count > 0 && now - histT[0] >= 0.3)
+                {
+                    a = (v.Value - histV[0]) / (now - histT[0]);
+                    double step = 0;
+                    for (int i = 0; i < histV.Count; i++)
+                        step = Math.Max(step, (i + 1 < histV.Count ? histV[i + 1] : v.Value) - histV[i]);
+                    lumpy = step > 0.6 * (v.Value - histV[0]);   // one big step is a crash or a bump, not thrusters
+                }
+                if (histT.Count == 0 || now - histT[histT.Count - 1] >= 0.02) { histT.Add(now); histV.Add(v.Value); }
+            }
+            acc = Math.Max(0, Math.Min(a, Math.Min(acc1, acc2)));
+            acc2 = acc1; acc1 = a;
+        }
+
+        // The radar altitude jumps for a frame or two. A reading near the expected height is taken at once;
+        // a sudden big change (also to or from "nothing below") only after it has held.
+        void Radar(double? raw, double now)
+        {
+            if (raw < 0) raw = 0;
+            double dt = radAt == Never ? 0 : Math.Min(now - radAt, 2);
+            radAt = now;
+            if (alt.HasValue) alt = Math.Max(0, alt.Value + vsi * dt);   // keeps falling while a jump is being judged
+            if (Same(raw, alt, dt)) { alt = raw; odd = false; }
+            else
+            {
+                if (!odd) { odd = true; oddAt = holdAt = now; }
+                else if (!Same(raw, cand, dt)) holdAt = now;
+                cand = raw;
+                // Twice the time without one reading near the old height: that height is wrong whatever comes now.
+                if (now - holdAt >= RadarHold - Eps || now - oddAt >= 2 * RadarHold) { alt = raw; odd = false; }
+            }
+            if (alt < 250) lowAt = now;
+        }
+
+        bool Same(double? a, double? b, double dt)
+        {
+            if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
+            return Math.Abs(a.Value - b.Value) <= Math.Max(15, 0.2 * b.Value) + 1.2 * speed * dt;   // ground can rise as fast as we fly
+        }
+
+        // ---- weapons ----
+        void Weapons(Dictionary<string, object> w, double now)
+        {
+            bool quiet = weaponPower == 0 || now - weaponPowerAt < GunPowerQuiet || now - weapAt > 2;   // after a hole in the data the clocks start again
+            weapAt = now; gunFrame++;
+            var list = Get(w, "weapons") as List<object>;
+            for (int i = 0; list != null && i < list.Count && i < MaxList; i++)
+            {
+                var d = list[i] as Dictionary<string, object>;
+                string name = Get(d, "name") as string;
+                if (string.IsNullOrEmpty(name) || name.Length > 200) continue;
+                bool ready = Bool(d, "ready_to_fire");
+                Gun g;
+                if (!guns.TryGetValue(name, out g))
+                {
+                    if (!ready || !Room(now)) continue;   // counts once it has been seen ready
+                    guns[name] = g = new Gun { Class = Regex.Replace(name, @"_\d{6,}$", ""), Ready = true, First = now, ReadySince = now };
+                }
+                if (g.Frame == gunFrame) continue;        // listed twice
+                g.Frame = gunFrame; g.Seen = g.GoneSince = now;
+                if (ready && !g.Ready) { g.ReadySince = now; recoverAt = now; }
+                g.Ready = ready;
+                if (ready || !(Bool(d, "is_powered") || weaponPower == 1)) g.NotSince = now;
+            }
+            foreach (Gun g in guns.Values)
+            {
+                bool here = g.Frame == gunFrame;
+                if (!here) { g.Ready = false; g.NotSince = now; if (!OthersStay(g)) g.GoneSince = now; }
+                if (quiet) { g.NotSince = g.GoneSince = now; continue; }
+                if (g.Ready) { if (g.Down && now - g.ReadySince >= GunHealed - Eps) g.Down = false; continue; }
+                if (g.Down) continue;
+                // Another gun coming back means the guns are firing or cooling, so the clock starts again.
+                bool dead = here ? Lit(wpn) && now - Math.Max(g.NotSince, recoverAt) >= GunNotReady - Eps : now - g.GoneSince >= GunVanished - Eps;
+                if (!dead) continue;
+                g.Down = true; g.DownAt = now;
+                if (waiting.Count < MaxWaiting) waiting.Add(g);
+            }
+
+            var cms = Get(w, "countermeasures") as List<object>;
+            double?[] left = new double?[3];
+            for (int i = 0; cms != null && i < cms.Count && i < MaxList; i++)
+            {
+                var d = cms[i] as Dictionary<string, object>;
+                int type = Word(Get(d, "type"), CounterWords);
+                if (type == 0) continue;
+                object a = Get(d, "amount");
+                double? n = a == null ? 0 : Num(d, "amount", 0, 1e6);
+                if (n.HasValue) left[type] = (left[type] ?? 0) + n;   // several launchers of one kind count together
+            }
+            Count(decoys, left[1]); Count(noise, left[2]);
+        }
+
+        static void Count(Counter c, double? left) { c.Left = left; if (left > c.Most) c.Most = left.Value; }
+
+        // At least one gun that was already there when this one went missing is still there.
+        bool OthersStay(Gun gone)
+        {
+            foreach (Gun g in guns.Values) if (g.Frame == gunFrame && g.First < gone.Seen) return true;
+            return false;
+        }
+
+        // The table of guns never grows past MaxGuns: a full one drops a gun that has been gone for a while.
+        bool Room(double now)
+        {
+            if (guns.Count < MaxGuns) return true;
+            string old = null;
+            foreach (var g in guns) if (now - g.Value.GoneSince > 4 && !waiting.Contains(g.Value)) { old = g.Key; break; }
+            return old != null && guns.Remove(old);
+        }
+
+        static string[] Words(string s)
+        {
+            return s.ToLowerInvariant().Split(Array.FindAll(s.ToLowerInvariant().ToCharArray(), c => !char.IsLetterOrDigit(c)), StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        string[] GunClips(Gun g)
+        {
+            var clips = new List<string>();
+            Match m = Regex.Match(g.Class, @"_S(\d{1,2})(?![0-9A-Za-z])");
+            int size = m.Success ? int.Parse(m.Groups[1].Value) : 0;
+            if (size >= 1 && size <= 10) clips.Add("size_" + size);
+            string shown = null;
+            try { if (gunName != null) shown = gunName(g.Class); } catch { }   // the app's lookup must not stop the alert
+            string slug = "unknown";
+            if (!string.IsNullOrEmpty(shown))
+            {
+                var words = new HashSet<string>(Words(shown.Length > 200 ? shown.Substring(0, 200) : shown));
+                foreach (var s in slugs) if (Array.TrueForAll(s.Value, words.Contains)) { slug = s.Key; break; }
+            }
+            clips.Add("gun_" + slug);
+            return clips.ToArray();
+        }
+
+        // ---- the rules ----
+        // known = false: we can't tell now, so it is not true, but it doesn't count as clear either.
+        void Set(V id, bool on, double now, bool known = true)
+        {
+            Slot s = slots[(int)id];
+            if (on)
+            {
+                if (!s.On) { if (now - s.Off >= Clear - Eps) s.Said = Never; s.On = true; s.Since = now; }
+                return;
+            }
+            if (s.On || !known) s.Off = now;
+            s.On = false;
+        }
+
+        bool Held(V id, double now, double time) { Slot s = slots[(int)id]; return s.On && now - s.Since >= time - Eps; }
+
+        void Judge(double now)
+        {
+            if (!aboard) return;
+            for (int i = 0; i < slots.Length; i++) if (slots[i].Fired != Never && now - slots[i].Fired > EventLife + Eps) slots[i].Fired = Never;
+
+            bool travel = jump || speed > JumpSpeed || now - jumpEnd < JumpQuiet || Lit(qdrv) && speed > 1500;
+            GroundOff = !haveIns ? "no flight instruments" : landRaw == 1 || land.Val == 1 ? "landed"
+                : now - takeoffAt < TakeoffQuiet - Eps ? "just took off" : travel ? "quantum travel" : null;
+
+            bool ground = GroundOff == null, near = Lit(prox);
+            double fall = Math.Max(0, -vsi), h = alt ?? double.MaxValue;
+            bool gearDown = Side(gear) == 1, gearUp = Side(gear) == 0;
+            bool gentle = gearDown && h < 80 && fall < 12;                          // a normal landing
+            bool stopping = acc > 0 && fall * fall / (2 * acc) <= 0.85 * h;         // already braking hard enough
+
+            if (ground && vsi < 0 && !lumpy && h >= 5 && acc < 100) hardest = Math.Max(hardest, acc);
+            // Gentle braking says nothing about what a ship can do. It only counts as weak once the pilot had to pull up.
+            if (acc >= 4 && Held(V.pull_up, now, 1)) proven = true;
+            brake = Math.Min(BrakeMax, Math.Max(proven ? BrakeMin : BrakeStart, 0.85 * hardest));
+
+            bool tooFast = ground && fall > MinDescent && !gentle && !stopping;
+            double stopDist = fall * fall / (2 * brake);
+            bool pull = tooFast && h < fall * PullReact + stopDist;
+            bool sink = tooFast && h < fall * SinkReact + stopDist && fall > SinkSine * speed;
+            bool terrain = ground && near && speed > 120 && fall > 8 && h < 900 && !gentle;
+            Set(V.pull_up, pull, now);
+            Set(V.sink_rate, sink, now);
+            Set(V.terrain, terrain, now);
+            Set(V.too_low_gear, ground && gearUp && h < 45 && speed < 60 && fall > 0.8, now);
+            Set(V.surfaces, ground && wings == 3 && gearDown && near && h < 60, now);
+            // Right on the ground the radar altitude is 0 and so not sent: that is not "unknown".
+            Set(V.proximity, ground && near && !pull && !terrain && !sink && (alt.HasValue ? h > 250 : now - lowAt > 5), now);
+
+            bool thrusters = engines && !travel && !Lit(qdrv), cm = now - weapAt < ShipGone;
+            double? dec = cm ? decoys.Left : null, noi = cm ? noise.Left : null;
+            Set(V.missile, Major(misl), now);
+            Set(V.launch_noise, Major(misl) && noi != 0, now);
+            Set(V.@lock, Minor(misl), now);
+            Set(V.hit, Lit(hit), now);
+            Set(V.engines_critical, thrusters && Major(thr), now);
+            Set(V.engine_damage, thrusters && Minor(thr), now, thrusters && !Major(thr));   // back from major to minor is not new damage
+            Set(V.decoys_out, dec == 0 && decoys.Most > 0, now, dec.HasValue);
+            Set(V.noise_out, noi == 0 && noise.Most > 0, now, noi.HasValue);
+            Set(V.decoys_low, Low(dec, decoys.Most), now, dec.HasValue);
+            Set(V.noise_low, Low(noi, noise.Most), now, noi.HasValue);
+            Set(V.bingo_fuel, hyd < 0.2, now, hyd.HasValue);
+            Set(V.quantum_low, qfuel < 0.2, now, qfuel.HasValue);
+            Set(V.boost_low, boostCritical, now, haveIns);
+
+            // Systems: wait until nothing changed for a moment, then compare with what was said last.
+            if (now - sysAt >= Steady(V.systems) - Eps)
+            {
+                if (sysCur == sysBase) sysPendAt = Never;
+                else if (sysPendAt == Never || sysCur != sysPend) { sysPend = sysCur; sysPendAt = now; }
+            }
+            if (sysPendAt != Never && now - sysPendAt > EventLife + Eps) { sysBase = sysPend; sysPendAt = Never; }
+
+            // Guns that came back, lost their power on purpose or waited too long are not news any more.
+            waiting.RemoveAll(g => g.Ready || weaponPower == 0 || now - g.DownAt > GunLife);
+        }
+
+        static bool Low(double? left, double most) { return left > 0 && most >= 4 && left <= most / 4; }
+
+        // ---- speaking ----
+        bool Due(int i, double now)
+        {
+            VoiceAlert a = VoiceRules.All[i]; Slot s = slots[i];
+            if (i == (int)V.weapon_down) return waiting.Count > 0;
+            if (i == (int)V.systems) return sysPendAt != Never && sysPend == sysCur;
+            if (a.Event) return s.Fired != Never;
+            if ((i == (int)V.bingo_fuel || i == (int)V.quantum_low) && now - satAt < FuelGrace - Eps) return false;
+            return s.On && now - s.Since >= a.Steady - Eps && (s.Said == Never || now - s.Said >= a.Again - Eps);
+        }
+
+        // Takes the alert off the list and gives its clips. Muted ones go through here too, so they never come late.
+        string[] Take(int i, double now, bool muted)
+        {
+            Slot s = slots[i];
+            s.Said = now; s.Fired = Never;
+            if (i == (int)V.weapon_down)
+            {
+                Gun g = waiting[0];
+                if (muted) { waiting.Clear(); return null; }
+                waiting.RemoveAt(0);
+                return GunClips(g);
+            }
+            if (i == (int)V.systems)
+            {
+                string[] clips = SystemClips();
+                sysBase = sysPend; sysPendAt = Never;
+                return clips;
+            }
+            return new[] { VoiceRules.All[i].Id };
+        }
+
+        string[] SystemClips()
+        {
+            int changed = sysBase ^ sysPend, n = 0;
+            var clips = new List<string>();
+            for (int i = 0; i < PowerFields.Length; i++)
+            {
+                if ((changed >> i & 1) == 0) continue;
+                n++;
+                if (clips.Count < 2) clips.Add(PowerWords[i] + ((sysPend >> i & 1) == 1 ? "_online" : "_offline"));
+            }
+            // A system this ship never had on may not exist in it, so it doesn't count.
+            if (n >= 3 && (changed & ~sysPend) == 0 && sysPend == sysSeen) return new[] { "all_online" };
+            if (n >= 3 && sysPend == 0) return new[] { "all_offline" };
+            return clips.ToArray();
+        }
+
+        bool IsMuted(string id) { try { return Muted != null && Muted(id); } catch { return false; } }
+
+        public Say Next(double now, string playingId)
+        {
+            now = Clock(now); Leave(now); Judge(now);
+            bool cut = playingId != null;
+            int end = VoiceRules.All.Length, playing = cut ? VoiceRules.IndexOf(playingId) : -1;
+            if (cut)
+            {
+                busyAt = now;
+                if (playing >= 0) { if (VoiceRules.All[playing].Urgent) return null; end = playing; }
+            }
+            else if (now - busyAt < Gap - Eps) return null;
+            if (!aboard) return null;
+            for (int i = 0; i < end; i++)
+            {
+                VoiceAlert a = VoiceRules.All[i];
+                if (cut && !a.Urgent || !Due(i, now)) continue;
+                bool muted = IsMuted(a.Id);
+                string[] clips = Take(i, now, muted);
+                if (muted) continue;
+                if (cut && playing >= 0) slots[playing].Said = Never;   // it was not heard, so it may come again if it still holds
+                busyAt = now;
+                return new Say { Id = a.Id, Clips = clips, Cut = cut };
+            }
             return null;
         }
 
-        bool LandingMute(VGameState s) {
-            if (s.Bool("is_landed") == true) return true;
-            string gear = s.Str("gear"); double? speed = s.Num("speed");
-            return gear != null && (gear == "DEPLOYED" || gear == "DEPLOYING") && speed != null && speed.Value < VAlerts.MuteSpeedBelow;
-        }
-
-        void Confirm(VTrack t, bool raw, VResult r, double now) {
-            double confirm = t.Cfg.Confirm ?? VAlerts.ConfirmS;
-            if (raw) {
-                t.FalseSince = null;
-                if (t.TrueSince == null) { t.TrueSince = now; if (t.LastTrue != null) t.QuietBefore = now - t.LastTrue.Value; }
-                t.LastTrue = now; t.Result = r; t.Approximate = r != null && r.Approximate;
-                if (!t.Confirmed && now - t.TrueSince.Value >= confirm) { t.Confirmed = true; Changed(t, now); }
-            } else {
-                t.TrueSince = null;
-                if (t.Confirmed) {
-                    if (t.FalseSince == null) t.FalseSince = now;
-                    if (now - t.FalseSince.Value >= VAlerts.ClearS) { t.Confirmed = false; t.FalseSince = null; t.Plays = 0; Changed(t, now); }
-                }
+        public List<string> Active(double now)
+        {
+            now = Clock(now); Leave(now); Judge(now);
+            var ids = new List<string>();
+            if (!aboard) return ids;
+            for (int i = 0; i < slots.Length; i++)
+            {
+                VoiceAlert a = VoiceRules.All[i];
+                bool on = slots[i].On && now - slots[i].Since >= a.Steady - Eps;
+                if (i == (int)V.weapon_down) foreach (Gun g in guns.Values) on |= g.Down && !g.Ready;
+                if (on) ids.Add(a.Id);
             }
-        }
-        void Changed(VTrack t, double now) { if (OnChange != null) OnChange(t.Name, t.Confirmed, t.Approximate, now); }
-
-        bool WantsSound(VTrack t, double now) {
-            if (t.Cfg.Quiet > 0) return t.Plays == 0 && t.QuietBefore >= t.Cfg.Quiet;
-            if (t.Cfg.MaxPlays > 0 && t.Plays >= t.Cfg.MaxPlays) return false;
-            if (t.LastPlayed == null) return true;
-            double since = now - t.LastPlayed.Value;
-            if (since < t.Cfg.Cooldown) return false;
-            if (t.Cfg.Repeat <= 0) return false;
-            return since >= t.Cfg.Repeat;
-        }
-
-        void ChooseSound(double now) {
-            VPlayer p = Player;
-            foreach (VTrack t in Tracks.Values)
-                if (!t.Confirmed && t.TrueSince == null && t.Cfg.Repeat <= 0 && t.LastPlayed != null && now - t.LastPlayed.Value >= t.Cfg.Cooldown) t.LastPlayed = null;
-            string wantLoop = Priority.FirstOrDefault(n => Tracks[n].Confirmed && Tracks[n].Cfg.Loop);
-            if (wantLoop != p.LoopName) {
-                if (wantLoop == null) p.StopLoop(); else p.Loop(wantLoop, Tracks[wantLoop].Cfg.Sound, now);
-            }
-            string top = Priority.FirstOrDefault(n => Tracks[n].Confirmed && !Tracks[n].Cfg.Loop && WantsSound(Tracks[n], now));
-            if (top != null) {
-                bool busy = p.VoiceBusy(now) && p.VoiceName != null && Tracks.ContainsKey(p.VoiceName);
-                if (!(busy && Priority.IndexOf(p.VoiceName) <= Priority.IndexOf(top))) {
-                    VTrack t = Tracks[top]; VResult r = t.Result;
-                    p.PlayOnce(top, r != null && r.Sounds != null && r.Sounds.Count > 0 ? r.Sounds : new List<string> { t.Cfg.Sound }, now);
-                    t.LastPlayed = now; t.Plays++;
-                    if (r != null && r.OnPlayed != null) r.OnPlayed();
-                }
-            }
-            p.Update(now);
+            return ids;
         }
     }
 }

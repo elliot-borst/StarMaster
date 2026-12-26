@@ -1,4 +1,4 @@
-// Tests for backup and restore, Claude link, voice playback. Part of StarMaster.Tests.exe (see build-installer.ps1), not of the app.
+// Tests for backup and restore, Claude link, the voice alerts in the background. Part of StarMaster.Tests.exe (see build-installer.ps1), not of the app.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,7 +15,7 @@ namespace StarMaster {
         public static void Run(Action<bool, string> check) {
             Check = check;
             InTemp(CopyTests); InTemp(PartCopyTests); InTemp(BackupListTests); InTemp(ClaudeTests);
-            DecodeTests(); InTemp(ClipTests); InTemp(MixTests); InTemp(HostTests); EngineTests();
+            InTemp(HostTests); ClipFiles();
             KeyTests(); InTemp(BindsTests); InTemp(LinkTests); InTemp(PruneTests); InTemp(P4kTests); SmallTests();
         }
 
@@ -176,83 +176,6 @@ namespace StarMaster {
             } finally { ClaudeLink.Folder = Environment.GetFolderPath; Environment.SetEnvironmentVariable("CLAUDE_CONFIG_DIR", was); }
         }
 
-        // ---- sound files (VoiceAudio.cs)
-        static byte[] Wav(int fmt, int ch, int rate, int bits, params byte[] data) { return Wav(fmt, ch, rate, bits, false, data.Length, data); }
-        static byte[] Wav(int fmt, int ch, int rate, int bits, bool extensible, int saysLen, byte[] data) {
-            MemoryStream m = new MemoryStream(); BinaryWriter w = new BinaryWriter(m); Action<string> id = delegate (string s) { w.Write(Encoding.ASCII.GetBytes(s)); };
-            id("RIFF"); w.Write(0); id("WAVE"); id("LIST"); w.Write(3); w.Write(new byte[4]);   // an odd-sized chunk before the format, with its padding byte
-            id("fmt "); w.Write(extensible ? 40 : 16); w.Write((ushort)(extensible ? 0xFFFE : fmt)); w.Write((ushort)ch); w.Write(rate); w.Write(rate * ch * bits / 8); w.Write((ushort)(ch * bits / 8)); w.Write((ushort)bits);
-            if (extensible) { w.Write((ushort)22); w.Write((ushort)bits); w.Write(3); w.Write((ushort)fmt); w.Write(new byte[14]); }
-            id("data"); w.Write(saysLen); w.Write(data); return m.ToArray();
-        }
-        static byte[] S16(params short[] v) { return v.SelectMany(x => BitConverter.GetBytes(x)).ToArray(); }
-        static bool Same(float[] got, params double[] want) { return got != null && got.Length == want.Length && got.Zip(want, (a, b) => Math.Abs(a - b) < 0.0001).All(x => x); }
-
-        static void DecodeTests() {
-            const int R = 48000; Func<byte[], float[]> dec = delegate (byte[] b) { return VoiceAudio.Decode(b, R); };
-            Check(Same(dec(Wav(1, 1, R, 8, 128, 192, 0)), 0, 0, 0.5, 0.5, -1, -1), "sound: 8-bit, one channel plays on both sides");
-            Check(Same(dec(Wav(1, 2, R, 16, S16(16384, -32768))), 0.5, -1), "sound: 16-bit stereo keeps its sides");
-            Check(Same(dec(Wav(1, 1, R, 24, 0, 0, 0x40, 0, 0, 0xC0)), 0.5, 0.5, -0.5, -0.5), "sound: 24-bit, with its sign");
-            Check(Same(dec(Wav(1, 1, R, 32, BitConverter.GetBytes(-1073741824))), -0.5, -0.5) && Same(dec(Wav(3, 1, R, 32, BitConverter.GetBytes(0.25f))), 0.25, 0.25), "sound: 32-bit whole numbers and floats");
-            Check(Same(dec(Wav(1, 3, R, 16, S16(8192, 16384, 32767))), 0.25, 0.5), "sound: more than two channels = the first two");
-            Check(Same(dec(Wav(3, 1, R, 32, true, 4, BitConverter.GetBytes(0.25f))), 0.25, 0.25), "sound: the extensible format's own type is used");
-            Check(Same(dec(Wav(1, 1, R, 16, false, 5000, S16(16384))), 0.5, 0.5), "sound: a file cut short plays what is there");
-            Check(Same(dec(Wav(1, 1, R, 16)), new double[0]), "sound: no samples = silence, not an error");
-            float[] up = dec(Wav(1, 1, R / 2, 16, S16(0, 16384, 0, -16384)));
-            Check(up.Length == 16 && up[0] == 0 && Math.Abs(up[14] + 0.5) < 0.0001 && Enumerable.Range(0, 8).All(i => up[i * 2] == up[i * 2 + 1]) && Math.Abs(up[2] - 0.5 * 3 / 7) < 0.0001, "sound: half the rate is stretched to twice the samples, in straight lines");
-            byte[] ok = Wav(1, 1, R, 16, S16(1)), notWav = (byte[])ok.Clone(); notWav[8] = (byte)'A'; byte[] neg = (byte[])ok.Clone(); neg[19] = 0xFF;
-            Check(dec(new byte[4]) == null && dec(notWav) == null && dec(neg) == null && dec(ok.Take(48).ToArray()) == null, "sound: not a WAV, a broken size or no data = refused");
-            Check(dec(Wav(2, 1, R, 16, S16(1))) == null && dec(Wav(1, 0, R, 16, S16(1))) == null && dec(Wav(1, 1, 0, 16, S16(1))) == null && dec(Wav(1, 1, R, 64, new byte[8])) == null && dec(Wav(1, 1, R, 4, 1)) == null && dec(Wav(3, 1, R, 16, S16(1))) == null, "sound: compressed or impossible formats are refused");
-        }
-
-        static VoiceAudio Player(string folder) { return new VoiceAudio(folder) { Silent = true }; }
-        static List<string> L(params string[] s) { return new List<string>(s); }
-        static string Mono(string folder, string name, params short[] v) { string f = Path.Combine(folder, name.Replace('/', '\\')); Directory.CreateDirectory(Path.GetDirectoryName(f)); File.WriteAllBytes(f, Wav(1, 1, VoiceAudio.Rate, 16, S16(v))); return name; }
-        // the next frames as they would go to the sound device, left side only, in 1/1000 of full volume
-        static string Next(VoiceAudio a, int frames) { bool any; return Next(a, frames, out any); }
-        static string Next(VoiceAudio a, int frames, out bool any) {
-            short[] b = new short[frames * 2]; any = a.Render(b);
-            return string.Join(" ", Enumerable.Range(0, frames).Select(i => ((int)Math.Round(b[i * 2] / 32.767)).ToString()).ToArray());
-        }
-
-        static void ClipTests(string d) {
-            VoiceAudio a = Player(d); Mono(d, "sub/one.wav", 16384); File.WriteAllText(Path.Combine(d, "broken.wav"), "RIFF, but not really");
-            float[] one = a.Clip("sub/one.wav");
-            Check(Same(one, 0.5, 0.5) && ReferenceEquals(a.Clip("SUB/ONE.wav"), one) && a.MissingFiles.Length == 0, "sound: a clip is read once");
-            float[] beep = a.Clip("nope.wav");
-            Check(beep.Length > VoiceAudio.Rate / 2 && beep.Max() > 0.3 && ReferenceEquals(a.Clip("broken.wav"), beep) && ReferenceEquals(a.Clip("nope.wav"), beep), "sound: a missing or broken file is a beep, not silence");
-            Check(a.MissingFiles.OrderBy(f => f).SequenceEqual(new[] { "broken.wav", "nope.wav" }), "sound: and each is listed once");
-        }
-
-        static void MixTests(string d) {
-            Mono(d, "tone.wav", 3277, 6554, 9830); Mono(d, "say.wav", 16384, 16384); Mono(d, "loud.wav", 32767, -32768); Mono(d, "a.wav", 3277); Mono(d, "b.wav", 6554);
-            foreach (string w in new[] { "weapons/size_5.wav", "weapons/m7a.wav", "weapons/inop.wav" }) Mono(d, w, 16384);
-            VoiceAudio a = Player(d); bool any;
-            Check(Next(a, 3, out any) == "0 0 0" && !any, "mix: nothing playing is silence");
-            a.Loop("missile", "tone.wav", 0);
-            Check(a.LoopName == "missile" && Next(a, 5) == "100 200 300 100 200" && Next(a, 2) == "300 100", "mix: the warning tone repeats without a gap");
-            a.PlayOnce("chaff", L("say.wav"), 10);
-            Check(a.VoiceName == "chaff" && a.VoiceBusy(10) && !a.VoiceBusy(10.001) && Next(a, 4) == "700 800 100 200", "mix: a callout plays over the tone, once");
-            a.SetVolume("missile", 0.5); Check(Next(a, 3) == "150 50 100", "mix: each alert has its own volume");
-            a.Master = 2; Check(Next(a, 3) == "300 100 200", "mix: the master volume counts for all"); a.Master = 1;
-            a.SetMute("missile", true); Check(Next(a, 3, out any) == "0 0 0" && any, "mix: a muted tone is silent"); a.SetMute("missile", false);
-            a.StopLoop(); Check(a.LoopName == null && Next(a, 2, out any) == "0 0" && !any, "mix: the tone stops");
-            a.Master = 4; a.PlayOnce("chaff", L("loud.wav"), 0); a.Loop("lock", "loud.wav", 0); Check(Next(a, 2) == "1000 -1000", "mix: too loud is cut off, never wrapped round"); a.Master = 1;
-            a.PlayOnce("chaff", L("say.wav"), 0); a.Stop(); Check(a.LoopName == null && a.VoiceName == null && Next(a, 2, out any) == "0 0" && !any, "mix: stop ends both");
-
-            a.SetMute("chaff", true); a.PlayOnce("chaff", L("say.wav"), 0); Check(a.VoiceName == null && Next(a, 1) == "0", "mix: a muted callout isn't started");
-            a.SetVolume("chaff", 0.5); a.Test(new VAlert { Name = "chaff", Sound = "say.wav" });
-            Check(a.VoiceName == "chaff" && Next(a, 3) == "250 250 0", "mix: the Test button plays a muted alert, at its volume");
-            a.SetMute("chaff", false); a.SetVolume("chaff", 1); a.PlayOnce("chaff", L("say.wav"), 0); Check(Next(a, 1) == "500", "mix: the test volume is gone afterwards");
-            a.SetVolume("chaff", -3); Check(a.Volume("chaff") == 0 && a.Volume("never set") == 1, "mix: no volume below zero, full when never set");
-
-            // several clips in a row: 80 ms apart
-            const int Gap = 3840; short[] b = new short[(Gap + 3) * 2]; a.PlayOnce("systems", L("a.wav", "b.wav"), 5); double until = a.VoiceUntil; a.Render(b);
-            Check(Math.Round(b[0] / 32.767) == 100 && Math.Round(b[(Gap + 1) * 2] / 32.767) == 200 && b.Count(x => x != 0) == 4 && Math.Abs(until - 5 - (Gap + 2) / 48000.0) < 1e-9, "mix: a sentence is its clips with a short pause between");
-            a.Test(new VAlert { Name = "weapon_inop", Sound = "x.wav" }); b = new short[(2 * Gap + 3) * 2]; a.Render(b);
-            Check(b.Count(x => x != 0) == 6 && a.MissingFiles.Length == 0, "mix: testing the weapon alert says a whole example sentence");
-        }
-
         // ---- the voice alerts' background part
         static Dictionary<string, object> Frame(params object[] pathValue) {
             Dictionary<string, object> root = new Dictionary<string, object>();
@@ -267,49 +190,38 @@ namespace StarMaster {
         static bool Wait(Func<bool> done) { DateTime end = DateTime.UtcNow.AddSeconds(5); while (!done()) { if (DateTime.UtcNow > end) return false; Thread.Sleep(10); } return true; }
 
         static void HostTests(string d) {
-            string ship, cls, off; List<string> active; Func<bool> live = delegate { return VoiceHost.Snapshot(out ship, out cls, out off, out active); };
-            Mono(d, "missile.wav", 3277); Put("", d, "ships.txt"); Put("", d, "weapons.txt");
-            VoiceHost.SetOn(true); Check(!VoiceHost.On, "voice host: can't be switched on before the sounds are loaded");
+            string ship, off; List<string> active; Func<bool> live = delegate { return VoiceHost.Snapshot(out ship, out off, out active); };
+            VoiceHost.SetOn(false);
             try {
                 VoiceHost.Init(d); VoiceHost.Audio.Silent = true; VoiceHost.OnFrame(Frame()); Check(!VoiceHost.On && !live(), "voice host: off until switched on, frames are ignored");
                 VoiceHost.SetOn(true); VoiceHost.SetOn(true); Check(VoiceHost.On && !live(), "voice host: on, no game data yet");
                 VoiceHost.OnFrame(Frame(St + "class_name", "DRAK_Corsair", An + "misl", 1L));
-                Check(VoiceHost.Snapshot(out ship, out cls, out off, out active) && ship == "DRAK_Corsair" && cls == ShipClasses.Standard(null).Info("DRAK_Corsair").Cls && active.Count == 0, "voice host: shows the ship and its class");
-                // one frame only: the alert has to hold for a moment, and the ticker counts it down without new frames
-                VoiceHost.OnFrame(Frame(St + "class_name", "DRAK_Corsair", An + "misl", 6L));
-                Check(Wait(delegate { return VoiceHost.Audio.LoopName == "missile"; }), "voice host: a missile warning starts between frames");
-                VoiceHost.Snapshot(out ship, out cls, out off, out active); Check(active.Contains("missile") && off == "no flight frame", "voice host: shows the active alert and why ground alerts are off");
-                VoiceHost.LastError = null; VoiceHost.OnFrame(null); Check(VoiceHost.LastError != null && VoiceHost.On, "voice host: a bad frame is noted and doesn't end it");
-                VoiceHost.SetOn(false); Check(!VoiceHost.On && VoiceHost.Audio.LoopName == null && !VoiceHost.Snapshot(out ship, out cls, out off, out active) && ship == null && active.Count == 0, "voice host: switching off stops the sound");
-                VoiceHost.SetOn(true); Check(!VoiceHost.Snapshot(out ship, out cls, out off, out active) && ship == null, "voice host: switched on again, it starts afresh");
+                Check(VoiceHost.Snapshot(out ship, out off, out active) && ship == "DRAK_Corsair" && active.Count == 0, "voice host: shows the ship");
+                // only a few frames: the ticker carries on between them
+                Check(Wait(delegate { VoiceHost.OnFrame(Frame(St + "class_name", "DRAK_Corsair", An + "misl", 6L)); VoiceHost.Snapshot(out ship, out off, out active); return active.Contains("missile"); }), "voice host: shows the active alert");
+                VoiceHost.LastError = null; VoiceHost.OnFrame(null); Check(VoiceHost.On, "voice host: a bad frame doesn't end it");
+                VoiceHost.SetOn(false); Check(!VoiceHost.On && !VoiceHost.Snapshot(out ship, out off, out active) && ship == null && active.Count == 0, "voice host: switching off stops it");
+                VoiceHost.SetOn(true); Check(!VoiceHost.Snapshot(out ship, out off, out active) && ship == null, "voice host: switched on again, it starts afresh");
             } finally { VoiceHost.SetOn(false); VoiceHost.Audio = null; VoiceHost.LastError = null; }
         }
 
-        // ---- alert rules the recordings don't reach (VoiceAlerts.cs)
-        static void EngineTests() {
-            const double Step = 0.0625;
-            Func<Func<int, Dictionary<string, object>>, int, Action<FakePlayer>, FakePlayer> fly = delegate (Func<int, Dictionary<string, object>> frame, int n, Action<FakePlayer> set) {
-                FakePlayer p = new FakePlayer(0.1); if (set != null) set(p);
-                VGameState s = new VGameState(ShipClasses.WingGuns, null) { ProtoZeros = true }; VEngine e = new VEngine(p, ShipClasses.Standard(null), VAlerts.Catalog());
-                for (int i = 0; i < n; i++) { s.Update(frame(i), 100 + i * Step); e.Tick(s, 100 + i * Step); }
-                return p;
-            };
-            // straight down at 200 m/s, 300 m up; the second pilot is braking hard enough to stop in time
-            Func<double, Func<int, Dictionary<string, object>>> dive = delegate (double brake) { return delegate (int i) {
-                double t = i * Step, v = -200 + brake * t; return Frame(St + "power.engines", true, In + "radar_altitude", 300 - 200 * t + brake * t * t / 2, In + "altitude", 1000.0, In + "vertical_speed_indicator", v, In + "speed", -v); }; };
-            Check(fly(dive(0), 10, null).Calls.Contains("play pull_up pull_up.wav"), "voice rules: diving at the ground = pull up");
-            Check(!fly(dive(100), 10, null).Calls.Any(c => c.Contains("pull_up") || c.Contains("sink_rate")), "voice rules: no pull up while the ship is already braking out of it");
-            Check(!fly(dive(0), 10, delegate (FakePlayer p) { p.SetMute("pull_up", true); }).Calls.Any(c => c.Contains("pull_up")), "voice rules: a muted alert isn't played");
-
-            // both assists off: only the thruster lamp tells a quantum jump
-            Func<int, Dictionary<string, object>> jump = delegate (int i) { double t = i * Step; bool on = t >= 4 && t < 7;
-                return Frame(An + "qdrv", t >= 4 ? 1L : 2L, An + "thr", on ? 5L : 1L, Se + "ifcs_g_safe.enabled", false, Se + "ifcs_esp.enabled", false); };
-            List<string> said = fly(jump, 140, null).Calls; int start = said.IndexOf("play quantum_jump quantum_jump.wav"), end = said.IndexOf("play quantum_complete quantum_complete.wav");
-            Check(start >= 0 && end > start, "voice rules: with the flight assists off a quantum jump is still noticed (" + string.Join("; ", said.ToArray()) + ")");
-
-            // the two layers: a tone starts and stops, whatever else is said
-            said = fly(delegate (int i) { return Frame(An + "misl", i < 20 ? 6L : 1L, "weapons.missing", 1L); }, 60, null).Calls;
-            Check(said.IndexOf("loop missile") >= 0 && said.IndexOf("stop missile") > said.IndexOf("loop missile") && said.Count(c => c.StartsWith("play chaff ")) == 1, "voice rules: the missile tone stops when the missile is gone (" + string.Join("; ", said.ToArray()) + ")");
+        // ---- the voices we ship: every callout and every gun can be said in every voice
+        static void ClipFiles() {
+            string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"..\voice");
+            HashSet<string> need = new HashSet<string>(VoiceRules.All.SelectMany(a => a.TestClips));
+            foreach (string s in "power engines weapons shields coolers sensors life all".Split(' ')) { need.Add(s + "_online"); need.Add(s + "_offline"); }
+            for (int i = 1; i <= 10; i++) need.Add("size_" + i);
+            need.Add("gun_unknown");
+            string[] first = Directory.GetFiles(Path.Combine(dir, VoiceAudio.Voices[0].Id), "*.vox").Select(f => Path.GetFileNameWithoutExtension(f)).OrderBy(x => x).ToArray();
+            foreach (VoiceInfo v in VoiceAudio.Voices) {
+                string[] have = Directory.GetFiles(Path.Combine(dir, v.Id), "*.vox"); string[] names = have.Select(f => Path.GetFileNameWithoutExtension(f)).OrderBy(x => x).ToArray();
+                Check(need.All(n => names.Contains(n)), "voices: " + v.Name + " has every callout, missing: " + string.Join(" ", need.Where(n => !names.Contains(n)).ToArray()));
+                Check(names.SequenceEqual(first), "voices: " + v.Name + " has the same clips as the others");
+                string[] bad = have.Where(f => { short[] s = VoxCodec.Decode(File.ReadAllBytes(f)); return s == null || s.Length < 24000 / 5 || s.Length > 24000 * 3 || s.Max(x => Math.Abs((int)x)) < 3000; }).Select(f => Path.GetFileName(f)).ToArray();
+                Check(bad.Length == 0, "voices: " + v.Name + " plays, not: " + string.Join(" ", bad));
+            }
+            string[] guns = File.ReadAllLines(Path.Combine(dir, "guns.txt")).Where(l => l.Length > 0 && l[0] != '#').ToArray();
+            Check(guns.Length > 100 && guns.All(l => l.IndexOf('=') > 0 && l.All(c => c >= ' ' && c < 127 && c != '?')), "voices: the list of guns reads");
         }
 
         // ---- the last gaps

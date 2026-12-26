@@ -460,10 +460,10 @@ namespace StarMaster
         static void Fuel()
         {
             var s = new Sim(); s.C.Hyd = 0.19; s.C.Quant = 0.1; s.Run(200);
-            Same(s.Timed, "5.00:bingo_fuel 5.90:quantum_low 185.00:bingo_fuel 185.90:quantum_low", "low fuel when sitting down: after 5 s, again after 3 minutes");
+            Same(s.Timed, "5.00:hydrogen_low 5.90:quantum_low 185.00:hydrogen_low 185.90:quantum_low", "low fuel when sitting down: after 5 s, again after 3 minutes");
             s = new Sim().Run(10); s.C.Hyd = 0.2; s.Run(5); Same(s.Ids, "", "20 % is not low");
-            s.C.Hyd = 0.199; s.Run(5); Same(s.Timed, "18.00:bingo_fuel", "under it is, after 3 s");
-            s = new Sim(); s.C.Hyd = null; s.Run(9); Same(s.Ids, "bingo_fuel", "a pilot with engines on and no value: empty");
+            s.C.Hyd = 0.199; s.Run(5); Same(s.Timed, "18.00:hydrogen_low", "under it is, after 3 s");
+            s = new Sim(); s.C.Hyd = null; s.Run(9); Same(s.Ids, "hydrogen_low", "a pilot with engines on and no value: empty");
             s = new Sim(); s.C.Hyd = null; s.C.Role = 2; s.Run(9); Same(s.Ids, "", "a gunner without a value: unknown");
             s = new Sim(); s.C.Hyd = null; s.C.Power.Remove("engines"); s.Run(9); Same(s.Ids, "", "engines off without a value: unknown");
             s = new Sim(); s.C.Hyd = 0.1; s.Run(9).Clear(); s.C.Hyd = null; s.C.Power.Remove("engines"); s.Run(10); s.C.Hyd = 0.1; s.C.Power.Add("engines"); s.Run(9);

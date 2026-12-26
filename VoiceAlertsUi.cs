@@ -44,7 +44,7 @@ namespace StarMaster {
         // config.txt: voice_on=1, voice_master=100, voice_vol=pull_up:120,terrain:80, voice_mute=hit,systems
         // the callouts that had another name before v232, so a player's volumes and mutes stay
         static readonly Dictionary<string, string> VoiceOldIds = new Dictionary<string, string> { { "chaff", "launch_noise" }, { "drives_damaged", "engine_damage" }, { "drives_critical", "engines_critical" }, { "flares_low", "decoys_low" }, { "flares_out", "decoys_out" },
-            { "chaff_low", "noise_low" }, { "chaff_out", "noise_out" }, { "surfaces_warning", "surfaces" }, { "weapon_inop", "weapon_down" }, { "bingo_quantum", "quantum_low" }, { "quantum_on", "quantum_ready" }, { "quantum_complete", "quantum_arrived" } };
+            { "chaff_low", "noise_low" }, { "chaff_out", "noise_out" }, { "surfaces_warning", "surfaces" }, { "weapon_inop", "weapon_down" }, { "bingo_fuel", "hydrogen_low" }, { "bingo_quantum", "quantum_low" }, { "quantum_on", "quantum_ready" }, { "quantum_complete", "quantum_arrived" } };
         static string VoiceId(string id) { string now; id = id.Trim(); return VoiceOldIds.TryGetValue(id, out now) ? now : id; }
         void VoiceConfig(string k, string v) {
             if (k == "voice_on") voiceOn = v == "1";
@@ -142,12 +142,12 @@ namespace StarMaster {
                 new[] { "Ground", "pull_up", "terrain", "sink_rate", "too_low_gear", "surfaces", "proximity", "|Ship voice", "quantum_ready", "quantum_jump", "quantum_arrived", "quantum_off", "systems" },
                 new[] { "Combat", "missile", "launch_noise", "lock", "hit", "engine_damage", "engines_critical", "weapon_down", "decoys_low", "decoys_out", "noise_low", "noise_out" },
                 new[] { "Flight", "takeoff", "touchdown", "gear_up", "gear_down", "vtol_on", "vtol_off", "wings_out", "wings_in", "decoupled", "coupled" },
-                new[] { "Fuel & atmosphere", "bingo_fuel", "quantum_low", "boost_low", "boost_ready", "atmo_enter", "atmo_leave" } };
+                new[] { "Fuel & atmosphere", "hydrogen_low", "quantum_low", "boost_low", "boost_ready", "atmo_enter", "atmo_leave" } };
             Dictionary<string, VoiceAlert> byName = VoiceRules.All.ToDictionary(a => a.Id);
             for (int c = 0; c < layout.Length; c++) {
                 Grid col = new Grid { Margin = new Thickness(c == 0 ? 0 : 12, 0, c == layout.Length - 1 ? 0 : 12, 0) };
                 // on / off | name | spare room | volume, up to its full width | % | test
-                foreach (GridLength g in new[] { new GridLength(54), GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(10000, GridUnitType.Star), new GridLength(37), new GridLength(26) }) col.ColumnDefinitions.Add(new ColumnDefinition { Width = g });
+                foreach (GridLength g in new[] { new GridLength(51), GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(10000, GridUnitType.Star), new GridLength(37), new GridLength(26) }) col.ColumnDefinitions.Add(new ColumnDefinition { Width = g });
                 col.ColumnDefinitions[3].MaxWidth = VoiceColumns.Slider;
                 for (int i = 0; i < layout[c].Length; i++) {
                     string item = layout[c][i];

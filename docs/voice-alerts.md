@@ -48,7 +48,7 @@ ids, in order of importance. "steady s" = how long the condition must hold; "aga
 | engine_damage | Engine damage | Combat | engine_damage | thr minor, engines on, not in quantum | 1.5 | - |
 | decoys_out / noise_out | Out of decoys / noise | Combat | same | had some, now 0 | 0.3 | - |
 | decoys_low / noise_low | Decoys low / Noise low | Combat | same | at or under a quarter of the most seen on this ship (only if that was 4 or more), not 0 | 0.3 | - |
-| bingo_fuel | Hydrogen low | Fuel & atmosphere | bingo_fuel | hydrogen < 20 % | 3 | 180 |
+| hydrogen_low | Hydrogen low | Fuel & atmosphere | hydrogen_low | hydrogen < 20 % | 3 | 180 |
 | quantum_low | Quantum fuel low | Fuel & atmosphere | quantum_low | quantum < 20 % | 3 | 180 |
 | boost_low | Boost low | Fuel & atmosphere | boost_low | boost.critical | 0.2 | 12 |
 | boost_ready | Boost ready | Fuel & atmosphere | boost_ready | after critical, reserves back over 0.9 | 0.3 | event |

@@ -20,7 +20,7 @@ namespace StarMaster
     enum V
     {
         pull_up, terrain, missile, launch_noise, @lock, engines_critical, hit, sink_rate, too_low_gear, surfaces, proximity,
-        weapon_down, engine_damage, decoys_out, noise_out, decoys_low, noise_low, bingo_fuel, quantum_low, boost_low, boost_ready,
+        weapon_down, engine_damage, decoys_out, noise_out, decoys_low, noise_low, hydrogen_low, quantum_low, boost_low, boost_ready,
         systems, quantum_ready, quantum_jump, quantum_arrived, quantum_off, decoupled, coupled, takeoff, touchdown,
         gear_up, gear_down, vtol_on, vtol_off, wings_out, wings_in, atmo_enter, atmo_leave
     }
@@ -37,7 +37,7 @@ namespace StarMaster
             Hold("pull_up", "Pull up! Pull up!", G, true, 0.1, 1.6),
             Hold("terrain", "Terrain! Terrain!", G, true, 0.3, 3),
             Hold("missile", "Missile inbound!", C, true, 0, 2.2),
-            Hold("launch_noise", "Launch noise!", C, true, 1, 6),
+            Hold("launch_noise", "Launch chaff!", C, true, 1, 6),
             Hold("lock", "Missile lock!", C, false, 0.2, 5),
             Hold("engines_critical", "Engines critical!", C, true, 4, 20),
             Hold("hit", "We're hit!", C, true, 0, 8),
@@ -47,11 +47,11 @@ namespace StarMaster
             Hold("proximity", "Too close!", G, false, 0.4, 6),
             Happens("weapon_down", "Size four weapon offline", C, 0, "size_4", "gun_unknown"),
             Hold("engine_damage", "Engine damage", C, false, 1.5, Once),
-            Hold("decoys_out", "Out of decoys", C, false, 0.3, Once),
-            Hold("noise_out", "Out of noise", C, false, 0.3, Once),
-            Hold("decoys_low", "Decoys low", C, false, 0.3, Once),
-            Hold("noise_low", "Noise low", C, false, 0.3, Once),
-            Hold("bingo_fuel", "Hydrogen fuel low", F, false, 3, 180),
+            Hold("decoys_out", "Flares empty", C, false, 0.3, Once),
+            Hold("noise_out", "Chaff empty", C, false, 0.3, Once),
+            Hold("decoys_low", "Flares low", C, false, 0.3, Once),
+            Hold("noise_low", "Chaff low", C, false, 0.3, Once),
+            Hold("hydrogen_low", "Hydrogen fuel low", F, false, 3, 180),
             Hold("quantum_low", "Quantum fuel low", F, false, 3, 180),
             Hold("boost_low", "Boost low", F, false, 0.2, 12),
             Happens("boost_ready", "Boost ready", F, 0.3),
@@ -606,7 +606,7 @@ namespace StarMaster
             Set(V.noise_out, noi == 0 && noise.Most > 0, now, noi.HasValue);
             Set(V.decoys_low, Low(dec, decoys.Most), now, dec.HasValue);
             Set(V.noise_low, Low(noi, noise.Most), now, noi.HasValue);
-            Set(V.bingo_fuel, hyd < 0.2, now, hyd.HasValue);
+            Set(V.hydrogen_low, hyd < 0.2, now, hyd.HasValue);
             Set(V.quantum_low, qfuel < 0.2, now, qfuel.HasValue);
             Set(V.boost_low, boostCritical, now, haveIns);
 
@@ -631,7 +631,7 @@ namespace StarMaster
             if (i == (int)V.weapon_down) return waiting.Count > 0;
             if (i == (int)V.systems) return sysPendAt != Never && sysPend == sysCur;
             if (a.Event) return s.Fired != Never;
-            if ((i == (int)V.bingo_fuel || i == (int)V.quantum_low) && now - satAt < FuelGrace - Eps) return false;
+            if ((i == (int)V.hydrogen_low || i == (int)V.quantum_low) && now - satAt < FuelGrace - Eps) return false;
             return s.On && now - s.Since >= a.Steady - Eps && (s.Said == Never || now - s.Said >= a.Again - Eps);
         }
 

@@ -79,7 +79,7 @@
 - **SC environment:** root `C:\Program Files\Roberts Space Industries\StarCitizen`; channels `LIVE`/`HOTFIX`.
 
 ## Review history
-- 2026-12-26: **v236** - **new icons on the second screens** (owner: the old ones were ugly; they picked each one from a comparison page). 31 of 37 `ICONS` in `web/second-screen.html` now come from Tabler (MIT), Phosphor (MIT) and Material Symbols (Apache 2.0); landing gear, VTOL, radiation, location, outside temperature and wallet are still our own. Licence texts in `lib\THIRD-PARTY.txt`: a new icon from another set needs its licence there too.
+- 2026-12-26: **v236** - **new icons on the second screens** (owner: the old ones were ugly; they picked each one from a comparison page). 30 of 37 `ICONS` in `web/second-screen.html` now come from Tabler (MIT), Phosphor (MIT) and Material Symbols (Apache 2.0). Helmet (S7, a pilot helmet from the front; no robot faces) and landing gear (L2, a folding leg and foot) are new drawings of our own; VTOL, radiation, location, outside temperature and wallet are the old ones. Licence texts in `lib\THIRD-PARTY.txt`: a new icon from another set needs its licence there too.
 - 2026-12-26: **v235** - **second screen, on foot: Thirst, Hunger, Health, Oxygen, Heart rate, with big icons** (owner: health in the middle, icons bigger). The icon sits over the name and takes the height its card has left (container units). Health and Thirst were also swapped in the owner's saved Centre layout.
 - 2026-12-26: **v234** - **the British woman is the default voice** (owner), with the radio effect on. A saved voice stays.
 - 2026-12-26: **v233** - **"Dropping fast!" instead of "Sink rate!"** (owner: two words, plain English). The callout id is still `sink_rate`.

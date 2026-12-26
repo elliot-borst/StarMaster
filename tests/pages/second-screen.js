@@ -137,6 +137,12 @@ test('the four pills at the top are the same size', async (p, m, t) => {
   for (const s of ['', 'center', 'left']) { await open(p, m, s, foot()); for (const [w, h] of [[1180, 820], [600, 1006], [390, 844]]) { await p.size(w, h); t.eq((await sizes()).length, 1, (s || 'all-in-one') + ' ' + w + 'x' + h + ': ' + await sizes()); } }
 });
 
+test('the Performance numbers keep clear of the edge of their tile', async (p, m, t) => {
+  const tight = () => p.run(() => [...document.querySelectorAll('main:not(.hidden) .pgrid > div:not(.phd) > b')].filter(b => b.getClientRects().length && b.parentNode.clientWidth).filter(b => { const r = document.createRange(); r.selectNodeContents(b); const a = r.getBoundingClientRect(), c = b.parentNode.getBoundingClientRect(); return a.left < c.left + 1 || a.right > c.right - 1; }).map(b => b.textContent));
+  await open(p, m, 'center', ship()); await p.size(1180, 820);
+  for (const [f, what] of [[ship(), 'in a ship'], [foot(), 'on foot'], [longShip(), 'in a ship, big numbers'], [longFoot(), 'on foot, big numbers']]) { await show(p, m, f); t.eq(await tight(), [], what); }
+});
+
 test('drug level', async (p, m, t) => {
   const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await p.run(() => document.querySelectorAll('#fbDrug i.full').length), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
   await open(p, m, '', foot());

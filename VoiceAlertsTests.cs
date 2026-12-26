@@ -23,7 +23,7 @@ namespace StarMaster
             public HashSet<string> Power = new HashSet<string> { "powerplants", "engines", "weapons", "coolers", "life_support", "gravity_generators", "sensors", "shield_generators", "shield_emitters" };
             public double Speed = 100, Vsi, Density, Reserves = 1; public double? Hyd = 0.8, Quant = 0.8, Radar;
             public bool Critical, NoIns, NoVehicle, NoWeapons;
-            public int Role = 1;
+            public int Role = 1; public string Quantum = "IDLE";
             public List<object> Guns = new List<object>();
             public int? Decoys, Noise;
 
@@ -54,7 +54,7 @@ namespace StarMaster
                         var b = new Dictionary<string, object>(); Put(b, "critical", Critical); Put(b, "reserves", Reserves);
                         n["boost"] = b; flight["instruments"] = n;
                     }
-                    f["vehicle"] = D("state", D("name", "x", "class_name", Class, "annunciators", lamps, "flight", flight, "power", power));
+                    f["vehicle"] = D("state", D("name", "x", "class_name", Class, "annunciators", lamps, "flight", flight, "power", power, "quantum_travel", D("state", Quantum)));
                     var a = new Dictionary<string, object>(); Put(a, "crew_role", Role);
                     f["actor"] = D("state", a);
                 }
@@ -388,6 +388,11 @@ namespace StarMaster
             Same(After(null, c => c.Thr = 5, 3.9), "", "not before 4 s");
             Same(After(c => c.Power.Remove("engines"), c => c.Thr = 5, 9), "", "not with the engines off");
             Same(After(c => c.Qdrv = 4, c => c.Thr = 5, 9), "", "not in quantum");
+            foreach (string q in new[] { "ALIGNING", "TRAVELING", "COOLDOWN" }) { Same(After(c => c.Quantum = q, c => c.Thr = 5, 9), "", "not while " + q); Same(After(c => c.Quantum = q, c => c.Thr = 4, 9), "", "no engine damage while " + q); }
+            s = new Sim().Run(2); s.C.Quantum = "ALIGNING"; s.C.Thr = 6; s.Run(6); s.C.Quantum = "TRAVELING"; s.C.Speed = 2e7; s.Run(10); s.C.Speed = 200; s.C.Quantum = "COOLDOWN"; s.Run(6); s.C.Quantum = "IDLE"; s.Run(12); s.C.Thr = 4; s.Run(5); s.C.Thr = 1; s.Run(1);
+            Same(string.Join(" ", s.Said.Select(x => x.Value.Id).Where(x => x.StartsWith("engine"))), "", "a whole jump with the thruster lamp lit, and lit for a while after it (#200)");
+            s.Clear(); s.C.Thr = 6; s.Run(6); Same(s.Ids, "engines_critical", "real damage after the jump is spoken");
+            s = new Sim().Run(1); s.C.Quantum = "TRAVELING"; s.C.Thr = 6; s.Run(5); s.C.Quantum = "IDLE"; s.Run(29); Same(s.Ids, "", "still lit 29 s after the jump"); s.Run(7); Same(s.Ids, "engines_critical", "lit for longer: real damage");
             s = new Sim().Run(1); s.C.Thr = 4; s.Run(30); Same(s.Timed, "2.50:engine_damage", "engine damage, once");
             s.Clear().Run(12, t => s.C.Thr = t < 6 ? 6 : 4); Same(s.Ids, "engines_critical", "back from major to minor is not new damage");
             s.C.Thr = 1; s.Clear().Run(2.5); s.C.Thr = 3; s.Run(4); Same(s.Ids, "", "clear for less than 3 s: still the same damage");

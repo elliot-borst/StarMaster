@@ -132,6 +132,11 @@ test('values on foot', async (p, m, t) => {
   await show(p, m, ship()); t.eq(await panels(p), DEFAULT[''], 'getting in a ship brings the ship panels back');
 });
 
+test('the four pills at the top are the same size', async (p, m, t) => {
+  const sizes = () => p.run(() => [...new Set([...document.querySelectorAll('header > .pill')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => Math.round(r.width) + 'x' + Math.round(r.height)))]);
+  for (const s of ['', 'center', 'left']) { await open(p, m, s, foot()); for (const [w, h] of [[1180, 820], [600, 1006], [390, 844]]) { await p.size(w, h); t.eq((await sizes()).length, 1, (s || 'all-in-one') + ' ' + w + 'x' + h + ': ' + await sizes()); } }
+});
+
 test('drug level', async (p, m, t) => {
   const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await text(p, 'fwDrug'), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
   await open(p, m, '', foot());

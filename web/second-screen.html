@@ -39,7 +39,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .pill { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; color: var(--dim); white-space: nowrap; flex: none; }
 /* v164 (owner): header = three equal pills centred - connection | player (seated / pilot) | screen setup.
    No logo, ship name or clock (the elements stay, hidden, so the script needs no changes). */
-header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; }   /* v166: StarMaster | Star Citizen | player | screen */
+header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; align-items: stretch; }   /* v166: StarMaster | Star Citizen | player | screen */
 /* v167 (owner): rounded-rectangle pills, centred text, room between caption and word, padding off the border */
 header .pill { border-radius: .6rem; } .spill { padding: .35rem 1rem !important; gap: .65rem; }
 .spill .pv { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .2rem; line-height: 1.1; min-width: 0; }

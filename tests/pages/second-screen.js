@@ -142,6 +142,13 @@ test('drug level', async (p, m, t) => {
   const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '--', 'no player data');
 });
 
+test('flashing is smooth and never starts over', async (p, m, t) => {
+  const fl = () => p.run(() => document.getAnimations().filter(a => a.animationName === 'flash').map(a => [a.startTime, a.effect.getTiming().duration, getComputedStyle(a.effect.target).animationTimingFunction].join(' ')));
+  await open(p, m, ''); const f = ship(); f.vehicle.state.flight.state.gear = 3; f.vehicle.state.annunciators = { pwr: 5 }; f.actor.vitals.health = vital(10);
+  await show(p, m, f); const one = await fl(); t.ok(one.length >= 3, 'lamp, landing gear and health flash: ' + one.length); t.eq([...new Set(one)], ['0 700 ease-in-out'], 'all together, smooth');
+  await show(p, m, f); t.eq(await fl(), one, 'the next message does not restart them');
+});
+
 test('low vitals alert', async (p, m, t) => {
   const red = (p, sel) => p.run(sel => [...document.querySelectorAll(sel)].filter(e => { const b = document.createElement('b'); b.style.color = getComputedStyle(e).getPropertyValue('--bad'); document.body.append(b); const bad = getComputedStyle(b).color; b.remove(); const s = getComputedStyle(e); return s.backgroundColor === bad && s.animationName !== 'none'; }).map(e => e.textContent.replace(/\s+/g, ' ').trim()), sel);
   await open(p, m, ''); t.eq(await red(p, '.vt'), [], 'nothing flashes at first');

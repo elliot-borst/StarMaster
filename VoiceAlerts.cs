@@ -41,7 +41,7 @@ namespace StarMaster
             Hold("lock", "Missile lock!", C, false, 0.2, 5),
             Hold("engines_critical", "Engines critical!", C, true, 4, 20),
             Hold("hit", "Taking damage!", C, true, 0, 8),
-            Hold("sink_rate", "Sink rate!", G, true, 0.3, 4),
+            Hold("sink_rate", "Dropping fast!", G, true, 0.3, 4),
             Hold("too_low_gear", "Gear not down!", G, true, 0.6, 6),
             Hold("surfaces", "Wings! Wings!", G, true, 0.5, 8),
             Hold("proximity", "Proximity!", G, false, 0.4, 6),

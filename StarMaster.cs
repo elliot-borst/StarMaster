@@ -26,8 +26,8 @@ using Path = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Star Citizen Toolkit")]
 [assembly: System.Reflection.AssemblyCompany("Elliot Borst")]
 [assembly: System.Reflection.AssemblyCopyright("Elliot Borst")]
-[assembly: System.Reflection.AssemblyFileVersion("230.0.0.0")]
-[assembly: System.Reflection.AssemblyVersion("230.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("231.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("231.0.0.0")]
 // Windows DLLs come from System32 only: without this, .NET looks in our own (user-writable) folder first
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 
@@ -550,8 +550,8 @@ namespace StarMaster {
 
     // small modal to add / edit a keystroke
     public partial class MainWindow : Window {
-        public const string Version = "230";
-        public const string VersionDate = "2026-12-25";   // bump alongside Version at release time
+        public const string Version = "231";
+        public const string VersionDate = "2026-12-26";   // bump alongside Version at release time
         static string DefaultScRoot { get { return Seam.Headless ? Path.Combine(Seam.Dir, "sc") : @"C:\Program Files\Roberts Space Industries\StarCitizen"; } }
         string cfgPath; int[] CurrentVer;
 

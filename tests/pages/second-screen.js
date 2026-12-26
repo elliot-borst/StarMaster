@@ -138,12 +138,12 @@ test('the four pills at the top are the same size', async (p, m, t) => {
 });
 
 test('drug level', async (p, m, t) => {
-  const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await text(p, 'fwDrug'), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
+  const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await p.run(() => document.querySelectorAll('#fbDrug i.full').length), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
   await open(p, m, '', foot());
-  t.eq(await card({}), ['0/3', 'clear', false], 'the game leaves out a zero');
-  t.eq(await card({ intoxication_level: 1 }), ['1/3', 'mild', false], 'one step');
-  t.eq(await card({ intoxication_level: 2 }), ['2/3', 'high', false], 'two steps');
-  t.eq(await card({ intoxication_level: 3 }), ['3/3', 'overdose', true], 'an overdose flashes');
+  t.eq(await card({}), ['Sober', 0, false], 'the game leaves out a zero');
+  t.eq(await card({ intoxication_level: 1 }), ['Mild', 1, false], 'one step');
+  t.eq(await card({ intoxication_level: 2 }), ['Intoxicated', 2, false], 'two steps');
+  t.eq(await card({ intoxication_level: 3 }), ['Overdosed', 3, true], 'an overdose flashes');
   const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '--', 'no player data');
 });
 

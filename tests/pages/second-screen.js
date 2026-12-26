@@ -125,7 +125,7 @@ test('values in a ship', async (p, m, t) => {
 
 test('values on foot', async (p, m, t) => {
   await open(p, m, '', foot()); const words = ks => p.run(ks => ks.map(k => document.getElementById(k).textContent), ks);
-  t.eq(await words(['fHealth', 'fwHealth', 'fwHunger', 'fwThirst', 'fwOxy', 'fHeart', 'fwHeart', 'fwBody', 'fwOut', 'fwGrav', 'fwAir', 'fwPress', 'fLoco', 'fUec', 'plrText']), ['96%', 'healthy', 'fed', 'hydrated', 'ok', '72bpm', 'resting', 'normal', 'mild', 'normal', 'breathable', 'normal', 'On foot', '1,234,567', 'On foot'], 'a healthy player');
+  t.eq(await words(['fHealth', 'fwHealth', 'fwHunger', 'fwThirst', 'fwOxy', 'fHeart', 'fwHeart', 'fwBody', 'fwOut', 'fwGrav', 'fwAir', 'fwPress', 'fLoco', 'fUec', 'plrText']), ['96%', 'healthy', 'fed', 'hydrated', 'OK', '72bpm', 'resting', 'normal', 'mild', 'normal', 'breathable', 'normal', 'On foot', '1,234,567', 'On foot'], 'a healthy player');
   const eva = foot({ locomotion: 2, crime_stat: 3 }, { heart_rate: 155, body_temperature: { current: 34 }, gravity: 0, pressure: 0 }); eva.actor.environment = { external_temperature: -60, ambient_radiation_rate: 2 };
   await show(p, m, eva); t.eq(await words(['fwHeart', 'fwBody', 'fwOut', 'fwGrav', 'fwAir', 'fwRad', 'fwPress', 'fLoco', 'fwLoco']), ['high', 'cold', 'freezing', 'zero g', 'helmet', 'exposed', 'vacuum', 'EVA', 'in space'], 'out in space');
   t.ok((await text(p, 'locLaw')).startsWith('CrimeStat 3'), 'CrimeStat comes first');

@@ -149,6 +149,8 @@ namespace StarMaster
         bool aboard; double satAt, vehAt, weapAt;
         Slot[] slots;
         int wpn, thr, qdrv, prox, hit, misl;
+        bool quantumBusy, thrJump; double quantumAt;
+        const double ThrAfterJump = 30;   // after this long a lit thruster lamp is real damage
         bool haveIns, engines, boostCritical, boostWas; double boostSince;
         double speed, vsi, takeoffAt, jumpEnd, slowSince; double? hyd, qfuel;
         bool jump, insSeen; int landRaw, gear, wings;
@@ -183,6 +185,7 @@ namespace StarMaster
             slots = new Slot[VoiceRules.All.Length];
             for (int i = 0; i < slots.Length; i++) slots[i] = new Slot();
             wpn = thr = qdrv = prox = hit = misl = 0;
+            quantumBusy = thrJump = false; quantumAt = Never;
             haveIns = engines = boostCritical = boostWas = jump = insSeen = false;
             speed = vsi = 0; hyd = qfuel = null; landRaw = gear = wings = 0;
             satAt = vehAt = weapAt = boostSince = takeoffAt = jumpEnd = slowSince = Never;
@@ -278,6 +281,9 @@ namespace StarMaster
             wpn = Word(Get(lamps, "wpn"), LampWords); thr = Word(Get(lamps, "thr"), LampWords);
             prox = Word(Get(lamps, "prox"), LampWords); hit = Word(Get(lamps, "hit"), LampWords);
             misl = Word(Get(lamps, "misl"), LampWords); qdrv = Word(Get(lamps, "qdrv"), LampWords);
+
+            string qt = Get(Sub(v, "quantum_travel"), "state") as string;   // 5.0: OFF, IDLE, ALIGNING, TRAVELING, COOLDOWN
+            quantumBusy = qt == "ALIGNING" || qt == "TRAVELING" || qt == "COOLDOWN";
 
             Power(Sub(v, "power"), now);
             var flight = Sub(v, "flight");
@@ -594,7 +600,10 @@ namespace StarMaster
             // Right on the ground the radar altitude is 0 and so not sent: that is not "unknown".
             Set(V.proximity, ground && near && !pull && !terrain && !sink && (alt.HasValue ? h > 250 : now - lowAt > 5), now);
 
-            bool thrusters = engines && !travel && !Lit(qdrv), cm = now - weapAt < ShipGone;
+            // A jump lights the thruster lamp too, and it can stay lit after arriving: it counts again once it has gone out.
+            if (travel || quantumBusy || Lit(qdrv)) { thrJump = true; quantumAt = now; }
+            else if (!Lit(thr) || now - quantumAt >= ThrAfterJump - Eps) thrJump = false;
+            bool thrusters = engines && !thrJump, cm = now - weapAt < ShipGone;
             double? dec = cm ? decoys.Left : null, noi = cm ? noise.Left : null;
             Set(V.missile, Major(misl), now);
             Set(V.launch_noise, Major(misl) && noi != 0, now);

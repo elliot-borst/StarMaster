@@ -25,7 +25,7 @@ Known facts about the data (measured in game)
 - `radar_altitude` jumps for a frame or two, down or up. Take a sudden big change only after it has held for about 0.4 s; steady flight must not be delayed.
 - A ship without VTOL can report `vtol` 3 for ever: only a change counts.
 - `hydrogen_fuel` is missing when the engines are off and in a gunner's seat. For the pilot with engines on, missing means 0. `quantum_fuel` is sent only now and then: missing = unknown, keep the last value.
-- With engines off or in quantum travel `thr` lights up for normal reasons.
+- With engines off or in quantum travel `thr` lights up for normal reasons, also while aligning and after arriving. 5.0 sends `quantum_travel.state` (OFF, IDLE, ALIGNING, TRAVELING, COOLDOWN): anything from ALIGNING to COOLDOWN is a jump, and after it `thr` counts again once it has gone out, or after 30 s.
 - `qdrv`: 2 or 0 = drive off; 1 = on and idle; lit (3-6) = spooling / travelling. During the jump itself `speed` is far above anything a ship can do (over 5,000 m/s).
 
 ## Alerts

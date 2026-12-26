@@ -149,7 +149,7 @@ namespace StarMaster
         bool aboard; double satAt, vehAt, weapAt;
         Slot[] slots;
         int wpn, thr, qdrv, prox, hit, misl;
-        bool quantumBusy, thrJump; double quantumAt;
+        bool quantumBusy, cooling, thrJump; double quantumAt, coolAt;
         const double ThrAfterJump = 30;   // after this long a lit thruster lamp is real damage
         bool haveIns, engines, boostCritical, boostWas; double boostSince;
         double speed, vsi, takeoffAt, jumpEnd, slowSince; double? hyd, qfuel;
@@ -185,7 +185,7 @@ namespace StarMaster
             slots = new Slot[VoiceRules.All.Length];
             for (int i = 0; i < slots.Length; i++) slots[i] = new Slot();
             wpn = thr = qdrv = prox = hit = misl = 0;
-            quantumBusy = thrJump = false; quantumAt = Never;
+            quantumBusy = cooling = thrJump = false; quantumAt = coolAt = Never;
             haveIns = engines = boostCritical = boostWas = jump = insSeen = false;
             speed = vsi = 0; hyd = qfuel = null; landRaw = gear = wings = 0;
             satAt = vehAt = weapAt = boostSince = takeoffAt = jumpEnd = slowSince = Never;
@@ -283,7 +283,10 @@ namespace StarMaster
             misl = Word(Get(lamps, "misl"), LampWords); qdrv = Word(Get(lamps, "qdrv"), LampWords);
 
             string qt = Get(Sub(v, "quantum_travel"), "state") as string;   // 5.0: OFF, IDLE, ALIGNING, TRAVELING, COOLDOWN
-            quantumBusy = qt == "ALIGNING" || qt == "TRAVELING" || qt == "COOLDOWN";
+            quantumBusy = qt == "ALIGNING" || qt == "TRAVELING";
+            // The game can stay in COOLDOWN for minutes: only its first ThrAfterJump seconds belong to the jump.
+            if (qt == "COOLDOWN" && !cooling) coolAt = now;
+            cooling = qt == "COOLDOWN";
 
             Power(Sub(v, "power"), now);
             var flight = Sub(v, "flight");
@@ -602,6 +605,7 @@ namespace StarMaster
 
             // A jump lights the thruster lamp too, and it can stay lit after arriving: it counts again once it has gone out.
             if (travel || quantumBusy || Lit(qdrv)) { thrJump = true; quantumAt = now; }
+            else if (cooling && now - coolAt < ThrAfterJump - Eps) { thrJump = true; quantumAt = coolAt; }
             else if (!Lit(thr) || now - quantumAt >= ThrAfterJump - Eps) thrJump = false;
             bool thrusters = engines && !thrJump, cm = now - weapAt < ShipGone;
             double? dec = cm ? decoys.Left : null, noi = cm ? noise.Left : null;

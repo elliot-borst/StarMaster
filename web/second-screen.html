@@ -39,7 +39,7 @@ header { flex: none; display: flex; align-items: center; justify-content: center
 .pill { display: inline-flex; align-items: center; gap: .5rem; padding: .4rem .8rem; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: .85rem; color: var(--dim); white-space: nowrap; flex: none; }
 /* v164 (owner): header = three equal pills centred - connection | player (seated / pilot) | screen setup.
    No logo, ship name or clock (the elements stay, hidden, so the script needs no changes). */
-header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; }   /* v166: StarMaster | Star Citizen | player | screen */
+header { display: grid; grid-template-columns: repeat(4, minmax(0, 12rem)); justify-content: center; align-items: stretch; }   /* v166: StarMaster | Star Citizen | player | screen */
 /* v167 (owner): rounded-rectangle pills, centred text, room between caption and word, padding off the border */
 header .pill { border-radius: .6rem; } .spill { padding: .35rem 1rem !important; gap: .65rem; }
 .spill .pv { display: flex; flex-direction: column; align-items: center; text-align: center; gap: .2rem; line-height: 1.1; min-width: 0; }
@@ -114,8 +114,9 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 .lamp.nominal { color: var(--good); border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
 .lamp.minor { color: #1d1500; background: var(--warn); border-color: var(--warn); }
 .lamp.major { color: #fff; background: var(--bad); border-color: var(--bad); }
-.lamp.flash { animation: flash 1s steps(2, start) infinite; }
-@keyframes flash { 50% { opacity: .25; } }
+.lamp.flash { animation: flash .7s ease-in-out infinite; }
+/* a smooth pulse (owner: the old two-step flash looked jittery). Under 3 a second on purpose: faster can trigger seizures */
+@keyframes flash { 50% { opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .lamp.flash, .chip.alert, .big > div.low, .sgrid > div.low { animation: none; } .bar i { transition: none; } }
 .chips { display: flex; flex-wrap: wrap; gap: .35rem; align-content: flex-start; }
 .chip { padding: .3rem .6rem; border-radius: 999px; font-size: .8rem; border: 1px solid var(--line); background: var(--inset); color: var(--faint); white-space: nowrap; }
@@ -195,7 +196,7 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 .fuel .boost.stale b, .fuel .boost.stale .bar { opacity: .45; }
 .fuel .bar { flex: none; } .fuel .gl { flex: none; }
 @media (orientation: portrait) and (max-width: 600px) { .fuel { gap: .3rem; } .fuel .boost { padding: .2rem .5rem .3rem; column-gap: .45rem; } .fuel .fic { width: 1.9rem; height: 1.9rem; } .fuel .fb { gap: .12rem; } .fuel .stw { display: none; } .fuel .gl b { font-size: 1.2rem; } .fuel .bar.tall { height: .7rem; } }
-.fuel .boost.flash { animation: flash 1s steps(2, start) infinite; border-color: var(--bad); }
+.fuel .boost.flash { animation: flash .7s ease-in-out infinite; border-color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { .fuel .boost.flash { animation: none; } }
 .boost em { font: 700 .68rem var(--mono); letter-spacing: .06em; text-transform: uppercase; font-style: normal; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .boost { grid-column: 1 / -1; background: var(--inset); border: 1px solid var(--line); border-radius: .7rem; padding: .45rem .7rem .55rem; }
@@ -214,20 +215,20 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 .vt p { margin: 0; display: flex; align-items: center; gap: .4rem; font-size: .85rem; color: var(--text); white-space: nowrap; }
 .vt b { font: 650 2rem/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .vt .bar { background: var(--card2); height: .55rem; flex: none; }
-.vt.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.vt.low { background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .vt.low p, .vt.low b { color: #fff; } .vt.low .bar i { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .vt.low { animation: none; } }
 .ic { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; flex: none; font-style: normal; }
 .ic svg { width: 100%; height: 100%; display: block; }
-.ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; }
+.ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; } .ic[data-ic="drug"] { color: #b06cff; }
 .ic[data-ic="grav"] { color: #b49cff; } .ic[data-ic="air"] { color: #7fe0d0; } .ic[data-ic="rad"] { color: #f2c94c; } .ic[data-ic="press"] { color: #ff9fd8; }
-.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="flame"] { color: #5ec8ff; } .ic[data-ic="quantum"] { color: #b49cff; } .ic[data-ic="boost"] { color: #ff9fd8; } .ic[data-ic="pulse"] { color: #ff5d7a; } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
+.ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="flame"] { color: #5ec8ff; } .ic[data-ic="quantum"] { color: #b49cff; } .ic[data-ic="boost"] { color: #ff9fd8; } .ic[data-ic="pulse"] { color: var(--good); } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
 .vt.low .ic { color: #fff; }
 .card h2 .ic { font-size: 1.3rem; margin-right: .1rem; }
 @media (orientation: portrait) and (max-width: 600px) { .vt b { font-size: 1.25rem; } .vt { padding: .25rem .4rem; gap: .15rem; } .vt p { font-size: .7rem; } }
 .minis { display: grid; gap: .35rem; }
 .minis .row { padding: .15rem .35rem; border-radius: .4rem; margin: 0 -.35rem; }
-.minis .row.low { background: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.minis .row.low { background: var(--bad); animation: flash .7s ease-in-out infinite; }
 .minis .row.low span { color: #fff; } .minis .row.low .bar i { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .minis .row.low { animation: none; } }
 .trio { flex: none; display: flex; justify-content: space-between; gap: .5rem; font-size: .8rem; color: var(--dim); white-space: nowrap; }
@@ -245,7 +246,7 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 .psys em::before { content: ""; width: .65rem; height: .65rem; border-radius: 50%; background: var(--line2); flex: none; }
 .psys b { order: 1; font-weight: 600; font-size: 1rem; line-height: 1.15; color: var(--dim); max-width: 100%; overflow: hidden; hyphens: manual; -webkit-hyphens: manual; overflow-wrap: normal; word-break: normal; text-wrap: balance; }   /* v153: wrap between words only, never mid-word */
 .psys > div.ready b { color: var(--text); } .psys > div.ready em { color: var(--dim); }
-.psys > div.alert { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.psys > div.alert { background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .psys > div.alert b, .psys > div.alert em { color: #fff; } .psys > div.alert em::before { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .psys > div.alert { animation: none; } }
 .psys > div.on { border-color: color-mix(in srgb, var(--good) 35%, var(--card)); background: color-mix(in srgb, var(--good) 10%, var(--card)); }
@@ -260,9 +261,9 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 #shipChips > div { flex: 1 1 0; min-height: 0; border-radius: .5rem; padding: .1rem .4rem; gap: .15rem; }
 #shipChips b { font-size: .72rem; } #shipChips em { font-size: .56rem; gap: .25rem; } #shipChips em::before { width: .5rem; height: .5rem; }
 @media (orientation: portrait) and (max-width: 600px) { .flwrap { grid-template-columns: minmax(0, 1fr) 6.5rem; } .fl { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); } #shipChips b { font-size: .62rem; } #shipChips em { font-size: .5rem; gap: .2rem; } #shipChips em::before { width: .45rem; height: .45rem; } #shipChips > div { gap: .05rem; padding: 0 .25rem; } .fl .fhero b { font-size: 1.5rem; } }
-.big > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.big > div.low { background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .big > div.low b, .big > div.low span { color: #fff; }
-.chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .hidden { display: none !important; }
 /* v173: New game data panel */
 .newList { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-content: start; gap: .25rem .7rem; font-size: max(.8rem, var(--minfs)); }
@@ -302,7 +303,7 @@ body.designing header { display: none !important; }
 .stw.warn { color: var(--warn); } .stw.warn::before { background: var(--warn); }
 .stw.bad { color: var(--bad); } .stw.bad::before { background: var(--bad); }
 .hero b small { font-size: .32em; color: var(--dim); margin-left: .25em; font-weight: 600; }
-#footView .vital.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+#footView .vital.low { background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 #footView .vital.low h2, #footView .vital.low b, #footView .vital.low .stw, #footView .vital.low .ic, #footView .vital.low b small { color: #fff; }
 #footView .vital.low .bar i, #footView .vital.low .stw::before { background: #fff; box-shadow: none; }
 @media (prefers-reduced-motion: reduce) { #footView .vital.low { animation: none; } }
@@ -365,11 +366,11 @@ body.designing header { display: none !important; }
 .sgrid em.good { color: var(--good); } .sgrid em.good::before { background: var(--good); }
 .sgrid em.warn { color: var(--warn); } .sgrid em.warn::before { background: var(--warn); }
 .sgrid em.bad { color: var(--bad); } .sgrid em.bad::before { background: var(--bad); }
-.sgrid > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
+.sgrid > div.low { background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .sgrid > div.low b, .sgrid > div.low span { color: #fff; } .sgrid > div.low .bar i { background: #fff; }
-/* v117 on-foot view: five equal vitals across the top (Thirst, Hunger, Health, Oxygen, Heart rate: health in the middle, owner), then
+/* v117 on-foot view: six equal vitals across the top (Thirst, Hunger, Health, Oxygen, Heart rate, Drug level: owner), then
    Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
-   rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
+   rows of different counts divide evenly: 18 cols (6 x 3, 3 x 6, 12 + 6). */
 #footView .vital .hero b { font-size: 4.2rem; }
 /* a big icon over the name (owner), as big as the card has room for */
 #footView .vital { container-type: size; text-align: center; }
@@ -464,7 +465,7 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 .vptg.on { border-color: var(--good); background: color-mix(in srgb, var(--good) 14%, var(--inset)); } .vptg.on em { color: var(--good); }
 .vp-lamps { display: grid; gap: .25rem; align-content: stretch; }
 .vplamp { border: 1px solid var(--line2); border-radius: .35rem; display: grid; place-items: center; color: var(--faint); font-size: max(min(40cqh, 8cqw), var(--minfs)); font-weight: 700; letter-spacing: .05em; }
-.vplamp.blink { animation: flash .8s steps(1) infinite; }
+.vplamp.blink { animation: flash .7s ease-in-out infinite; }
 .vprows { width: 100%; display: flex; flex-direction: column; gap: .2rem; justify-content: center; flex: 1; min-height: 0; }
 .vplist { width: 100%; display: flex; flex-wrap: wrap; gap: .25rem; justify-content: center; align-content: center; font-size: max(.8rem, var(--minfs)); color: var(--text); }
 .vplist.list, .vplist.steps { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
@@ -628,7 +629,7 @@ h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
-  <!-- v117: the five vitals are equal boxes across the top row (user request) -->
+  <!-- v117: the vitals are equal boxes across the top row (user request) -->
   <section class="card vital" id="fHealthCard"><h2><i class="ic" data-ic="heart"></i>Health</h2>
     <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div><em class="stw" id="fwHealth"></em></div>
   </section>
@@ -643,6 +644,9 @@ h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-
   </section>
   <section class="card vital" id="fHeartCard"><h2><i class="ic" data-ic="pulse"></i>Heart rate</h2>
     <div class="hero fill"><b id="fHeart">--<small>bpm</small></b><div class="bar tall" id="fbHeart"><i></i></div><em class="stw" id="fwHeart"></em></div>
+  </section>
+  <section class="card vital" id="fDrugCard" title="Blood drug level: goes up with every med pen, comes down with time or a DetoxPen"><h2><i class="ic" data-ic="drug"></i>Drug level</h2>
+    <div class="hero fill"><b id="fDrug">--</b><div class="bar tall" id="fbDrug"><i></i></div><em class="stw" id="fwDrug"></em></div>
   </section>
   <!-- v144 (owner): the middle row uses the ship Status tiles - icon + label, value, light + state word -->
   <section class="card mid" id="fTempCard"><h2><i class="ic" data-ic="temp"></i>Temperature</h2>
@@ -802,12 +806,13 @@ if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.c
 // cells (1-based). Panels are the cards in the markup, by id; a card not on the shown page waits in a hidden stash so
 // render() can still update it. These defaults reproduce the v168 screens; the Screen Designer (next) will edit copies.
 const L = (cols, ...rows) => ({ cols, rows }), ones = n => Array(n).fill(1);
-const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(15, 1, 1, 1), port: L(15, 1, 1, 1, 1), phone: L(6, ...ones(5)), panels: [
+const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(18, 1, 1, 1), port: L(18, 1, 1, 1, 1), phone: L(6, .9, .9, 1.05, 1.35, 1, .72), panels: [
   ["fThirstCard", [1, 1, 3, 1], [1, 1, 3, 1], [1, 1, 2, 1]], ["fHungerCard", [4, 1, 3, 1], [4, 1, 3, 1], [3, 1, 2, 1]],
   ["fHealthCard", [7, 1, 3, 1], [7, 1, 3, 1], [5, 1, 2, 1]], ["fOxyCard", [10, 1, 3, 1], [10, 1, 3, 1], [1, 2, 2, 1]],
-  ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fTempCard", [1, 2, 5, 1], [1, 2, 5, 1], [5, 2, 2, 1]],
-  ["fEnvCard", [6, 2, 5, 1], [6, 2, 5, 1], [1, 3, 3, 1]], ["fStatusCard", [11, 2, 5, 1], [11, 2, 5, 1], [4, 3, 3, 1]],
-  ["fPerfCard", [1, 3, 10, 1], [1, 3, 15, 1], [1, 4, 6, 1]], ["fCtlCard", [11, 3, 5, 1], [1, 4, 15, 1], [1, 5, 6, 1]] ] };
+  ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fDrugCard", [16, 1, 3, 1], [16, 1, 3, 1], [5, 2, 2, 1]],
+  ["fTempCard", [1, 2, 6, 1], [1, 2, 6, 1], [1, 3, 3, 1]], ["fStatusCard", [13, 2, 6, 1], [13, 2, 6, 1], [4, 3, 3, 1]],
+  ["fEnvCard", [7, 2, 6, 1], [7, 2, 6, 1], [1, 4, 6, 1]],
+  ["fPerfCard", [1, 3, 12, 1], [1, 3, 18, 1], [1, 5, 6, 1]], ["fCtlCard", [13, 3, 6, 1], [1, 4, 18, 1], [1, 6, 6, 1]] ] };
 const LAYOUTS = {
   "": { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, .78, 1.22), port: L(3, 1, 1, 1, 1), phone: L(2, 1.18, .94, .87, 1.17, 1.18, 1.12, 1.13), panels: [
     ["cFuel", [1, 1, 1, 1], [2, 1, 1, 1], [1, 2, 1, 1]], ["cFlight", [2, 1, 1, 1], [1, 1, 1, 1], [1, 1, 2, 1]],
@@ -1355,6 +1360,7 @@ function askNames(list) {
 // v137: vitals icons (inline SVG, drawn in the icon's colour)
 // Icons picked by the owner from Phosphor (MIT), Tabler (MIT) and Material Symbols (Apache 2.0); the rest are our own. Licences: lib/THIRD-PARTY.txt
 const ICONS = {
+  drug: '<svg viewBox="0 0 256 256" fill="none" stroke="currentColor" stroke-width="21.3" stroke-linecap="round" stroke-linejoin="round"><path d="M184 24l48 48M208 48l-35 35M127 47l82 82M135 65l-84.7 84.7A8 8 0 0 0 48 155.3V208h52.7a8 8 0 0 0 5.6-2.3L191 121M48 208l-24 24"/><path stroke-width="17" d="M118 120v36M100 138h36"/></svg>',
   heart: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" /> </svg>',
   o2: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6.081 20c1.612 0 2.919 -1.335 2.919 -2.98v-9.763c0 -.694 -.552 -1.257 -1.232 -1.257c-.205 0 -.405 .052 -.584 .15l-.13 .083c-1.46 1.059 -2.432 2.647 -3.404 5.824c-.42 1.37 -.636 2.962 -.648 4.775c-.012 1.675 1.261 3.054 2.877 3.161l.203 .007" /> <path d="M17.92 20c-1.613 0 -2.92 -1.335 -2.92 -2.98v-9.763c0 -.694 .552 -1.257 1.233 -1.257c.204 0 .405 .052 .584 .15l.13 .083c1.46 1.059 2.432 2.647 3.405 5.824c.42 1.37 .636 2.962 .648 4.775c.012 1.675 -1.261 3.054 -2.878 3.161l-.202 .007" /> <path d="M9 12a3 3 0 0 0 3 -3a3 3 0 0 0 3 3" /> <path d="M12 4v5" /> </svg>',
   food: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M13.62 8.382l1.966 -1.967a2 2 0 1 1 3.414 -1.415a2 2 0 1 1 -1.413 3.414l-1.82 1.821" /> <path d="M5.904 18.596c2.733 2.734 5.9 4 7.07 2.829c1.172 -1.172 -.094 -4.338 -2.828 -7.071c-2.733 -2.734 -5.9 -4 -7.07 -2.829c-1.172 1.172 .094 4.338 2.828 7.071" /> <path d="M7.5 16l1 1" /> <path d="M12.975 21.425c3.905 -3.906 4.855 -9.288 2.121 -12.021c-2.733 -2.734 -8.115 -1.784 -12.02 2.121" /> </svg>',
@@ -1384,7 +1390,7 @@ const ICONS = {
   usage: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M232,152a103.93,103.93,0,0,1-5.9,34.63,8,8,0,0,1-7.57,5.37H37.46a8.05,8.05,0,0,1-7.57-5.41A104.06,104.06,0,0,1,24,151.19C24.44,94,71.73,47.49,129,48A104,104,0,0,1,232,152Z" opacity="0.2"/><path d="M114.34,154.34l96-96a8,8,0,0,1,11.32,11.32l-96,96a8,8,0,0,1-11.32-11.32ZM128,88a63.9,63.9,0,0,1,20.44,3.33,8,8,0,1,0,5.11-15.16A80,80,0,0,0,48.49,160.88,8,8,0,0,0,56.43,168c.29,0,.59,0,.89-.05a8,8,0,0,0,7.07-8.83A64.92,64.92,0,0,1,64,152,64.07,64.07,0,0,1,128,88Zm99.74,13a8,8,0,0,0-14.24,7.3,96.27,96.27,0,0,1,5,75.71l-181.1-.07A96.24,96.24,0,0,1,128,56h.88a95,95,0,0,1,42.82,10.5A8,8,0,1,0,179,52.27,110.8,110.8,0,0,0,129,40h-1A112.05,112.05,0,0,0,22.35,189.25,16.07,16.07,0,0,0,37.46,200H218.53a16,16,0,0,0,15.11-10.71,112.35,112.35,0,0,0-5.9-88.3Z"/></svg>',
   temp: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="currentColor"><path d="M212,56a28,28,0,1,0,28,28A28,28,0,0,0,212,56Zm0,40a12,12,0,1,1,12-12A12,12,0,0,1,212,96Zm-60,50.08V40a32,32,0,0,0-64,0V146.08a56,56,0,1,0,64,0ZM136,104H104V40a16,16,0,0,1,32,0Z"/></svg>',
   bolt: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" /> </svg>',
-  pulse: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M19.5 13.572l-7.5 7.428l-2.896 -2.868m-6.117 -8.104a5 5 0 0 1 9.013 -3.022a5 5 0 1 1 7.5 6.572" /> <path d="M3 13h2l2 3l2 -6l1 3h3" /> </svg>',
+  pulse: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 13h4l1.8-3.5L9 13h1.2L12.8 2l3.4 20 2.3-9H23"/></svg>',
   sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
   walk: '<svg fill="currentColor" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="M422.39-363.87 351.22-61.3q-3.13 12.69-12.87 20.1-9.74 7.42-23.43 7.42-17.31 0-28.51-12.98-11.19-12.98-7.63-30.37l106.74-539.83-90.26 39.05V-480q0 15.58-10.65 25.9-10.66 10.32-26.02 10.32-15.37 0-26.35-10.61Q221.26-465 221.26-481v-119.74q0-12.16 6.57-22.37 6.57-10.22 18.21-15.24l175.99-72.09q14.84-5.78 31.19-7.28t32.48 1.5q17.56 3.57 31.19 12.01 13.63 8.44 22.2 21.82l43.13 66q15.43 23.43 34.65 41.59 19.22 18.15 42.22 31.58 15.87 9.44 31.95 14.87 16.09 5.44 33.96 8.44 14.93 3.38 24.58 13.98 9.64 10.6 9.64 26.18t-10.48 25.77q-10.47 10.2-25.74 7.63-56.74-6.43-102.67-32.67-45.94-26.24-83.94-74.85l-34.04 135.61 78.04 70.61q6.13 5.68 9.48 13.63 3.35 7.95 3.35 15.72V-70q0 15.01-10.66 25.61-10.65 10.61-25.74 10.61-15.08 0-25.56-10.61-10.48-10.6-10.48-25.61v-199.26l-98.39-94.61Zm66.68-419.75q-23.2-23.4-23.2-56.58 0-33.19 23.12-56.39 23.11-23.19 56.02-23.19 32.9 0 56.38 23.11 23.48 23.12 23.48 56.31t-23.4 56.66q-23.4 23.48-56.3 23.48-32.91 0-56.1-23.4Z"/></svg>',
@@ -1798,6 +1804,11 @@ function render(d) {
     $("fHeart").innerHTML = hr > 0 ? Math.round(hr) + "<small>bpm</small>" : "--"; setBar("fbHeart", hr > 0 ? (hr - 40) / 160 : 0);
     $("fbHeart").className = "bar tall " + (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good");
     word("fwHeart", hr > 0 ? (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good") : "", hr > 0 ? (hr >= 150 ? "high" : hr >= 110 ? "active" : "resting") : "");
+    // the game sends 0 sober, 1 mildly intoxicated, 2 intoxicated, 3 overdosed (RSI's telemetry docs); 0 is left out of the message
+    const dl = d.actor && d.actor.vitals ? Math.max(0, Math.min(3, v.intoxication_level || 0)) : null, dc = dl == null ? "" : ["good", "warn", "bad", "bad"][dl];
+    $("fDrug").innerHTML = dl == null ? "--" : dl + "<small>/3</small>"; setBar("fbDrug", dl == null ? 0 : dl / 3);
+    $("fbDrug").className = "bar tall " + dc; word("fwDrug", dc, dl == null ? "" : ["clear", "mild", "high", "overdose"][dl]);
+    $("fDrugCard").classList.toggle("low", dl === 3);
     const bt = g(v, "body_temperature.current"), ot = env.external_temperature;
     $("fBody").innerHTML = bt != null ? num(bt, 1) + "<small>°C</small>" : "--";
     word("fwBody", bt == null ? "" : bt < 35 || bt > 38.5 ? "bad" : bt < 36 || bt > 37.8 ? "warn" : "good", bt == null ? "" : bt < 35 ? "cold" : bt > 38.5 ? "hot" : bt < 36 ? "cool" : bt > 37.8 ? "warm" : "normal");
@@ -1814,8 +1825,11 @@ function render(d) {
     word("fwLoco", dead || downed ? "bad" : as2.locomotion === 2 ? "warn" : "good", dead ? "respawn" : downed ? "need help" : as2.locomotion === 2 ? "in space" : as2.locomotion ? "walking" : "");
     $("fUec").textContent = as2.uec_balance != null ? Number(as2.uec_balance).toLocaleString() : "--";
   }
-  fit();
+  fit(); keepFlash();
 }
+// Lamps and ship tiles are made again on every message, which would start their flash over 5 times a second: give all of them
+// the same start, so each one carries on where it was and they pulse together
+function keepFlash() { if (document.getAnimations) document.getAnimations().forEach(a => { if (a.animationName === "flash" && a.startTime !== 0) a.startTime = 0; }); }
 
 // v112: keep trying forever. While StarMaster reinstalls itself the server is gone for a few seconds; some browsers
 // (Safari) give up on an EventSource after a failed reconnect, so we re-open it ourselves. Once it's back, the first
@@ -1848,7 +1862,7 @@ if (demo) {
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6, output: 0.8 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true }, quantum_travel: { state: "IDLE" } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })).concat([1,2,3,4].map(i => ({ name: "TALN_Marksman_Missile_S3_88213356090" + i, is_powered: true, ready_to_fire: i < 4 }))), settings: { staggered_fire: true }, countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
-    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951, location: { hierarchy: [{ display_name: "Nyx System" }, { display_name: "Nyx" }, { display_name: "Levski" }], jurisdiction: { display_name: "People's Alliance" }, armistice_zone: true }, tracked_contract: { revision: 7, details: { title: "Small Cargo Haul to Levski", giver_name: "Covalex Shipping", current_objective: { text: "Deliver 3/5 boxes of Medical Supplies to Levski" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: demoEnd } } }, environment: { external_temperature: -12, breathable_atmosphere: false } },
+    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6, intoxication_level: 1 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951, location: { hierarchy: [{ display_name: "Nyx System" }, { display_name: "Nyx" }, { display_name: "Levski" }], jurisdiction: { display_name: "People's Alliance" }, armistice_zone: true }, tracked_contract: { revision: 7, details: { title: "Small Cargo Haul to Levski", giver_name: "Covalex Shipping", current_objective: { text: "Deliver 3/5 boxes of Medical Supplies to Levski" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: demoEnd } } }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/[?&]v5/.test(location.search)) { Object.assign(o.vehicle.state, { shields: { level: 0.62 + 0.2 * Math.sin(t / 4), faces: [0.9, 0.55, 0.7, 0.2] }, health: 0.83, master_mode: { mode: "NAVIGATION", spooled: Math.sin(t) > 0 }, quantum_travel: { state: "ALIGNING", spool_ratio: Math.min(1, (t % 10) / 6), calibration_ratio: Math.min(1, (t % 10) / 8) }, quantum_marker: { name: "Test field", eta: 12.5 } }); o.actor.state.location = { hierarchy: [{ id: 1, display_name: "Stanton" }, { id: 2, display_name: "Hurston" }] }; }
     if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);

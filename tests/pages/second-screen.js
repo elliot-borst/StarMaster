@@ -55,7 +55,7 @@ const textProblems = sel => {
 const CARDS = 'main:not(.hidden) > .card', TOP = 'header > .pill';
 const DEFAULT = { '': ['cAssist', 'cControls', 'cEvents', 'cFlight', 'cFuel', 'cLamps', 'cPerf', 'cPilot', 'cPower', 'cShields', 'cWeapons'], center: ['cAssist', 'cControls', 'cFuel', 'cPerf', 'cPilot', 'cShields'],
   left: ['cContract', 'cEvents', 'cFlight', 'mPips', 'mPower', 'mShields'], right: ['cLamps', 'cWeapons', 'mMfd', 'rCm'], mfd: ['mMfd', 'mPips', 'mPower', 'mShields'] };
-const FOOT = ['fCtlCard', 'fEnvCard', 'fHealthCard', 'fHeartCard', 'fHungerCard', 'fOxyCard', 'fPerfCard', 'fStatusCard', 'fTempCard', 'fThirstCard'];
+const FOOT = ['fCtlCard', 'fDrugCard', 'fEnvCard', 'fHealthCard', 'fHeartCard', 'fHungerCard', 'fOxyCard', 'fPerfCard', 'fStatusCard', 'fTempCard', 'fThirstCard'];
 
 const T = [], test = (name, fn, opt) => T.push({ name: 'second screen: ' + name, page: 'second-screen.html', fn, opt });
 
@@ -130,6 +130,28 @@ test('values on foot', async (p, m, t) => {
   await show(p, m, eva); t.eq(await words(['fwHeart', 'fwBody', 'fwOut', 'fwGrav', 'fwAir', 'fwRad', 'fwPress', 'fLoco', 'fwLoco']), ['high', 'cold', 'freezing', 'zero g', 'helmet', 'exposed', 'vacuum', 'EVA', 'in space'], 'out in space');
   t.ok((await text(p, 'locLaw')).startsWith('CrimeStat 3'), 'CrimeStat comes first');
   await show(p, m, ship()); t.eq(await panels(p), DEFAULT[''], 'getting in a ship brings the ship panels back');
+});
+
+test('the four pills at the top are the same size', async (p, m, t) => {
+  const sizes = () => p.run(() => [...new Set([...document.querySelectorAll('header > .pill')].map(e => e.getBoundingClientRect()).filter(r => r.width).map(r => Math.round(r.width) + 'x' + Math.round(r.height)))]);
+  for (const s of ['', 'center', 'left']) { await open(p, m, s, foot()); for (const [w, h] of [[1180, 820], [600, 1006], [390, 844]]) { await p.size(w, h); t.eq((await sizes()).length, 1, (s || 'all-in-one') + ' ' + w + 'x' + h + ': ' + await sizes()); } }
+});
+
+test('drug level', async (p, m, t) => {
+  const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await text(p, 'fwDrug'), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
+  await open(p, m, '', foot());
+  t.eq(await card({}), ['0/3', 'clear', false], 'the game leaves out a zero');
+  t.eq(await card({ intoxication_level: 1 }), ['1/3', 'mild', false], 'one step');
+  t.eq(await card({ intoxication_level: 2 }), ['2/3', 'high', false], 'two steps');
+  t.eq(await card({ intoxication_level: 3 }), ['3/3', 'overdose', true], 'an overdose flashes');
+  const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '--', 'no player data');
+});
+
+test('flashing is smooth and never starts over', async (p, m, t) => {
+  const fl = () => p.run(() => document.getAnimations().filter(a => a.animationName === 'flash').map(a => [a.startTime, a.effect.getTiming().duration, getComputedStyle(a.effect.target).animationTimingFunction].join(' ')));
+  await open(p, m, ''); const f = ship(); f.vehicle.state.flight.state.gear = 3; f.vehicle.state.annunciators = { pwr: 5 }; f.actor.vitals.health = vital(10);
+  await show(p, m, f); const one = await fl(); t.ok(one.length >= 3, 'lamp, landing gear and health flash: ' + one.length); t.eq([...new Set(one)], ['0 700 ease-in-out'], 'all together, smooth');
+  await show(p, m, f); t.eq(await fl(), one, 'the next message does not restart them');
 });
 
 test('low vitals alert', async (p, m, t) => {

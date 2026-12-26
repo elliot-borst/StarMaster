@@ -367,10 +367,15 @@ body.designing header { display: none !important; }
 .sgrid em.bad { color: var(--bad); } .sgrid em.bad::before { background: var(--bad); }
 .sgrid > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .sgrid > div.low b, .sgrid > div.low span { color: #fff; } .sgrid > div.low .bar i { background: #fff; }
-/* v117 on-foot view: five equal vitals across the top (Health, Hunger, Thirst, Oxygen, Heart rate), then
+/* v117 on-foot view: five equal vitals across the top (Thirst, Hunger, Health, Oxygen, Heart rate: health in the middle, owner), then
    Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
    rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
 #footView .vital .hero b { font-size: 4.2rem; }
+/* a big icon over the name (owner), as big as the card has room for */
+#footView .vital { container-type: size; text-align: center; }
+#footView .vital h2, #footView .vital h2[data-fit] { flex-direction: column; justify-content: center; gap: .3rem; }
+#footView .vital h2 .ic, #footView .vital h2[data-fit] .ic { display: inline-grid; font-size: clamp(1.3rem, 100cqh - 9.8rem, min(42cqh, 62cqw)); width: 1em; height: 1em; margin: 0; }
+#footView .vital .stw { justify-content: center; }
 @media (orientation: portrait) {
   #footView .vital .hero b { font-size: 3.2rem; }
 }
@@ -798,8 +803,8 @@ if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.c
 // render() can still update it. These defaults reproduce the v168 screens; the Screen Designer (next) will edit copies.
 const L = (cols, ...rows) => ({ cols, rows }), ones = n => Array(n).fill(1);
 const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(15, 1, 1, 1), port: L(15, 1, 1, 1, 1), phone: L(6, ...ones(5)), panels: [
-  ["fHealthCard", [1, 1, 3, 1], [1, 1, 3, 1], [1, 1, 2, 1]], ["fHungerCard", [4, 1, 3, 1], [4, 1, 3, 1], [3, 1, 2, 1]],
-  ["fThirstCard", [7, 1, 3, 1], [7, 1, 3, 1], [5, 1, 2, 1]], ["fOxyCard", [10, 1, 3, 1], [10, 1, 3, 1], [1, 2, 2, 1]],
+  ["fThirstCard", [1, 1, 3, 1], [1, 1, 3, 1], [1, 1, 2, 1]], ["fHungerCard", [4, 1, 3, 1], [4, 1, 3, 1], [3, 1, 2, 1]],
+  ["fHealthCard", [7, 1, 3, 1], [7, 1, 3, 1], [5, 1, 2, 1]], ["fOxyCard", [10, 1, 3, 1], [10, 1, 3, 1], [1, 2, 2, 1]],
   ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fTempCard", [1, 2, 5, 1], [1, 2, 5, 1], [5, 2, 2, 1]],
   ["fEnvCard", [6, 2, 5, 1], [6, 2, 5, 1], [1, 3, 3, 1]], ["fStatusCard", [11, 2, 5, 1], [11, 2, 5, 1], [4, 3, 3, 1]],
   ["fPerfCard", [1, 3, 10, 1], [1, 3, 15, 1], [1, 4, 6, 1]], ["fCtlCard", [11, 3, 5, 1], [1, 4, 15, 1], [1, 5, 6, 1]] ] };

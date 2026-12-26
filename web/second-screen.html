@@ -219,7 +219,7 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 @media (prefers-reduced-motion: reduce) { .vt.low { animation: none; } }
 .ic { display: inline-grid; place-items: center; width: 1.25em; height: 1.25em; flex: none; font-style: normal; }
 .ic svg { width: 100%; height: 100%; display: block; }
-.ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; }
+.ic[data-ic="heart"] { color: #ff5d7a; } .ic[data-ic="o2"] { color: #5ec8ff; } .ic[data-ic="food"] { color: #f2b45a; } .ic[data-ic="drop"] { color: #4f9dff; } .ic[data-ic="drug"] { color: #c7f060; }
 .ic[data-ic="grav"] { color: #b49cff; } .ic[data-ic="air"] { color: #7fe0d0; } .ic[data-ic="rad"] { color: #f2c94c; } .ic[data-ic="press"] { color: #ff9fd8; }
 .ic[data-ic="fire"] { color: #ff9fd8; } .ic[data-ic="decoy"] { color: #ffb35a; } .ic[data-ic="noise"] { color: #8ab4ff; } .ic[data-ic="missile"] { color: #ff6b6b; } .ic[data-ic="flame"] { color: #5ec8ff; } .ic[data-ic="quantum"] { color: #b49cff; } .ic[data-ic="boost"] { color: #ff9fd8; } .ic[data-ic="pulse"] { color: #ff5d7a; } .ic[data-ic="sun"] { color: #f2c94c; } .ic[data-ic="walk"] { color: #7fe0d0; } .ic[data-ic="coin"] { color: #f2c94c; } .ic[data-ic="fps"] { color: #7fe0d0; } .ic[data-ic="ram"] { color: #b49cff; } .ic[data-ic="usage"] { color: #8ab4ff; } .ic[data-ic="temp"] { color: #ff9f6b; } .ic[data-ic="bolt"] { color: #f2c94c; } .ic[data-ic="shield"] { color: #5ec8ff; }
 .vt.low .ic { color: #fff; }
@@ -367,9 +367,9 @@ body.designing header { display: none !important; }
 .sgrid em.bad { color: var(--bad); } .sgrid em.bad::before { background: var(--bad); }
 .sgrid > div.low { background: var(--bad); border-color: var(--bad); animation: flash 1s steps(2, start) infinite; }
 .sgrid > div.low b, .sgrid > div.low span { color: #fff; } .sgrid > div.low .bar i { background: #fff; }
-/* v117 on-foot view: five equal vitals across the top (Thirst, Hunger, Health, Oxygen, Heart rate: health in the middle, owner), then
+/* v117 on-foot view: six equal vitals across the top (Thirst, Hunger, Health, Oxygen, Heart rate, Drug level: owner), then
    Temperature / Environment / Status, then Performance / Controls (Events removed, owner). Its own finer column grid so both
-   rows of different counts divide evenly: landscape 60 cols (5 x 12, 3 x 20, 30 + 15 + 15). */
+   rows of different counts divide evenly: 18 cols (6 x 3, 3 x 6, 12 + 6). */
 #footView .vital .hero b { font-size: 4.2rem; }
 /* a big icon over the name (owner), as big as the card has room for */
 #footView .vital { container-type: size; text-align: center; }
@@ -628,7 +628,7 @@ h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-
 
 <!-- v109: on-foot view - shown automatically whenever you're not in a vehicle seat -->
 <main class="grid hidden" id="footView">
-  <!-- v117: the five vitals are equal boxes across the top row (user request) -->
+  <!-- v117: the vitals are equal boxes across the top row (user request) -->
   <section class="card vital" id="fHealthCard"><h2><i class="ic" data-ic="heart"></i>Health</h2>
     <div class="hero fill"><b id="fHealth">--</b><div class="bar good tall" id="fbHealth"><i></i></div><em class="stw" id="fwHealth"></em></div>
   </section>
@@ -643,6 +643,9 @@ h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-
   </section>
   <section class="card vital" id="fHeartCard"><h2><i class="ic" data-ic="pulse"></i>Heart rate</h2>
     <div class="hero fill"><b id="fHeart">--<small>bpm</small></b><div class="bar tall" id="fbHeart"><i></i></div><em class="stw" id="fwHeart"></em></div>
+  </section>
+  <section class="card vital" id="fDrugCard" title="Blood drug level: goes up with every med pen, comes down with time or a DetoxPen"><h2><i class="ic" data-ic="drug"></i>Drug level</h2>
+    <div class="hero fill"><b id="fDrug">--</b><div class="bar tall" id="fbDrug"><i></i></div><em class="stw" id="fwDrug"></em></div>
   </section>
   <!-- v144 (owner): the middle row uses the ship Status tiles - icon + label, value, light + state word -->
   <section class="card mid" id="fTempCard"><h2><i class="ic" data-ic="temp"></i>Temperature</h2>
@@ -802,12 +805,13 @@ if (scr) { document.body.classList.add("scr-" + scr); document.documentElement.c
 // cells (1-based). Panels are the cards in the markup, by id; a card not on the shown page waits in a hidden stash so
 // render() can still update it. These defaults reproduce the v168 screens; the Screen Designer (next) will edit copies.
 const L = (cols, ...rows) => ({ cols, rows }), ones = n => Array(n).fill(1);
-const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(15, 1, 1, 1), port: L(15, 1, 1, 1, 1), phone: L(6, ...ones(5)), panels: [
+const FOOT_PAGE = { id: "foot", when: "foot", view: "footView", land: L(18, 1, 1, 1), port: L(18, 1, 1, 1, 1), phone: L(6, .9, .9, 1.05, 1.35, 1, .72), panels: [
   ["fThirstCard", [1, 1, 3, 1], [1, 1, 3, 1], [1, 1, 2, 1]], ["fHungerCard", [4, 1, 3, 1], [4, 1, 3, 1], [3, 1, 2, 1]],
   ["fHealthCard", [7, 1, 3, 1], [7, 1, 3, 1], [5, 1, 2, 1]], ["fOxyCard", [10, 1, 3, 1], [10, 1, 3, 1], [1, 2, 2, 1]],
-  ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fTempCard", [1, 2, 5, 1], [1, 2, 5, 1], [5, 2, 2, 1]],
-  ["fEnvCard", [6, 2, 5, 1], [6, 2, 5, 1], [1, 3, 3, 1]], ["fStatusCard", [11, 2, 5, 1], [11, 2, 5, 1], [4, 3, 3, 1]],
-  ["fPerfCard", [1, 3, 10, 1], [1, 3, 15, 1], [1, 4, 6, 1]], ["fCtlCard", [11, 3, 5, 1], [1, 4, 15, 1], [1, 5, 6, 1]] ] };
+  ["fHeartCard", [13, 1, 3, 1], [13, 1, 3, 1], [3, 2, 2, 1]], ["fDrugCard", [16, 1, 3, 1], [16, 1, 3, 1], [5, 2, 2, 1]],
+  ["fTempCard", [1, 2, 6, 1], [1, 2, 6, 1], [1, 3, 3, 1]], ["fStatusCard", [13, 2, 6, 1], [13, 2, 6, 1], [4, 3, 3, 1]],
+  ["fEnvCard", [7, 2, 6, 1], [7, 2, 6, 1], [1, 4, 6, 1]],
+  ["fPerfCard", [1, 3, 12, 1], [1, 3, 18, 1], [1, 5, 6, 1]], ["fCtlCard", [13, 3, 6, 1], [1, 4, 18, 1], [1, 6, 6, 1]] ] };
 const LAYOUTS = {
   "": { pages: [{ id: "ship", when: "ship", view: "shipView", land: L(4, 1, .78, 1.22), port: L(3, 1, 1, 1, 1), phone: L(2, 1.18, .94, .87, 1.17, 1.18, 1.12, 1.13), panels: [
     ["cFuel", [1, 1, 1, 1], [2, 1, 1, 1], [1, 2, 1, 1]], ["cFlight", [2, 1, 1, 1], [1, 1, 1, 1], [1, 1, 2, 1]],
@@ -1355,6 +1359,7 @@ function askNames(list) {
 // v137: vitals icons (inline SVG, drawn in the icon's colour)
 // Icons picked by the owner from Phosphor (MIT), Tabler (MIT) and Material Symbols (Apache 2.0); the rest are our own. Licences: lib/THIRD-PARTY.txt
 const ICONS = {
+  drug: '<svg viewBox="0 0 256 256" fill="currentColor"><path d="M237.66,66.34l-48-48a8,8,0,0,0-11.32,11.32L196.69,48,168,76.69,133.66,42.34a8,8,0,0,0-11.32,11.32L128.69,60l-84,84A15.86,15.86,0,0,0,40,155.31v49.38L18.34,226.34a8,8,0,0,0,11.32,11.32L51.31,216h49.38A15.86,15.86,0,0,0,112,211.31l84-84,6.34,6.35a8,8,0,0,0,11.32-11.32L179.31,88,208,59.31l18.34,18.35a8,8,0,0,0,11.32-11.32ZM100.69,200H56V155.31L140,71.31,184.69,116Z"/><path fill="none" stroke="currentColor" stroke-width="15" stroke-linecap="round" d="M120 119v34M103 136h34"/></svg>',
   heart: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" /> </svg>',
   o2: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6.081 20c1.612 0 2.919 -1.335 2.919 -2.98v-9.763c0 -.694 -.552 -1.257 -1.232 -1.257c-.205 0 -.405 .052 -.584 .15l-.13 .083c-1.46 1.059 -2.432 2.647 -3.404 5.824c-.42 1.37 -.636 2.962 -.648 4.775c-.012 1.675 1.261 3.054 2.877 3.161l.203 .007" /> <path d="M17.92 20c-1.613 0 -2.92 -1.335 -2.92 -2.98v-9.763c0 -.694 .552 -1.257 1.233 -1.257c.204 0 .405 .052 .584 .15l.13 .083c1.46 1.059 2.432 2.647 3.405 5.824c.42 1.37 .636 2.962 .648 4.775c.012 1.675 -1.261 3.054 -2.878 3.161l-.202 .007" /> <path d="M9 12a3 3 0 0 0 3 -3a3 3 0 0 0 3 3" /> <path d="M12 4v5" /> </svg>',
   food: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M13.62 8.382l1.966 -1.967a2 2 0 1 1 3.414 -1.415a2 2 0 1 1 -1.413 3.414l-1.82 1.821" /> <path d="M5.904 18.596c2.733 2.734 5.9 4 7.07 2.829c1.172 -1.172 -.094 -4.338 -2.828 -7.071c-2.733 -2.734 -5.9 -4 -7.07 -2.829c-1.172 1.172 .094 4.338 2.828 7.071" /> <path d="M7.5 16l1 1" /> <path d="M12.975 21.425c3.905 -3.906 4.855 -9.288 2.121 -12.021c-2.733 -2.734 -8.115 -1.784 -12.02 2.121" /> </svg>',
@@ -1798,6 +1803,11 @@ function render(d) {
     $("fHeart").innerHTML = hr > 0 ? Math.round(hr) + "<small>bpm</small>" : "--"; setBar("fbHeart", hr > 0 ? (hr - 40) / 160 : 0);
     $("fbHeart").className = "bar tall " + (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good");
     word("fwHeart", hr > 0 ? (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good") : "", hr > 0 ? (hr >= 150 ? "high" : hr >= 110 ? "active" : "resting") : "");
+    // the game sends 0 sober, 1 mildly intoxicated, 2 intoxicated, 3 overdosed (RSI's telemetry docs); 0 is left out of the message
+    const dl = d.actor && d.actor.vitals ? Math.max(0, Math.min(3, v.intoxication_level || 0)) : null, dc = dl == null ? "" : ["good", "warn", "bad", "bad"][dl];
+    $("fDrug").innerHTML = dl == null ? "--" : dl + "<small>/3</small>"; setBar("fbDrug", dl == null ? 0 : dl / 3);
+    $("fbDrug").className = "bar tall " + dc; word("fwDrug", dc, dl == null ? "" : ["clear", "mild", "high", "overdose"][dl]);
+    $("fDrugCard").classList.toggle("low", dl === 3);
     const bt = g(v, "body_temperature.current"), ot = env.external_temperature;
     $("fBody").innerHTML = bt != null ? num(bt, 1) + "<small>°C</small>" : "--";
     word("fwBody", bt == null ? "" : bt < 35 || bt > 38.5 ? "bad" : bt < 36 || bt > 37.8 ? "warn" : "good", bt == null ? "" : bt < 35 ? "cold" : bt > 38.5 ? "hot" : bt < 36 ? "cool" : bt > 37.8 ? "warm" : "normal");
@@ -1848,7 +1858,7 @@ if (demo) {
         instruments: { speed: 182 + 20 * Math.sin(t), hydrogen_fuel: 0.74, quantum_fuel: 0.91, g_meter: { current: 1.6 + Math.sin(t * 2), max: 8.4 }, boost: { reserves: 0.6 + 0.3 * Math.sin(t / 3), engaged: Math.sin(t) > 0.6, output: 0.8 }, altitude: 2400 + 50 * t, vertical_speed_indicator: 12.4, atmospheric_density: 0.62, heading: (t * 8) % 360 } },
       power: { powerplants: true, engines: true, weapons: true, coolers: true, life_support: true, sensors: true, shield_generators: true, shield_emitters: true }, quantum_travel: { state: "IDLE" } } },
     weapons: { weapons: [1,2,3,4,5,6].map(i => ({ name: "ESPR_BallisticCannon_S" + (i < 3 ? 4 : 3) + "_97213356090" + i, is_powered: true, ready_to_fire: i !== 6 })).concat([1,2,3,4].map(i => ({ name: "TALN_Marksman_Missile_S3_88213356090" + i, is_powered: true, ready_to_fire: i < 4 }))), settings: { staggered_fire: true }, countermeasures: [{ type: 1, amount: 96 }, { type: 2, amount: 10 }] },
-    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951, location: { hierarchy: [{ display_name: "Nyx System" }, { display_name: "Nyx" }, { display_name: "Levski" }], jurisdiction: { display_name: "People's Alliance" }, armistice_zone: true }, tracked_contract: { revision: 7, details: { title: "Small Cargo Haul to Levski", giver_name: "Covalex Shipping", current_objective: { text: "Deliver 3/5 boxes of Medical Supplies to Levski" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: demoEnd } } }, environment: { external_temperature: -12, breathable_atmosphere: false } },
+    actor: { vitals: { health: { current: 100, max: 100 }, oxygen: { current: 1, max: 1 }, hunger: { current: 100, max: 100 }, thirst: { current: 18, max: 100 }, body_temperature: { current: 36.5 }, heart_rate: 72, gravity: 1.6, intoxication_level: 1 }, state: { locomotion: 3, crew_role: 1, uec_balance: 6069951, location: { hierarchy: [{ display_name: "Nyx System" }, { display_name: "Nyx" }, { display_name: "Levski" }], jurisdiction: { display_name: "People's Alliance" }, armistice_zone: true }, tracked_contract: { revision: 7, details: { title: "Small Cargo Haul to Levski", giver_name: "Covalex Shipping", current_objective: { text: "Deliver 3/5 boxes of Medical Supplies to Levski" }, objectives_completed: 2, objectives_total: 4, ends_at_unix_ms: demoEnd } } }, environment: { external_temperature: -12, breathable_atmosphere: false } },
     perf: { fps: 118, cpu: 41, gpu: 87, cpuTemp: 66, gpuTemp: 61, cpuW: 88, gpuW: 312, cpuName: "Ryzen 7 9800X3D", gpuName: "RTX 5090", ramUsed: 38, ramTotal: 64, vramUsed: 17, vramTotal: 32 },
     events: [{ type: 3, at: new Date(Date.now() - 60000).toISOString() }] }); if (/[?&]v5/.test(location.search)) { Object.assign(o.vehicle.state, { shields: { level: 0.62 + 0.2 * Math.sin(t / 4), faces: [0.9, 0.55, 0.7, 0.2] }, health: 0.83, master_mode: { mode: "NAVIGATION", spooled: Math.sin(t) > 0 }, quantum_travel: { state: "ALIGNING", spool_ratio: Math.min(1, (t % 10) / 6), calibration_ratio: Math.min(1, (t % 10) / 8) }, quantum_marker: { name: "Test field", eta: 12.5 } }); o.actor.state.location = { hierarchy: [{ id: 1, display_name: "Stanton" }, { id: 2, display_name: "Hurston" }] }; }
     if (/foot/.test(location.search)) { delete o.vehicle; delete o.weapons; o.actor.state.locomotion = 1; o.actor.vitals.health.current = 62; o.actor.vitals.oxygen.current = 0.4; } render(o); }, 200);

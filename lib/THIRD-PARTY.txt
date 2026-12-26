@@ -21,7 +21,7 @@ Not shipped, downloaded on demand (from the official releases, checksum-pinned):
 
 Icons on the second screens (web/second-screen.html, inside StarMaster.exe)
 ==========================================================================
-Resized, recoloured and used as inline SVG; the shapes are unmodified.
+Resized, recoloured and used as inline SVG; the shapes are unmodified, except the syringe (from Phosphor: plus sign added, lines removed).
   Tabler Icons 3.62.0 (MIT)            https://github.com/tabler/tabler-icons
   Phosphor Icons 2.1.1 (MIT)           https://github.com/phosphor-icons/core
   Material Symbols (Google, Apache 2.0) https://github.com/google/material-design-icons

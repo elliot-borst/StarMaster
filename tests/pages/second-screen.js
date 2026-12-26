@@ -55,7 +55,7 @@ const textProblems = sel => {
 const CARDS = 'main:not(.hidden) > .card', TOP = 'header > .pill';
 const DEFAULT = { '': ['cAssist', 'cControls', 'cEvents', 'cFlight', 'cFuel', 'cLamps', 'cPerf', 'cPilot', 'cPower', 'cShields', 'cWeapons'], center: ['cAssist', 'cControls', 'cFuel', 'cPerf', 'cPilot', 'cShields'],
   left: ['cContract', 'cEvents', 'cFlight', 'mPips', 'mPower', 'mShields'], right: ['cLamps', 'cWeapons', 'mMfd', 'rCm'], mfd: ['mMfd', 'mPips', 'mPower', 'mShields'] };
-const FOOT = ['fCtlCard', 'fEnvCard', 'fHealthCard', 'fHeartCard', 'fHungerCard', 'fOxyCard', 'fPerfCard', 'fStatusCard', 'fTempCard', 'fThirstCard'];
+const FOOT = ['fCtlCard', 'fDrugCard', 'fEnvCard', 'fHealthCard', 'fHeartCard', 'fHungerCard', 'fOxyCard', 'fPerfCard', 'fStatusCard', 'fTempCard', 'fThirstCard'];
 
 const T = [], test = (name, fn, opt) => T.push({ name: 'second screen: ' + name, page: 'second-screen.html', fn, opt });
 
@@ -130,6 +130,16 @@ test('values on foot', async (p, m, t) => {
   await show(p, m, eva); t.eq(await words(['fwHeart', 'fwBody', 'fwOut', 'fwGrav', 'fwAir', 'fwRad', 'fwPress', 'fLoco', 'fwLoco']), ['high', 'cold', 'freezing', 'zero g', 'helmet', 'exposed', 'vacuum', 'EVA', 'in space'], 'out in space');
   t.ok((await text(p, 'locLaw')).startsWith('CrimeStat 3'), 'CrimeStat comes first');
   await show(p, m, ship()); t.eq(await panels(p), DEFAULT[''], 'getting in a ship brings the ship panels back');
+});
+
+test('drug level', async (p, m, t) => {
+  const card = async (vitals) => { await show(p, m, foot({}, vitals)); return [await text(p, 'fDrug'), await text(p, 'fwDrug'), await p.run(() => document.getElementById('fDrugCard').classList.contains('low'))]; };
+  await open(p, m, '', foot());
+  t.eq(await card({}), ['0/3', 'clear', false], 'the game leaves out a zero');
+  t.eq(await card({ intoxication_level: 1 }), ['1/3', 'mild', false], 'one step');
+  t.eq(await card({ intoxication_level: 2 }), ['2/3', 'high', false], 'two steps');
+  t.eq(await card({ intoxication_level: 3 }), ['3/3', 'overdose', true], 'an overdose flashes');
+  const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '--', 'no player data');
 });
 
 test('low vitals alert', async (p, m, t) => {

@@ -740,25 +740,48 @@ namespace StarMaster {
             c.Children.Add(new System.Windows.Shapes.Path { Data = Geometry.Parse("M32 7Q36.5 27.5 57 32Q36.5 36.5 32 57Q27.5 36.5 7 32Q27.5 27.5 32 7Z"), Fill = Ui.Ink });
             return new Viewbox { Width = size, Height = size, Child = c, Stretch = Stretch.Uniform };
         }
-        // Tray + taskbar (v92): the mark is already a self-contained tile, so both just render it.
-        static FrameworkElement TrayMark() { return LogoMark(64); }
-        static FrameworkElement AppTile() { return LogoMark(64); }        static System.Windows.Media.Imaging.BitmapSource RenderMark(FrameworkElement el, int px) {
-            el.Measure(new Size(64, 64)); el.Arrange(new Rect(0, 0, 64, 64)); el.UpdateLayout();
-            double dpi = 96.0 * px / 64.0;
-            System.Windows.Media.Imaging.RenderTargetBitmap rt = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, dpi, dpi, PixelFormats.Pbgra32);
-            rt.Render(el); rt.Freeze(); return rt;
+        // The tray, taskbar and editor window icons are drawn with GDI+, never with WPF: in a copy that Windows starts right after a
+        // boot, WPF's RenderTargetBitmap gives an empty picture for as long as it runs (v243, seen live: 0 visible pixels).
+        static System.Drawing.Color Gdi(SolidColorBrush b) { return Gdi(b.Color); }
+        static System.Drawing.Color Gdi(Color c) { return System.Drawing.Color.FromArgb(c.R, c.G, c.B); }
+        static System.Drawing.Drawing2D.GraphicsPath RoundRect(float x, float y, float w, float h, float r) {
+            System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath(); float d = 2 * r;
+            p.AddArc(x, y, d, d, 180, 90); p.AddArc(x + w - d, y, d, d, 270, 90); p.AddArc(x + w - d, y + h - d, d, d, 0, 90); p.AddArc(x, y + h - d, d, d, 90, 90);
+            p.CloseFigure(); return p;
         }
-        // The binding editor's window (v212): two joysticks on the same tile. Same geometry as the icon in web\editor.html.
-        static FrameworkElement EditorMark() {
-            Canvas c = new Canvas { Width = 64, Height = 64 };
-            c.Children.Add(new Rectangle { Width = 64, Height = 64, RadiusX = 14, RadiusY = 14, Fill = Ui.LogoGrad });
-            foreach (double x in new double[] { 17, 47 }) {
-                Rectangle foot = new Rectangle { Width = 26, Height = 9, RadiusX = 4, RadiusY = 4, Fill = Ui.Ink }; Canvas.SetLeft(foot, x - 13); Canvas.SetTop(foot, 47); c.Children.Add(foot);
-                Rectangle rod = new Rectangle { Width = 5.6, Height = 24, Fill = Ui.Ink }; Canvas.SetLeft(rod, x - 2.8); Canvas.SetTop(rod, 24); c.Children.Add(rod);
-                Ellipse ball = new Ellipse { Width = 20, Height = 20, Fill = Ui.Ink }; Canvas.SetLeft(ball, x - 10); Canvas.SetTop(ball, 7.5); c.Children.Add(ball);
-                Ellipse shine = new Ellipse { Width = 5.6, Height = 5.6, Fill = Ui.LogoGrad }; Canvas.SetLeft(shine, x - 5.8); Canvas.SetTop(shine, 11.7); c.Children.Add(shine);
+        // editor = false: LogoMark (same geometry as there and in Make-Icon.ps1); true: two joysticks on the same tile (v212), as in web\editor.html
+        static System.Drawing.Bitmap DrawIcon(bool editor, int px) {
+            System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(px, px, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (System.Drawing.Graphics g = System.Drawing.Graphics.FromImage(bmp))
+            using (System.Drawing.SolidBrush ink = new System.Drawing.SolidBrush(Gdi(Ui.Ink))) {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.ScaleTransform(px / 64f, px / 64f);
+                System.Drawing.RectangleF box = editor ? new System.Drawing.RectangleF(0, 0, 64, 64) : new System.Drawing.RectangleF(2, 2, 60, 60);
+                using (System.Drawing.Drawing2D.LinearGradientBrush grad = new System.Drawing.Drawing2D.LinearGradientBrush(box, Gdi(Ui.LogoGrad.GradientStops[0].Color), Gdi(Ui.LogoGrad.GradientStops[1].Color), System.Drawing.Drawing2D.LinearGradientMode.ForwardDiagonal)) {
+                    grad.WrapMode = System.Drawing.Drawing2D.WrapMode.TileFlipXY;
+                    using (System.Drawing.Drawing2D.GraphicsPath tile = RoundRect(box.X, box.Y, box.Width, box.Height, 14)) g.FillPath(grad, tile);
+                    if (!editor) using (System.Drawing.Drawing2D.GraphicsPath star = new System.Drawing.Drawing2D.GraphicsPath()) {
+                        float[] q = { 32, 7, 36.5f, 27.5f, 57, 32, 36.5f, 36.5f, 32, 57, 27.5f, 36.5f, 7, 32, 27.5f, 27.5f, 32, 7 };   // point, control, point, ...
+                        for (int i = 0; i < 16; i += 4) star.AddBezier(q[i], q[i + 1], (q[i] + 2 * q[i + 2]) / 3, (q[i + 1] + 2 * q[i + 3]) / 3, (q[i + 4] + 2 * q[i + 2]) / 3, (q[i + 5] + 2 * q[i + 3]) / 3, q[i + 4], q[i + 5]);
+                        star.CloseFigure(); g.FillPath(ink, star);
+                    } else foreach (float x in new float[] { 17, 47 }) {
+                        using (System.Drawing.Drawing2D.GraphicsPath foot = RoundRect(x - 13, 47, 26, 9, 4)) g.FillPath(ink, foot);
+                        g.FillRectangle(ink, x - 2.8f, 24, 5.6f, 24); g.FillEllipse(ink, x - 10, 7.5f, 20, 20); g.FillEllipse(grad, x - 5.8f, 11.7f, 5.6f, 5.6f);
+                    }
+                }
             }
-            return new Viewbox { Width = 64, Height = 64, Child = c, Stretch = Stretch.Uniform };
+            return bmp;
+        }
+        // The window's icon as a real .ico: WPF uses its pictures as they are, while it would redraw a single one (with the same empty result).
+        static System.Windows.Media.Imaging.BitmapSource WindowIcon() {
+            int[] sizes = { 256, 128, 96, 64, 48, 40, 32, 24, 20, 16 }; MemoryStream ico = new MemoryStream(), all = new MemoryStream(); BinaryWriter w = new BinaryWriter(ico);
+            w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+            foreach (int s in sizes) using (System.Drawing.Bitmap b = DrawIcon(false, s)) using (MemoryStream one = new MemoryStream()) {
+                b.Save(one, System.Drawing.Imaging.ImageFormat.Png);
+                w.Write((byte)s); w.Write((byte)s); w.Write((short)0); w.Write((short)1); w.Write((short)32); w.Write((int)one.Length); w.Write(6 + 16 * sizes.Length + (int)all.Length); one.WriteTo(all);
+            }
+            all.WriteTo(ico); ico.Position = 0;
+            return new System.Windows.Media.Imaging.IconBitmapDecoder(ico, System.Windows.Media.Imaging.BitmapCreateOptions.None, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad).Frames[0];
         }
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string title);
         [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint msg, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
@@ -769,16 +792,12 @@ namespace StarMaster {
             if (Seam.Headless) return;
             IntPtr w = IntPtr.Zero, was; const uint WM_GETICON = 0x7F, WM_SETICON = 0x80, ABORTIFHUNG = 2;
             while ((w = FindWindowEx(IntPtr.Zero, w, "Chrome_WidgetWin_1", "StarMaster bindings")) != IntPtr.Zero) {
-                if (edBig == IntPtr.Zero) { edBig = HIcon(EditorMark(), 96); edSmall = HIcon(EditorMark(), Math.Max(16, (int)Math.Round(16 * MonitorScale(false)))); }
+                if (edBig == IntPtr.Zero) { edBig = HIcon(true, 96); edSmall = HIcon(true, Math.Max(16, (int)Math.Round(16 * MonitorScale(false)))); }
                 if (SendMessageTimeout(w, WM_GETICON, (IntPtr)1, IntPtr.Zero, ABORTIFHUNG, 100, out was) == IntPtr.Zero || was == edBig) continue;
                 SendMessageTimeout(w, WM_SETICON, (IntPtr)1, edBig, ABORTIFHUNG, 100, out was); SendMessageTimeout(w, WM_SETICON, IntPtr.Zero, edSmall, ABORTIFHUNG, 100, out was);
             }
         }
-        static IntPtr HIcon(FrameworkElement el, int px) {
-            System.Windows.Media.Imaging.PngBitmapEncoder enc = new System.Windows.Media.Imaging.PngBitmapEncoder();
-            enc.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(RenderMark(el, px)));
-            using (MemoryStream ms = new MemoryStream()) { enc.Save(ms); ms.Position = 0; using (System.Drawing.Bitmap bmp = new System.Drawing.Bitmap(ms)) return bmp.GetHicon(); }
-        }
+        static IntPtr HIcon(bool editor, int px) { using (System.Drawing.Bitmap b = DrawIcon(editor, px)) return b.GetHicon(); }
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr h);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int i);
         [StructLayout(LayoutKind.Sequential)] struct PT { public int X, Y; }
@@ -801,12 +820,12 @@ namespace StarMaster {
         // Re-draw the taskbar (Window.Icon) and tray icons in the current theme. Rendering at runtime also means the
         // running app never shows a stale icon from Windows' icon cache.
         void RefreshAppIcons() {
-            try { Icon = RenderMark(AppTile(), 256); } catch { }
+            try { Icon = WindowIcon(); } catch { }
             try { IntPtr b = edBig, s = edSmall; edBig = edSmall = IntPtr.Zero; DressEditor(); if (b != IntPtr.Zero) { DestroyIcon(b); DestroyIcon(s); } } catch { }
             try {
                 if (trayIcon == null) return;
                 int px = Math.Max(16, (int)Math.Round(16 * MonitorScale(false)));   // small-icon size at the tray's real DPI (32 at 200%)
-                IntPtr h = HIcon(TrayMark(), px);
+                IntPtr h = HIcon(false, px);
                 trayIcon.Icon = System.Drawing.Icon.FromHandle(h);
                 if (trayHicon != IntPtr.Zero) DestroyIcon(trayHicon);
                 trayHicon = h;

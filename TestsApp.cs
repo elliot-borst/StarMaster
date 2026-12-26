@@ -909,8 +909,18 @@ namespace StarMaster {
         static double Lum(string hex) { Color c = Ui.C(hex); double[] v = new[] { c.R, c.G, c.B }.Select(b => { double s = b / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }).ToArray(); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
         static void TestIcons() {
             using (World w = new World().Open()) {
-                Check("icon: the window has one", w.W.Icon != null); foreach (string m in new[] { "TrayMark", "AppTile", "EditorMark" }) { IntPtr h = (IntPtr)Call(typeof(MainWindow), "HIcon", Call(typeof(MainWindow), m), 32); Check("icon: " + m, h != IntPtr.Zero); Call(typeof(MainWindow), "DestroyIcon", h); } Check("scale", (double)Call(typeof(MainWindow), "MonitorScale", false) >= 1); Check("scale at the mouse", (double)Call(typeof(MainWindow), "MonitorScale", true) >= 1);
+                Check("icon: the window has one", w.W.Icon != null); foreach (bool ed in new[] { false, true }) {
+                    IntPtr h = (IntPtr)Call(typeof(MainWindow), "HIcon", ed, 32); Check("icon: made", h != IntPtr.Zero);
+                    using (System.Drawing.Icon i = System.Drawing.Icon.FromHandle(h)) using (System.Drawing.Bitmap b = i.ToBitmap()) IconLooks(ed ? "icon: the editor's" : "icon: the tray's", b); Call(typeof(MainWindow), "DestroyIcon", h);
+                }
+                System.Windows.Media.Imaging.BitmapFrame f = (System.Windows.Media.Imaging.BitmapFrame)w.W.Icon; Eq("icon: the window's is a real .ico", f.Decoder.Frames.Count, 10);
+                foreach (System.Windows.Media.Imaging.BitmapFrame one in f.Decoder.Frames) { byte[] p = new byte[one.PixelWidth * one.PixelHeight * 4]; new System.Windows.Media.Imaging.FormatConvertedBitmap(one, PixelFormats.Bgra32, null, 0).CopyPixels(p, one.PixelWidth * 4, 0); Check("icon: the window's " + one.PixelWidth + " is not empty", p.Where((v, n) => n % 4 == 3 && v > 200).Count() > p.Length / 4 * 0.7); } Check("scale", (double)Call(typeof(MainWindow), "MonitorScale", false) >= 1); Check("scale at the mouse", (double)Call(typeof(MainWindow), "MonitorScale", true) >= 1);
             }
+        }
+        // not empty (#209): a coloured tile with see-through corners and dark ink on it
+        static void IconLooks(string what, System.Drawing.Bitmap b) {
+            int seen = 0, ink = 0; for (int x = 0; x < b.Width; x++) for (int y = 0; y < b.Height; y++) { System.Drawing.Color c = b.GetPixel(x, y); if (c.A > 200) { seen++; if (c.R + c.G + c.B < 150) ink++; } }
+            int all = b.Width * b.Height; Check(what + " tile is there", seen > all * 0.7 && seen < all); Check(what + " mark is on it", ink > all * 0.08 && ink < all * 0.6); Eq(what + " corner", (int)b.GetPixel(0, 0).A < 60, true);
         }
         static void TestClosing() {
             using (World w = new World("mon_overlay=1\r\n").Open()) {

@@ -393,6 +393,8 @@ namespace StarMaster
             Same(string.Join(" ", s.Said.Select(x => x.Value.Id).Where(x => x.StartsWith("engine"))), "", "a whole jump with the thruster lamp lit, and lit for a while after it (#200)");
             s.Clear(); s.C.Thr = 6; s.Run(6); Same(s.Ids, "engines_critical", "real damage after the jump is spoken");
             s = new Sim().Run(1); s.C.Quantum = "TRAVELING"; s.C.Thr = 6; s.Run(5); s.C.Quantum = "IDLE"; s.Run(29); Same(s.Ids, "", "still lit 29 s after the jump"); s.Run(7); Same(s.Ids, "engines_critical", "lit for longer: real damage");
+            s = new Sim().Run(1); s.C.Quantum = "TRAVELING"; s.Run(5); s.C.Quantum = "COOLDOWN"; s.Run(90).Clear(); s.C.Thr = 6; s.Run(6); Same(s.Ids, "engines_critical", "the game can stay in COOLDOWN for minutes: real damage is still spoken (#205)");
+            s = new Sim().Run(1); s.C.Quantum = "COOLDOWN"; s.C.Thr = 6; s.Run(28); Same(s.Ids, "", "quiet for the first 30 s of a cooldown");
             s = new Sim().Run(1); s.C.Thr = 4; s.Run(30); Same(s.Timed, "2.50:engine_damage", "engine damage, once");
             s.Clear().Run(12, t => s.C.Thr = t < 6 ? 6 : 4); Same(s.Ids, "engines_critical", "back from major to minor is not new damage");
             s.C.Thr = 1; s.Clear().Run(2.5); s.C.Thr = 3; s.Run(4); Same(s.Ids, "", "clear for less than 3 s: still the same damage");

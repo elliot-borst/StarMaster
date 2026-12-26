@@ -136,7 +136,7 @@ test('low vitals alert', async (p, m, t) => {
   const red = (p, sel) => p.run(sel => [...document.querySelectorAll(sel)].filter(e => { const b = document.createElement('b'); b.style.color = getComputedStyle(e).getPropertyValue('--bad'); document.body.append(b); const bad = getComputedStyle(b).color; b.remove(); const s = getComputedStyle(e); return s.backgroundColor === bad && s.animationName !== 'none'; }).map(e => e.textContent.replace(/\s+/g, ' ').trim()), sel);
   await open(p, m, ''); t.eq(await red(p, '.vt'), [], 'nothing flashes at first');
   const f = ship(); Object.assign(f.actor.vitals, { health: vital(20), oxygen: vital(.1, 1), hunger: vital(24), thirst: vital(25) }); await show(p, m, f);
-  t.eq(await red(p, '.vt'), ['Health20%', 'O2Oxygen10%', 'Hunger24%'], 'under 25 % flashes red, 25 % does not');
+  t.eq(await red(p, '.vt'), ['Health20%', 'Oxygen10%', 'Hunger24%'], 'under 25 % flashes red, 25 % does not');
   const gear = ship(); gear.vehicle.state.flight.state.gear = 3; await show(p, m, gear); t.eq(await red(p, '#shipChips > div'), ['Landing GearDeployed'], 'landing gear down in the air');
   await show(p, m, foot({}, { health: vital(60), thirst: vital(10) })); t.eq(await red(p, '#footView .vital'), ['Thirst 10%dehydrated'], 'on foot'); t.eq(await text(p, 'fwHealth'), 'healthy', 'health at 60 %');
   await show(p, m, foot({}, { health: vital(40) }, { events: [{ type: 6 }] })); t.eq([await text(p, 'fwHealth'), await text(p, 'fLoco')], ['downed', 'Downed'], 'downed');

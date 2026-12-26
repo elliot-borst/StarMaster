@@ -80,6 +80,7 @@ Licence: [GPL-3.0](LICENSE) © Elliot Borst. (Versions released before 2026-11-2
 StarMaster includes or downloads work by other people, under their own licences:
 
 - **[LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** (MPL-2.0, unmodified) and its MIT-licensed System.* dependencies, included in `lib\`. See [`lib\THIRD-PARTY.txt`](lib/THIRD-PARTY.txt).
+- Icons on the second screens from [Tabler Icons](https://github.com/tabler/tabler-icons) (MIT), [Phosphor Icons](https://github.com/phosphor-icons/core) (MIT) and [Material Symbols](https://github.com/google/material-design-icons) (Apache 2.0). Licence texts in [`lib\THIRD-PARTY.txt`](lib/THIRD-PARTY.txt).
 - **[Intel PresentMon](https://github.com/GameTechDev/PresentMon)** (MIT, for FPS) and the **[PawnIO](https://pawnio.eu)** driver (GPL-2.0), downloaded by the one-time setup.
 - **[StarStrings](https://github.com/MrKraken/StarStrings)** by MrKraken, downloaded when you install it.
 

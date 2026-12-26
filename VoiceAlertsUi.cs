@@ -38,7 +38,7 @@ namespace StarMaster {
         readonly Dictionary<string, int> voiceVols = new Dictionary<string, int>();
         readonly HashSet<string> voiceMutes = new HashSet<string>();
         FrameworkElement voicePanel; Action<bool> voiceSet; Border voiceDot, voiceDot2; TextBlock voiceLine, voiceLine2, voiceMasterPct;
-        MonSlider voiceMasterSlider; string voiceName = "us_f"; bool voiceRadio = true; Dropdown voicePick; Action<bool> voiceRadioSet;
+        MonSlider voiceMasterSlider; string voiceName = "gb_f"; bool voiceRadio = true; Dropdown voicePick; Action<bool> voiceRadioSet;
         readonly Dictionary<string, Action> voiceRowSync = new Dictionary<string, Action>();
 
         // config.txt: voice_on=1, voice_master=100, voice_vol=pull_up:120,terrain:80, voice_mute=hit,systems

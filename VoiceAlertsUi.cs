@@ -11,9 +11,8 @@ using System.Windows.Media;
 using Path = System.IO.Path;
 
 namespace StarMaster {
-    // v146: the Voice Alerts tab - SC Betty's window (betty/ui.py) in StarMaster: an on/off switch, the master
-    // volume, a live status line, and per callout a mute, a 0-200 % volume and a Test button. No scrolling (user rule):
-    // the 38 callouts sit in four columns, and the Graphics side panel is hidden on this tab to make room.
+    // The Voice Alerts tab: on / off, the voice, the radio effect, the master volume, a live status, and for every callout an on / off switch,
+    // a 0-200 % volume and a Test button. No scrolling (user rule): four columns, and the Graphics side panel is hidden here.
     // The columns of callouts: equal widths while every name fits beside a full slider. In a small window each column gets the width
     // its names need, and all sliders give up the same amount.
     public class VoiceColumns : Panel {
@@ -39,18 +38,26 @@ namespace StarMaster {
         readonly Dictionary<string, int> voiceVols = new Dictionary<string, int>();
         readonly HashSet<string> voiceMutes = new HashSet<string>();
         FrameworkElement voicePanel; Action<bool> voiceSet; Border voiceDot, voiceDot2; TextBlock voiceLine, voiceLine2, voiceMasterPct;
-        MonSlider voiceMasterSlider;
+        MonSlider voiceMasterSlider; string voiceName = "us_f"; bool voiceRadio = true; Dropdown voicePick; Action<bool> voiceRadioSet;
         readonly Dictionary<string, Action> voiceRowSync = new Dictionary<string, Action>();
 
         // config.txt: voice_on=1, voice_master=100, voice_vol=pull_up:120,terrain:80, voice_mute=hit,systems
+        // the callouts that had another name before v232, so a player's volumes and mutes stay
+        static readonly Dictionary<string, string> VoiceOldIds = new Dictionary<string, string> { { "chaff", "launch_noise" }, { "drives_damaged", "engine_damage" }, { "drives_critical", "engines_critical" }, { "flares_low", "decoys_low" }, { "flares_out", "decoys_out" },
+            { "chaff_low", "noise_low" }, { "chaff_out", "noise_out" }, { "surfaces_warning", "surfaces" }, { "weapon_inop", "weapon_down" }, { "bingo_fuel", "hydrogen_low" }, { "bingo_quantum", "quantum_low" }, { "quantum_on", "quantum_ready" }, { "quantum_complete", "quantum_arrived" } };
+        static string VoiceId(string id) { string now; id = id.Trim(); return VoiceOldIds.TryGetValue(id, out now) ? now : id; }
         void VoiceConfig(string k, string v) {
             if (k == "voice_on") voiceOn = v == "1";
+            else if (k == "voice_name") { if (VoiceAudio.Voices.Any(x => x.Id == v)) voiceName = v; }
+            else if (k == "voice_radio") voiceRadio = v == "1";
             else if (k == "voice_master") { int m; if (int.TryParse(v, out m)) voiceMaster = Round10(m); }
-            else if (k == "voice_vol") foreach (string p in v.Split(',')) { string[] kv = p.Split(':'); int x; if (kv.Length == 2 && int.TryParse(kv[1], out x)) voiceVols[kv[0].Trim()] = Round10(x); }
-            else if (k == "voice_mute") foreach (string p in v.Split(',')) if (p.Trim().Length > 0) voiceMutes.Add(p.Trim());
+            else if (k == "voice_vol") foreach (string p in v.Split(',')) { string[] kv = p.Split(':'); int x; if (kv.Length == 2 && int.TryParse(kv[1], out x)) voiceVols[VoiceId(kv[0])] = Round10(x); }
+            else if (k == "voice_mute") foreach (string p in v.Split(',')) if (p.Trim().Length > 0) voiceMutes.Add(VoiceId(p));
         }
         void VoiceSaveConfig(StringBuilder sb) {
             sb.AppendLine("voice_on=" + (voiceOn ? "1" : "0"));
+            sb.AppendLine("voice_name=" + voiceName);
+            sb.AppendLine("voice_radio=" + (voiceRadio ? "1" : "0"));
             sb.AppendLine("voice_master=" + voiceMaster);
             sb.AppendLine("voice_vol=" + string.Join(",", voiceVols.Where(kv => kv.Value != 100).Select(kv => kv.Key + ":" + kv.Value)));
             sb.AppendLine("voice_mute=" + string.Join(",", voiceMutes));
@@ -62,8 +69,20 @@ namespace StarMaster {
             try { VoiceHost.Init(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "voice")); } catch (Exception e) { VoiceHost.LastError = e.Message; return; }
             foreach (KeyValuePair<string, int> kv in voiceVols) VoiceHost.Audio.SetVolume(kv.Key, kv.Value / 100.0);
             foreach (string m in voiceMutes) VoiceHost.Audio.SetMute(m, true);
+            VoiceHost.Audio.Voice = voiceName; VoiceHost.Audio.Radio = voiceRadio; VoiceHost.GunName = GunName;
             VoiceHost.Audio.Master = voiceMaster / 100.0;
             VoiceApply(false);
+        }
+        // a gun's name in the game: from our own list, or for a newer gun from the game's text file. Called on the telemetry thread.
+        static Dictionary<string, string> gunList;
+        string GunName(string cls) {
+            if (gunList == null) {
+                Dictionary<string, string> d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                try { foreach (string l in File.ReadAllLines(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, @"voice\guns.txt"))) { int eq = l.IndexOf('='); if (eq > 0 && l[0] != '#') d[l.Substring(0, eq)] = l.Substring(eq + 1); } } catch { }
+                gunList = d;
+            }
+            string n = ItemNames.Find(gunList, cls); if (n != null) return n;
+            Dictionary<string, string> game = NamesMap(); return game == null ? null : ItemNames.Find(game, cls);
         }
         void VoiceApply(bool user) {
             VoiceHost.SetOn(VoiceRuns);
@@ -85,12 +104,6 @@ namespace StarMaster {
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             StackPanel l = new StackPanel();
             l.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            TextBlock credit = new TextBlock { Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap };
-            credit.Inlines.Add(new Run("Spoken cockpit warnings from SC Betty by TurboSock  ·  "));
-            Hyperlink link = new Hyperlink(new Run("github.com/TurboSock/sc-betty")) { Foreground = Ui.Accent, Cursor = Cursors.Hand };
-            link.Click += delegate { OpenLink("https://github.com/TurboSock/sc-betty"); };
-            credit.Inlines.Add(link); credit.Inlines.Add(new Run("  ·  code MIT, voice CC BY 4.0"));
-            l.Children.Add(credit);
             Grid sw = new Grid { Margin = new Thickness(0, 14, 0, 0) };
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -103,6 +116,14 @@ namespace StarMaster {
             voiceMasterSlider.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(voiceMasterSlider, 4); sw.Children.Add(voiceMasterSlider);
             voiceMasterPct = new TextBlock { Text = voiceMaster + " %", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Width = 50, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(voiceMasterPct, 5); sw.Children.Add(voiceMasterPct);
             l.Children.Add(sw);
+            StackPanel who = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
+            who.Children.Add(new TextBlock { Text = "Voice", Foreground = Ui.Dim, FontSize = 11.5, Width = 130, VerticalAlignment = VerticalAlignment.Center });
+            voicePick = new Dropdown(VoiceAudio.Voices.Select(x => x.Name).ToArray(), VoiceAudio.Voices.First(x => x.Id == voiceName).Name, 170);
+            voicePick.OnChange = delegate (string n) { voiceName = VoiceAudio.Voices.First(x => x.Name == n).Id; if (VoiceHost.Audio != null) { VoiceHost.Audio.Voice = voiceName; VoiceSample(); } SaveConfig(); };
+            who.Children.Add(voicePick);
+            who.Children.Add(new TextBlock { Text = "Radio effect", Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(28, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+            Border radio = Toggle(voiceRadio, delegate (bool v) { voiceRadio = v; if (VoiceHost.Audio != null) { VoiceHost.Audio.Radio = v; VoiceSample(); } SaveConfig(); }, out voiceRadioSet); radio.ToolTip = "The voice sounds as if it comes over the ship's radio"; who.Children.Add(radio);
+            l.Children.Add(who);
             top.Children.Add(l);
             StackPanel r = new StackPanel { Margin = new Thickness(24, 4, 0, 0) };
             StackPanel tel = (StackPanel)StatusLine(out voiceTelDot, out voiceTelLine); voiceTelLine.MaxWidth = 460; r.Children.Add(tel);
@@ -118,15 +139,15 @@ namespace StarMaster {
             // ---- the callouts, four columns by group
             VoiceColumns cols = new VoiceColumns { Margin = new Thickness(0, 16, 0, 0) }; Grid.SetRow(cols, 1);
             string[][] layout = {
-                new[] { "Ground", "pull_up", "terrain", "sink_rate", "too_low_gear", "surfaces_warning", "proximity", "|Ship voice", "quantum_on", "quantum_jump", "quantum_complete", "quantum_off", "systems" },
-                new[] { "Combat", "missile", "lock", "chaff", "hit", "weapon_inop", "drives_damaged", "drives_critical", "flares_low", "flares_out", "chaff_low", "chaff_out" },
-                new[] { "Flight", "decoupled", "coupled", "takeoff", "touchdown", "gear_up", "gear_down", "vtol_on", "vtol_off", "wings_out", "wings_in" },
-                new[] { "Fuel & atmosphere", "bingo_fuel", "bingo_quantum", "boost_low", "boost_ready", "atmo_enter", "atmo_leave" } };
-            Dictionary<string, VAlert> byName = VoiceHost.Catalog.ToDictionary(a => a.Name);
+                new[] { "Ground", "pull_up", "terrain", "sink_rate", "too_low_gear", "surfaces", "proximity", "|Ship voice", "quantum_ready", "quantum_jump", "quantum_arrived", "quantum_off", "systems" },
+                new[] { "Combat", "missile", "launch_noise", "lock", "hit", "engine_damage", "engines_critical", "weapon_down", "decoys_low", "decoys_out", "noise_low", "noise_out" },
+                new[] { "Flight", "takeoff", "touchdown", "gear_up", "gear_down", "vtol_on", "vtol_off", "wings_out", "wings_in", "decoupled", "coupled" },
+                new[] { "Fuel & atmosphere", "hydrogen_low", "quantum_low", "boost_low", "boost_ready", "atmo_enter", "atmo_leave" } };
+            Dictionary<string, VoiceAlert> byName = VoiceRules.All.ToDictionary(a => a.Id);
             for (int c = 0; c < layout.Length; c++) {
                 Grid col = new Grid { Margin = new Thickness(c == 0 ? 0 : 12, 0, c == layout.Length - 1 ? 0 : 12, 0) };
-                // mute | name | spare room | volume, up to its full width | % | test
-                foreach (GridLength g in new[] { new GridLength(26), GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(10000, GridUnitType.Star), new GridLength(42), new GridLength(28) }) col.ColumnDefinitions.Add(new ColumnDefinition { Width = g });
+                // on / off | name | spare room | volume, up to its full width | % | test
+                foreach (GridLength g in new[] { new GridLength(51), GridLength.Auto, new GridLength(1, GridUnitType.Star), new GridLength(10000, GridUnitType.Star), new GridLength(37), new GridLength(26) }) col.ColumnDefinitions.Add(new ColumnDefinition { Width = g });
                 col.ColumnDefinitions[3].MaxWidth = VoiceColumns.Slider;
                 for (int i = 0; i < layout[c].Length; i++) {
                     string item = layout[c][i];
@@ -147,42 +168,42 @@ namespace StarMaster {
             return s;
         }
         static readonly FontFamily Glyphs = new FontFamily("Segoe MDL2 Assets");
-        void VoiceRow(Grid col, int row, VAlert a) {
-            TextBlock mute = new TextBlock { FontFamily = Glyphs, FontSize = 13, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-            TextBlock label = new TextBlock { Text = a.Label + (a.Loop ? "  (loops)" : ""), FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0), ToolTip = a.Label + (a.Loop ? " - plays until the warning clears" : "") };
+        static string LineTip(VoiceAlert a) { return a.Id == "weapon_down" ? "Says the size and name of the gun that stopped working, such as \"Size five Deadbolt offline\"" : a.Id == "systems" ? "Says which systems came on or went off, such as \"Shields offline\"" : a.Label; }
+        void VoiceSample() { VoiceHost.Audio.Test(VoiceRules.All.First(a => a.Id == "missile")); }   // so the player hears what they picked
+        void VoiceRow(Grid col, int row, VoiceAlert a) {
+            Action<bool> show; Border sw = Toggle(true, delegate (bool on) {
+                if (on) voiceMutes.Remove(a.Id); else voiceMutes.Add(a.Id);
+                if (VoiceHost.Audio != null) VoiceHost.Audio.SetMute(a.Id, !on);
+                voiceRowSync[a.Id](); SaveConfig();
+            }, out show);
+            sw.LayoutTransform = new ScaleTransform(0.8, 0.8); sw.HorizontalAlignment = HorizontalAlignment.Left;
+            TextBlock label = new TextBlock { Text = a.Label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0), ToolTip = LineTip(a) };
             Grid.SetColumn(label, 1);
-            int vol; if (!voiceVols.TryGetValue(a.Name, out vol)) vol = 100;
+            int vol; if (!voiceVols.TryGetValue(a.Id, out vol)) vol = 100;
             TextBlock pct = new TextBlock { Text = vol + "%", Foreground = Ui.Dim, FontSize = 10.5, FontFamily = Ui.Mono, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(pct, 4);
             MonSlider sl = new MonSlider(vol / 2, 5, delegate (int p) {
-                int v = p * 2; voiceVols[a.Name] = v; pct.Text = v + "%";
-                if (VoiceHost.Audio != null) VoiceHost.Audio.SetVolume(a.Name, v / 100.0);
+                int v = p * 2; voiceVols[a.Id] = v; pct.Text = v + "%";
+                if (VoiceHost.Audio != null) VoiceHost.Audio.SetVolume(a.Id, v / 100.0);
                 SaveConfig();
             }, VoiceColumns.Slider);
             sl.Width = double.NaN; sl.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(sl, 3);
-            TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = 12, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when muted)" };
+            TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = 12, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when it is off)" };
             test.MouseLeftButtonUp += delegate { if (VoiceHost.Audio != null) VoiceHost.Audio.Test(a); };
             Grid.SetColumn(test, 5);
             Action sync = delegate {
-                bool m = voiceMutes.Contains(a.Name);
-                mute.Text = m ? "" : ""; mute.Foreground = m ? (Brush)Ui.Crit : Ui.Dim;
-                mute.ToolTip = m ? "Muted - click to unmute" : "Click to mute";
+                bool m = voiceMutes.Contains(a.Id);
+                show(!m); sw.ToolTip = m ? "Off - StarMaster doesn't say this one" : "On";
                 label.Foreground = m ? Ui.Faint : Ui.Text;
-                int v2; if (!voiceVols.TryGetValue(a.Name, out v2)) v2 = 100;
+                int v2; if (!voiceVols.TryGetValue(a.Id, out v2)) v2 = 100;
                 sl.SetVal(v2 / 2); pct.Text = v2 + "%";
             };
-            mute.MouseLeftButtonUp += delegate {
-                bool m = !voiceMutes.Contains(a.Name);
-                if (m) voiceMutes.Add(a.Name); else voiceMutes.Remove(a.Name);
-                if (VoiceHost.Audio != null) VoiceHost.Audio.SetMute(a.Name, m);
-                sync(); SaveConfig();
-            };
-            sync(); voiceRowSync[a.Name] = sync;
-            foreach (UIElement e in new UIElement[] { mute, label, sl, pct, test }) { Grid.SetRow(e, row); col.Children.Add(e); }
+            sync(); voiceRowSync[a.Id] = sync;
+            foreach (UIElement e in new UIElement[] { sw, label, sl, pct, test }) { Grid.SetRow(e, row); col.Children.Add(e); }
         }
         void VoiceReset() {
             voiceVols.Clear(); voiceMutes.Clear(); voiceMaster = 100;
             if (VoiceHost.Audio != null) {
-                foreach (VAlert a in VoiceHost.Catalog) { VoiceHost.Audio.SetVolume(a.Name, 1.0); VoiceHost.Audio.SetMute(a.Name, false); }
+                foreach (VoiceAlert a in VoiceRules.All) { VoiceHost.Audio.SetVolume(a.Id, 1.0); VoiceHost.Audio.SetMute(a.Id, false); }
                 VoiceHost.Audio.Master = 1.0;
             }
             voiceMasterSlider.SetVal(50); voiceMasterPct.Text = "100 %";
@@ -190,16 +211,16 @@ namespace StarMaster {
             SaveConfig();
         }
 
-        static readonly Dictionary<string, string> AlertLabels = VAlerts.Catalog().ToDictionary(a => a.Name, a => a.Label);
+        static readonly Dictionary<string, string> AlertLabels = VoiceRules.All.ToDictionary(a => a.Id, a => a.Label);
         void VoiceRefresh() {
             if (voiceLine == null) return;
-            string ship, cls, groundOff; List<string> active;
-            bool live = VoiceHost.Snapshot(out ship, out cls, out groundOff, out active);
+            string ship, groundOff; List<string> active;
+            bool live = VoiceHost.Snapshot(out ship, out groundOff, out active);
             if (VoiceHost.Audio == null) { voiceDot.Background = Ui.Crit; voiceLine.Text = "Voice alerts couldn't start: " + (VoiceHost.LastError ?? "the voice folder is missing"); }
             else if (!VoiceRuns) { voiceDot.Background = Ui.Faint; voiceLine.Text = "Off"; }
             else if (!LiveState.Connected) { voiceDot.Background = Ui.Warn; voiceLine.Text = "Listening - waiting for game data (" + LiveState.Status + ")"; }
             else if (!live || ship == null) { voiceDot.Background = Ui.Good; voiceLine.Text = "Listening - game data live, not in a ship"; }
-            else { voiceDot.Background = Ui.Good; voiceLine.Text = "Listening - " + ship + " (" + cls + " ship)"; }
+            else { voiceDot.Background = Ui.Good; voiceLine.Text = "Listening - " + ship; }
             string err = VoiceHost.Audio != null ? VoiceHost.Audio.LastError : null;
             if (err == null) err = VoiceHost.LastError;
             if (err != null) { voiceDot2.Background = Ui.Crit; voiceLine2.Text = err; }

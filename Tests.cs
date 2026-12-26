@@ -708,7 +708,7 @@ namespace StarMaster {
             ClaudeLinkTests(); RendererTests();
             EditTests.Run(Check, P4k);   // v202 the binding editor (TestsEdit.cs)
             McpTests.Run(Check, P4k);   // v201 the MCP server (TestsMcp.cs)
-            VoiceTests.Run(Check);   // v146 voice alerts (TestsVoice.cs)
+            VoiceTests.Run(Check);   // voice alerts (VoiceAlertsTests.cs)
             FilesTests.Run(Check); SecurityTests.Run(Check); ServerTests.Run(Check); ServiceTests.Run(Check); SetupTests.Run(Check);
 
             Console.WriteLine(failed == 0 ? "OK  " + passed + " tests passed" : "" + failed + " FAILED, " + passed + " passed");

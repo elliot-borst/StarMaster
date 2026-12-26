@@ -94,7 +94,7 @@ try {
 } finally { $zip.Dispose() }
 
 # ---- tests (dependency-free runner; a failure stops the release build) ----
-& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs ServiceInfo.cs SensorLink.cs SensorServer.cs ServiceSetup.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs BackupForm.cs TestsVoice.cs TestsFiles.cs TestsService.cs TestsSetup.cs TestsSecurity.cs TestsServer.cs Tests.cs
+& $csc /nologo /target:exe /out:dist\StarMaster.Tests.exe /reference:System.Xml.dll /reference:System.Web.Extensions.dll $mcpSrc TestsMcp.cs TestsEdit.cs ClaudeLink.cs WholeVersion.cs CVars.cs LocOverrides.cs Elevate.cs ServiceInfo.cs SensorLink.cs SensorServer.cs ServiceSetup.cs GameSettings.cs LiveTelemetry.cs VoiceAlerts.cs VoiceAudio.cs BackupForm.cs VoiceAlertsTests.cs TestsFiles.cs TestsService.cs TestsSetup.cs TestsSecurity.cs TestsServer.cs Tests.cs
 if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 & (Join-Path $PSScriptRoot 'dist\StarMaster.Tests.exe')
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }

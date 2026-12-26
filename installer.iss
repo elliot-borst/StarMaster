@@ -69,12 +69,14 @@ Source: "dist\StarMasterService.exe"; DestDir: "{app}"; Flags: ignoreversion
 ; LibreHardwareMonitorLib (CPU temperature, v93) + its System.* dependencies, for the sensor service
 Source: "lib\*.dll"; DestDir: "{app}\lib"; Flags: ignoreversion
 Source: "lib\THIRD-PARTY.txt"; DestDir: "{app}\lib"; Flags: ignoreversion
-; Voice Alerts (v146): SC Betty's sounds (CC BY 4.0) + ship / weapon tables + credits
+; Voice Alerts: our own recordings in eight voices + the list of ship guns
 Source: "voice\*"; DestDir: "{app}\voice"; Flags: ignoreversion recursesubdirs
 ; config.txt is intentionally NOT bundled - the app creates it on first run,
 ; so your settings survive a reinstall/upgrade.
 
 [InstallDelete]
+; the sounds from before v232 have other names
+Type: filesandordirs; Name: "{app}\voice"
 Type: files; Name: "{app}\StarMasterMcp.old*.exe"
 
 [UninstallDelete]

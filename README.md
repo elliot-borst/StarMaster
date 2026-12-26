@@ -28,7 +28,7 @@ FPS, CPU and GPU load, temperatures, memory and watts, shown on top of the game.
 CPU temperature and FPS need a **one-time setup** (one Windows prompt). It installs the signed [PawnIO](https://pawnio.eu) sensor driver and a small Windows service that only reads those numbers. StarMaster itself runs with your normal rights.
 
 ### Voice Alerts
-38 spoken cockpit callouts, such as low fuel, missile lock, pull up and landing gear. Each one has its own volume, mute and test button. It's a port of [SC Betty](https://github.com/TurboSock/sc-betty) by TurboSock, with its voice.
+38 spoken cockpit callouts, such as low fuel, missile lock, pull up and landing gear. Choose from eight voices (American, British and Australian men and women, and two robots), with or without a radio effect. Each callout has its own on / off switch, volume and test button.
 
 ### Graphics
 Change Star Citizen's graphics settings before you launch it, including upscaling, quality levels and Vulkan / Direct3D 11. Your old settings are backed up first.
@@ -80,7 +80,6 @@ Licence: [GPL-3.0](LICENSE) © Elliot Borst. (Versions released before 2026-11-2
 StarMaster includes or downloads work by other people, under their own licences:
 
 - **[LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)** (MPL-2.0, unmodified) and its MIT-licensed System.* dependencies, included in `lib\`. See [`lib\THIRD-PARTY.txt`](lib/THIRD-PARTY.txt).
-- **[SC Betty](https://github.com/TurboSock/sc-betty)** by TurboSock: Voice Alerts is a C# port of its code (MIT). The clips in `voice\` are its sounds, credit **"TurboSock / SC Betty"**, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [`voice\CREDITS.txt`](voice/CREDITS.txt).
 - **[Intel PresentMon](https://github.com/GameTechDev/PresentMon)** (MIT, for FPS) and the **[PawnIO](https://pawnio.eu)** driver (GPL-2.0), downloaded by the one-time setup.
 - **[StarStrings](https://github.com/MrKraken/StarStrings)** by MrKraken, downloaded when you install it.
 

@@ -377,6 +377,12 @@ body.designing header { display: none !important; }
 #footView .vital h2, #footView .vital h2[data-fit] { flex-direction: column; justify-content: center; gap: .3rem; }
 #footView .vital h2 .ic, #footView .vital h2[data-fit] .ic { display: inline-grid; font-size: clamp(1.3rem, 100cqh - 9.8rem, min(42cqh, 62cqw)); width: 1em; height: 1em; margin: 0; }
 #footView .vital .stw { justify-content: center; }
+/* Drug level: a word (the longest has 11 letters) and three steps. The hidden line under it keeps the bar level with the other cards */
+#fDrug { font-family: var(--ui); font-size: min(1em, 15.5cqw); vertical-align: middle; } #fDrug.good { color: var(--good); } #fDrug.warn { color: var(--warn); } #fDrug.bad { color: var(--bad); }
+#footView .vital.low #fDrug { color: #fff; } #fDrugCard .stw { visibility: hidden; }
+.seg3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .3rem; height: 1.3rem; }
+.seg3 i { border-radius: 999px; background: var(--bg); border: 1px solid var(--line); } .seg3.warn i.full { background: var(--warn); border-color: var(--warn); } .seg3.bad i.full { background: var(--bad); border-color: var(--bad); }
+#footView .vital.low .seg3 i.full { background: #fff; border-color: #fff; }
 @media (orientation: portrait) {
   #footView .vital .hero b { font-size: 3.2rem; }
 }
@@ -646,7 +652,7 @@ h2[data-fit] { letter-spacing: .02em; } h2[data-fit] .ic, .wstats:has(span[data-
     <div class="hero fill"><b id="fHeart">--<small>bpm</small></b><div class="bar tall" id="fbHeart"><i></i></div><em class="stw" id="fwHeart"></em></div>
   </section>
   <section class="card vital" id="fDrugCard" title="Blood drug level: goes up with every med pen, comes down with time or a DetoxPen"><h2><i class="ic" data-ic="drug"></i>Drug level</h2>
-    <div class="hero fill"><b id="fDrug">--</b><div class="bar tall" id="fbDrug"><i></i></div><em class="stw" id="fwDrug"></em></div>
+    <div class="hero fill"><b><span id="fDrug">--</span></b><div class="seg3" id="fbDrug"><i></i><i></i><i></i></div><em class="stw" aria-hidden="true">&nbsp;</em></div>
   </section>
   <!-- v144 (owner): the middle row uses the ship Status tiles - icon + label, value, light + state word -->
   <section class="card mid" id="fTempCard"><h2><i class="ic" data-ic="temp"></i>Temperature</h2>
@@ -1806,8 +1812,9 @@ function render(d) {
     word("fwHeart", hr > 0 ? (hr >= 150 ? "bad" : hr >= 110 ? "warn" : "good") : "", hr > 0 ? (hr >= 150 ? "high" : hr >= 110 ? "active" : "resting") : "");
     // the game sends 0 sober, 1 mildly intoxicated, 2 intoxicated, 3 overdosed (RSI's telemetry docs); 0 is left out of the message
     const dl = d.actor && d.actor.vitals ? Math.max(0, Math.min(3, v.intoxication_level || 0)) : null, dc = dl == null ? "" : ["good", "warn", "bad", "bad"][dl];
-    $("fDrug").innerHTML = dl == null ? "--" : dl + "<small>/3</small>"; setBar("fbDrug", dl == null ? 0 : dl / 3);
-    $("fbDrug").className = "bar tall " + dc; word("fwDrug", dc, dl == null ? "" : ["clear", "mild", "high", "overdose"][dl]);
+    // no percentage is sent, so: the word, and a bar in three parts
+    $("fDrug").textContent = dl == null ? "--" : ["Sober", "Mild", "Intoxicated", "Overdosed"][dl]; $("fDrug").className = dc;
+    $("fbDrug").className = "seg3 " + dc; [...$("fbDrug").children].forEach((s, n) => s.classList.toggle("full", dl != null && n < dl));
     $("fDrugCard").classList.toggle("low", dl === 3);
     const bt = g(v, "body_temperature.current"), ot = env.external_temperature;
     $("fBody").innerHTML = bt != null ? num(bt, 1) + "<small>°C</small>" : "--";

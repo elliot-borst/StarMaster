@@ -226,6 +226,9 @@ test('the power card shows the systems without a switch', async (p, m, t) => {
   t.eq(await at({ sensors: true }, 'OFF'), ['QUANTUM OFF', 'RADAR ON *', 'LIFE SUPPORT OFF', 'COOLERS OFF'], 'the drive is off');
   t.eq([(await at({}, 'TRAVELING'))[0], (await at({}, 'COOLDOWN'))[0], (await at({}, 'UNSPECIFIED'))[0], (await at({}, undefined))[0]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM --', 'QUANTUM --'], 'what the drive is doing');
   t.eq(await at(undefined, undefined), ['QUANTUM --', 'RADAR --', 'LIFE SUPPORT --', 'COOLERS --'], 'nothing sent');
+  const drive = async q => { await show(p, m, ship({ quantum_travel: q })); return p.run(() => document.querySelector('#nQ').textContent); };
+  t.eq([await drive({ state: 'IDLE', spool_ratio: .4 }), await drive({ state: 'IDLE', spool_ratio: 1, calibration_ratio: .5 }), await drive({ state: 'ALIGNING' }), await drive({ state: 'IDLE', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'TRAVELING', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'TRAVELING' }), await drive({ state: 'COOLDOWN', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'IDLE' })],
+    ['spooling 40%', 'calibrating 50%', 'aligning', 'ready to jump', 'in quantum', 'in quantum', 'cooling down', 'ok'], 'the Quantum row says what the drive is doing, also during the jump itself');
   t.eq(await p.run(() => document.querySelectorAll('#pwrInfo button').length), 0, 'they are not buttons');
 });
 

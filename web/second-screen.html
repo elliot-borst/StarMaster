@@ -1623,8 +1623,11 @@ function render(d) {
       $("n" + k).className = "stw " + (f == null || stale ? "" : c < 0.1 ? "bad" : c < 0.25 ? "warn" : "good");
       $("n" + k).textContent = f == null ? "not sent by the game" : stale ? "last seen" : c < 0.1 ? "nearly empty" : c < 0.25 ? "low" : c >= 0.995 ? "full" : "ok"; };
     tank("H", hyd, ins.hydrogen_fuel == null && !engOn && lastHydrogen != null); tank("Q", ins.quantum_fuel != null ? ins.quantum_fuel : lastQuantum, ins.quantum_fuel == null && lastQuantum != null);
-    { const qt = st.quantum_travel; if (qt && (qt.spool_ratio || qt.calibration_ratio)) { const sp = qt.spool_ratio || 0, ca = qt.calibration_ratio || 0, n = $("nQ");   // v173: 5.0 quantum travel
-        n.className = "stw on"; n.textContent = sp >= 0.999 && ca >= 0.999 ? "ready to jump" : ca > 0 && ca < 0.999 ? "calibrating " + pct(ca) : "spooling " + pct(sp); } }
+    { // v173: 5.0 quantum travel. What the drive is doing comes first: the ratios stay full during the jump itself (owner: it said "ready to jump" while jumping)
+      const qt = st.quantum_travel || {}, sp = qt.spool_ratio || 0, ca = qt.calibration_ratio || 0, n = $("nQ");
+      const w = qt.state === "TRAVELING" ? "in quantum" : qt.state === "COOLDOWN" ? "cooling down" : sp >= 0.999 && ca >= 0.999 ? "ready to jump" : ca > 0 && ca < 0.999 ? "calibrating " + pct(ca)
+        : sp > 0 ? "spooling " + pct(sp) : qt.state === "ALIGNING" ? "aligning" : "";
+      if (w) { n.className = "stw on"; n.textContent = w; } }
     const bo = ins.boost || {}, br = bo.reserves || 0; setBar("bB", br); $("vB").textContent = pct(br);
     $("bB").className = "bar tall" + (bo.critical || br < 0.1 ? " bad" : br < 0.25 ? " warn" : "");
     $("nB").className = "stw " + (bo.engaged ? "on" : bo.critical ? "bad" : br >= 0.995 ? "good" : "warn");

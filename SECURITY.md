@@ -3,7 +3,7 @@
 ## Supported versions
 
 Only the **latest release** of StarMaster gets security fixes. StarMaster updates itself automatically
-(on launch and hourly), so a fix ships as a new release and reaches users without them doing anything.
+(on launch and every 15 minutes), so a fix ships as a new release and reaches users without them doing anything.
 
 | Version | Supported |
 |---|---|

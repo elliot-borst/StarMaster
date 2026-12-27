@@ -1,6 +1,8 @@
 # StarMaster
 
-A free **Star Citizen helper app** for Windows. It puts live flight data and cockpit controls on a tablet or second screen, shows your PC's stats over the game, speaks cockpit warnings, edits your stick and key bindings, and backs up the settings a patch likes to wipe. It never injects anything into the game.
+**Star Citizen Companion App for Windows:**
+
+Performance Overlay, Game Settings, Voice Alerts, Telemetry Screens, HOSAS Bindings, Keep-Alive, Auto Accept Contract Shares, Timed Actions, StarStrings updater.
 
 <p align="center"><a href="https://github.com/elliot-borst/StarMaster/releases/latest"><img src="docs/images/download.svg" alt="Download StarMaster for Windows" width="320" height="64"></a></p>
 

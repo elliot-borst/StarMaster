@@ -389,10 +389,10 @@ namespace StarMaster {
         // ---------- config ----------
         static void TestConfigRoundTrip() {
             string row = "My key|1|1|0|F5|30|1";
-            string all = "autostart=0\r\nfocusguard=0\r\nwintitle=Some Game\r\nstarstrings_build=b1\r\nstarstrings_channel=HOTFIX\r\nlastcheck=638000000000000000\r\nmon_lock=1\r\nmon_activeonly=1\r\nmon_ovx=123\r\nmon_ovy=45\r\nmon_ovalpha=40\r\nmon_ovcolor=141a2b\r\nmon_colors=0\r\nmon_nameovr=1\r\nmon_cpuname=My CPU\r\nmon_gpuname=My GPU\r\nmon_cpunamecol=ff4040\r\nmon_gpunamecol=2fe06a\r\nmon_textalpha=70\r\nmon_hotkey_on=0\r\nmon_hotkey=F9\r\ntheme=Dusk\r\nvoice_master=60\r\nvoice_vol=missile:40\r\nvoice_mute=launch_noise\r\nspawn_chat_off=1\r\nspawn_hud_off=1\r\nvisor_auto=LIVE\r\ndoors_auto=LIVE,HOTFIX\r\nahud_auto=LIVE\r\nmfd_auto=HOTFIX\r\ntel_pass=abcdef123456\r\novr=Ships\tvehicle_NameA\tLong | Name\tShort\tShort\r\n" + row + "\r\n";
+            string all = "autostart=0\r\nfocusguard=0\r\nauto_run=1\r\nstarstrings_build=b1\r\nstarstrings_channel=HOTFIX\r\nlastcheck=638000000000000000\r\nmon_lock=1\r\nmon_activeonly=1\r\nmon_ovx=123\r\nmon_ovy=45\r\nmon_ovalpha=40\r\nmon_ovcolor=141a2b\r\nmon_colors=0\r\nmon_nameovr=1\r\nmon_cpuname=My CPU\r\nmon_gpuname=My GPU\r\nmon_cpunamecol=ff4040\r\nmon_gpunamecol=2fe06a\r\nmon_textalpha=70\r\nmon_hotkey_on=0\r\nmon_hotkey=F9\r\ntheme=Dusk\r\nvoice_master=60\r\nvoice_vol=missile:40\r\nvoice_mute=launch_noise\r\nspawn_chat_off=1\r\nspawn_hud_off=1\r\nvisor_auto=LIVE\r\ndoors_auto=LIVE,HOTFIX\r\nahud_auto=LIVE\r\nmfd_auto=HOTFIX\r\ntel_pass=abcdef123456\r\novr=Ships\tvehicle_NameA\tLong | Name\tShort\tShort\r\n" + row + "\r\n";
             using (World w = new World(all).Open()) {
                 MainWindow a = w.W;
-                Eq("config: focus guard", F(a, "focusGuard"), false); Eq("config: title", F<TextBox>(a, "winTitleBox").Text, "Some Game"); Eq("config: channel", F<Dropdown>(a, "ssChannel").Value, "HOTFIX"); Eq("config: theme", Ui.Current.Name, "Dusk");
+                Eq("config: focus guard", F(a, "focusGuard"), false); Check("config: auto run", AutoRun.On && AutoRun.Always); Eq("config: channel", F<Dropdown>(a, "ssChannel").Value, "HOTFIX"); Eq("config: theme", Ui.Current.Name, "Dusk");
                 Eq("config: opacity", F(a, "monOvAlpha"), 40); Eq("config: hotkey", F(a, "monHotkey"), "F9"); Eq("config: hotkey off", F(a, "monHotkeyOn"), false); Eq("config: overlay place", F(a, "monOvX"), 123.0); Eq("config: last check", F<DateTime>(a, "lastUpdateCheck").Ticks, 638000000000000000L);
                 List<LocOverride> ov = F<List<LocOverride>>(a, "overrides"); Eq("config: overrides", ov.Count, 1); Eq("config: a name may have a |", ov[0].Original, "Long | Name");
                 List<Cmd> c = F<List<Cmd>>(a, "commands"); Eq("config: own key kept, two built-in ones added", string.Join(",", c.Select(x => x.Label)), "My key,Wipe Visor,Auto Accept");
@@ -420,11 +420,11 @@ namespace StarMaster {
         static void TestOddValues() {
             foreach (string odd in Odd) using (World w = new World().Open()) {
                 string name = odd.Replace("\r", "\\r").Replace("\n", "\\n"); int cmds = F<List<Cmd>>(w.W, "commands").Count;
-                F<TextBox>(w.W, "monCpuNameBox").Text = odd; F<TextBox>(w.W, "monGpuNameBox").Text = odd; F<TextBox>(w.W, "winTitleBox").Text = odd; Set(w.W, "ssInstalledBuild", odd); Set(w.W, "telPass", odd); Set(w.W, "bindBackupDir", odd); string box = F<TextBox>(w.W, "winTitleBox").Text;
+                F<TextBox>(w.W, "monCpuNameBox").Text = odd; F<TextBox>(w.W, "monGpuNameBox").Text = odd; Set(w.W, "ssInstalledBuild", odd); Set(w.W, "telPass", odd); Set(w.W, "bindBackupDir", odd);
                 Call(w.W, "SaveConfig"); string first = File.ReadAllText(w.Cfg);
                 foreach (string line in File.ReadAllLines(w.Cfg)) if (!line.StartsWith("#")) Check("odd value <" + name + ">: an older version sees no key in " + line, line.IndexOf('=') > 0 && (line.IndexOf('|') < 0 || line.StartsWith("ovr=")) || line.Split('|').Length == 7);
                 w.Reopen(); foreach (string f in new[] { "monCpuName", "monGpuName", "ssInstalledBuild", "telPass", "bindBackupDir" }) Eq("odd value <" + name + "> in " + f, F<string>(w.W, f) ?? "", odd);
-                Eq("odd value <" + name + "> in the window title", F<TextBox>(w.W, "winTitleBox").Text, box); Eq("odd value <" + name + ">: no key appears", F<List<Cmd>>(w.W, "commands").Count, cmds);
+                Eq("odd value <" + name + ">: no key appears", F<List<Cmd>>(w.W, "commands").Count, cmds);
                 Call(w.W, "SaveConfig"); Eq("odd value <" + name + ">: the same after another round", File.ReadAllText(w.Cfg), first);
             }
         }
@@ -458,7 +458,7 @@ namespace StarMaster {
             }
             // a file from an older version: read as it always was
             using (World w = new World("mon_cpuname=50%007C\r\nwintitle=a=b\r\n100%0041|0|0|0|A|5|1\r\nab|0|0|0|B|5|1|extra|more\r\n").Open()) {
-                Eq("older file: % is just a character", F<string>(w.W, "monCpuName") + F<TextBox>(w.W, "winTitleBox").Text, "50%007Ca=b"); Eq("older file: labels", string.Join(",", F<List<Cmd>>(w.W, "commands").Take(2).Select(x => x.Label + x.Key)), "100%0041A,abB");
+                Eq("older file: % is just a character", F<string>(w.W, "monCpuName"), "50%007C"); Eq("older file: labels", string.Join(",", F<List<Cmd>>(w.W, "commands").Take(2).Select(x => x.Label + x.Key)), "100%0041A,abB");
             }
         }
         static void TestFirstRunInstalled() {
@@ -485,22 +485,48 @@ namespace StarMaster {
             using (World w = new World("Mine|1|1|1|F5|5|1\r\nBad|0|0|0|Banana|5|1\r\n").Open()) {
                 List<Cmd> c = F<List<Cmd>>(w.W, "commands"); Action due = delegate { foreach (Cmd x in c) x.LastFire = DateTime.Now.AddHours(-1); };
                 Func<int> tick = delegate { lock (w.Pressed) w.Pressed.Clear(); due(); Call(w.W, "Tick", null, null); Thread.Sleep(60); Pump(); lock (w.Pressed) return w.Pressed.Count; };
-                foreach (string[] s in new[] { new[] { "", "" }, new[] { "StarCitizen", "" }, new[] { "", "Star Citizen " }, new[] { "WindowsTerminal", "Star Citizen " }, new[] { "StarCitizen_Launcher", "Star Citizen " }, new[] { "StarCitizen", "Launcher" } }) {
+                foreach (string[] s in new[] { new[] { "", "" }, new[] { "", "Star Citizen " }, new[] { "WindowsTerminal", "Star Citizen " }, new[] { "StarCitizen_Launcher", "Star Citizen " } }) {
                     Seam.Process = s[0]; Seam.Title = s[1]; Eq("guard: sends nothing to <" + s[0] + "> / <" + s[1] + ">", tick(), 0); Check("guard: still due", c[0].LastFire < DateTime.Now.AddMinutes(-1)); }
                 Seam.Process = "StarCitizen"; Seam.Title = "Star Citizen ";
-                foreach (string blank in new[] { "", "   " }) { F<TextBox>(w.W, "winTitleBox").Text = blank; Eq("guard: a blank window name sends nothing", tick(), 0); }
-                F<TextBox>(w.W, "winTitleBox").Text = "star CITIZEN"; due(); Call(w.W, "Tick", null, null);
+                due(); Call(w.W, "Tick", null, null);
                 Until("in the game: both keys that are on are sent, with their modifiers", delegate { lock (w.Pressed) return string.Join(" ", w.Pressed.OrderBy(x => x.Length)) == "A4+58 A0+A2+A4+74"; });
                 lock (w.Pressed) w.Pressed.Clear(); Call(w.W, "Tick", null, null); Thread.Sleep(60); Eq("not sent again before its time", w.Pressed.Count, 0);
-                Seam.Process = "Notepad"; Seam.Title = "x"; Border g = Switch(F<DependencyObject>(w.W, "dashView"), "Only while window contains:"); Check("guard: on", On(g)); Up(g); Eq("guard off: any window gets them", tick(), 2);
+                Seam.Process = "Notepad"; Seam.Title = "x"; Border g = Switch(F<DependencyObject>(w.W, "dashView"), "Only while Star Citizen is in front"); Check("guard: on", On(g) && !AutoRun.Always); Up(g); Check("guard off: said, and auto run too", AutoRun.Always && Txt(w.W, "guardLine").StartsWith("Off: macros work in every window")); Eq("guard off: any window gets them", tick(), 2);
+            }
+        }
+        static void TestAutoRun() {
+            using (World w = new World().Open()) {
+                List<string> sent = new List<string>(); Queue<Action> later = new Queue<Action>(); bool game = true; int now = int.MaxValue - 500;   // the clock wraps around during the test
+                Action<bool> send = AutoRun.Send; Func<bool> inGame = AutoRun.InGame; Action<Action> wait = AutoRun.Later;
+                AutoRun.Send = delegate (bool d) { sent.Add(d ? "down" : "up"); }; AutoRun.InGame = delegate { return game; }; AutoRun.Later = delegate (Action a) { later.Enqueue(a); };
+                try {
+                    Action run = delegate { while (later.Count > 0) later.Dequeue()(); }; Func<string> got = delegate { run(); string s = string.Join(" ", sent); sent.Clear(); return s; };
+                    Action<int, int, int> tap = delegate (int n, int hold, int gap) { for (int i = 0; i < n; i++) { AutoRun.Key(0x57, true, true, now); AutoRun.Key(0x57, true, true, now + 1); now = unchecked(now + hold); AutoRun.Key(0x57, false, true, now); run(); now = unchecked(now + gap); } };
+                    Action rest = delegate { now = unchecked(now + 2000); };
+                    Check("auto run: off for everyone at first", !AutoRun.On && w.Conf("auto_run") != "1"); tap(3, 60, 100); Eq("auto run: off does nothing", got(), "");
+                    Border sw = Switch(F<DependencyObject>(w.W, "dashView"), "Auto run"); Up(sw); Check("auto run: switch on, saved", AutoRun.On && w.Conf("auto_run") == "1"); rest();
+                    tap(2, 60, 100); rest(); tap(1, 60, 100); Eq("auto run: two taps and a late one", got(), ""); rest();
+                    tap(3, 60, 500); Eq("auto run: slow taps", got(), ""); rest(); tap(2, 60, 100); tap(1, 900, 100); Eq("auto run: a third press that is held is walking", got(), ""); rest();
+                    for (int i = 0; i < 3; i++) { AutoRun.Key(0x57, true, false, now); AutoRun.Key(0x57, false, false, now + 50); now = unchecked(now + 150); } Eq("auto run: not with Alt or Windows", got(), ""); rest();
+                    tap(3, 60, 100); Eq("auto run: three taps hold W", got(), "down"); Pump(); Check("auto run: the card says so", AutoRun.Holding && Txt(w.W, "autoRunLine").StartsWith("running")); rest();
+                    tap(1, 60, 100); Eq("auto run: one tap doesn't end it, W is held again", got(), "down"); rest(); tap(1, 900, 100); Eq("auto run: nor does holding W", got(), "down"); rest();
+                    tap(3, 60, 100); Eq("auto run: three taps end it", got(), "down down up"); Check("auto run: stopped", !AutoRun.Holding); tap(2, 60, 100); Eq("auto run: taps after it count from zero", got(), ""); rest();
+                    tap(3, 60, 100); got(); AutoRun.Key(0x53, true, true, now); AutoRun.Key(0x53, false, true, now); Check("auto run: S doesn't end it", got() == "" && AutoRun.Holding); AutoRun.Stop(); got(); rest();
+                    tap(3, 60, 100); got(); AutoRun.Key(0x57, true, true, now); AutoRun.Stop(); Eq("auto run: W is the player's while they press it", got(), ""); AutoRun.Key(0x57, false, true, now); Eq("auto run: and they let go of it", got(), ""); rest();
+                    tap(3, 60, 100); got(); Check("auto run: watched", AutoRun.Watch()); game = false; Check("auto run: another window in front ends it", AutoRun.Watch() && !AutoRun.Holding); Eq("auto run: W let go", got(), "up"); AutoRun.Watch(); Eq("auto run: nothing more until the game is back", got(), "");
+                    game = true; Check("auto run: back in the game", !AutoRun.Watch()); Eq("auto run: W let go once more, Windows may have dropped the first", got(), "up"); AutoRun.Watch(); Eq("auto run: only once", got(), ""); game = false; rest();
+                    tap(3, 60, 100); Eq("auto run: only in the game", got(), ""); Check("auto run: not running", !AutoRun.Holding); rest();
+                    AutoRun.Always = true; tap(3, 60, 100); Eq("auto run: safety off, any window", got(), "down"); Check("auto run: and it stays", AutoRun.Watch()); AutoRun.Always = false; AutoRun.Watch(); Eq("auto run: safety back on ends it", got(), "up"); rest();
+                    game = true; tap(3, 60, 100); got(); Up(sw); Eq("auto run: switching it off lets go", got(), "up"); Check("auto run: off, saved", !AutoRun.On && w.Conf("auto_run") == "0"); Pump(); Check("auto run: the card says so", Txt(w.W, "autoRunLine").StartsWith("tap W"));
+                } finally { AutoRun.Set(false); AutoRun.Send = send; AutoRun.InGame = inGame; AutoRun.Later = wait; }
             }
         }
         static void TestKeepAliveCard() {
             using (World w = new World().Open()) {
                 DependencyObject dash = F<DependencyObject>(w.W, "dashView"); List<Cmd> c = F<List<Cmd>>(w.W, "commands"); StackPanel rows = F<StackPanel>(w.W, "cmdPanel");
-                Up(F<Border>(w.W, "startBtn")); Check("start: running", F<bool>(w.W, "running") && Txt(w.W, "startLbl") == "■  Stop" && c.All(x => (DateTime.Now - x.LastFire).TotalMinutes < 1)); Up(F<Border>(w.W, "startBtn")); Check("stop: stopped", !F<bool>(w.W, "running") && Txt(w.W, "statusText") == "Stopped" && !F<DispatcherTimer>(w.W, "timer").IsEnabled);
+                Up(F<Border>(w.W, "startBtn")); Check("start: running", F<bool>(w.W, "running") && Txt(w.W, "startLbl") == "■  Stop timed keys" && c.All(x => (DateTime.Now - x.LastFire).TotalMinutes < 1)); Up(F<Border>(w.W, "startBtn")); Check("stop: stopped", !F<bool>(w.W, "running") && Txt(w.W, "statusText") == "Stopped" && !F<DispatcherTimer>(w.W, "timer").IsEnabled);
                 Border t = Switch(rows, "Auto Accept"); Up(t); Check("key switch: on", c[1].Enabled && On(t)); Up(t); Check("key switch: off", !c[1].Enabled);
-                Border au = Switch(dash, "Auto-start on launch"); Up(au); Check("auto-start switch", F<bool>(w.W, "autostart"));
+                Border au = Switch(dash, "Start timed keys on launch"); Up(au); Check("auto-start switch", F<bool>(w.W, "autostart"));
                 Check("built-in keys can't be deleted", !Tree(rows).OfType<TextBlock>().Any(x => x.Text == "✕"));
                 Call(w.W, "AddKey"); TextBox[] tb = Tree(w.Card).OfType<TextBox>().ToArray(); tb[1].Text = "Banana"; Click(w.Card, "Save"); Has("add: a bad key is explained", w.DialogText, "Key 'Banana' not recognized"); Eq("add: nothing added", c.Count, 2);
                 Click(w.Card, "Shift"); Click(w.Card, "Ctrl"); Click(w.Card, "Alt"); Click(w.Card, "Alt"); tb[1].Text = " q "; tb[2].Text = "often"; Click(w.Card, "Save"); Check("add: closes", !w.Dialog);

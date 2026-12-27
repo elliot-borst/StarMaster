@@ -34,7 +34,7 @@ CPU temperature and FPS need a **one-time setup** (one Windows prompt). It insta
 Change Star Citizen's graphics settings before you launch it, including upscaling, quality levels and Vulkan / Direct3D 11. Your old settings are backed up first.
 
 ### Dashboard
-- **Keep-Alive:** presses a harmless key on a timer so you don't get logged out for being idle (default *Wipe Visor*, **Left Alt + X**). It only does this while Star Citizen is the active window.
+- **Macros:** timed keys and auto run. A timed key is pressed every so often, so you don't get logged out for being idle (default *Wipe Visor*, **Left Alt + X**). With **Auto run** on, tap **W** three times and StarMaster holds it for you; tap it three times again to stop. One safety switch covers both: they work only while Star Citizen is in front, or in every window if you switch it off.
 - **Backup / Restore:** copies your settings, key bindings, StarStrings files and `user.cfg` between versions of the game (such as LIVE and HOTFIX) or from a saved backup. It overwrites files but never deletes them, and asks first.
 - **StarStrings:** installs and updates [MrKraken's StarStrings](https://github.com/MrKraken/StarStrings) in one click. You can also rename ships (handy for long names in the fleet manager), and your names are put back after every update.
 - **Shader Cache:** clears the shader cache, which can fix graphical glitches (the game rebuilds it), and sets two VFX texture settings in `user.cfg`.

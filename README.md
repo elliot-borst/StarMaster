@@ -2,7 +2,9 @@
 
 **Star Citizen Companion App for Windows:**
 
-Performance Overlay, Game Settings, Voice Alerts, Telemetry Screens, HOSAS Bindings, Keep-Alive, Auto Accept Contract Shares, Timed Actions, StarStrings updater.
+Performance Overlay, Game Settings, Voice Alerts, Telemetry Screens, HOSAS Bindings, Keep-Alive, Auto Accept Contract Shares, Timed Actions, Auto Run Forward, StarStrings updater.
+
+Free and open source. It never injects anything into the game.
 
 <p align="center"><a href="https://github.com/elliot-borst/StarMaster/releases/latest"><img src="docs/images/download.svg" alt="Download StarMaster for Windows" width="320" height="64"></a></p>
 

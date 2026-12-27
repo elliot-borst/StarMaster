@@ -2,6 +2,10 @@
 
 A free **Star Citizen helper app** for Windows. It puts live flight data and cockpit controls on a tablet or second screen, shows your PC's stats over the game, speaks cockpit warnings, edits your stick and key bindings, and backs up the settings a patch likes to wipe. It never injects anything into the game.
 
+<p align="center"><a href="https://github.com/elliot-borst/StarMaster/releases/latest"><img src="docs/images/download.svg" alt="Download StarMaster for Windows" width="320" height="64"></a></p>
+
+<p align="center"><img src="docs/images/second-screen-ship.png" alt="A second screen in a ship: shields, fuel, health, flight assists, PC performance and controls" width="900"></p>
+
 ## What it does
 
 ### Second screens
@@ -14,6 +18,8 @@ Turn an iPad, tablet, phone or spare monitor into a cockpit panel. It's a web pa
 
 To set it up, switch on **Second screen** on the **Telemetry** tab, then open one of the addresses it shows on your tablet. It works on networks you allow and over [Tailscale](https://tailscale.com). There is no password, so only allow a network you trust.
 
+<p align="center"><img src="docs/images/second-screen-on-foot.png" alt="The on-foot view: thirst, hunger, health, oxygen, heart rate, temperature, environment and performance" width="900"></p>
+
 ### Bindings
 - **Binding editor:** see your sticks and what every button does, press a button to find it, spot clashes and save straight to the game. The VKB Gladiator NXT EVO has a full drawing, and other sticks show as a list.
 - **Backups and a change log:** the old binds are backed up before every save, and every change is logged.
@@ -21,6 +27,10 @@ To set it up, switch on **Second screen** on the **Telemetry** tab, then open on
 - **Handy keys:** a key for the visor HUD, a key for the stats overlay, and the option to hide the chat or visor HUD when you spawn in.
 
 Star Citizen has to be closed to save binds into the game.
+
+<p align="center"><img src="docs/images/binding-editor.png" alt="The binding editor, showing what every button on a VKB Gladiator does" width="900"></p>
+
+<p align="center"><img src="docs/images/bindings.png" alt="The Bindings tab: handy keys, the binding editor, backups and the Claude connection" width="900"></p>
 
 ### Overlay
 FPS, CPU and GPU load, temperatures, memory and watts, shown on top of the game. Press **Right Arrow** to show or hide it (you can change the key). Graphics card stats need an NVIDIA card.
@@ -30,8 +40,12 @@ CPU temperature and FPS need a **one-time setup** (one Windows prompt). It insta
 ### Voice Alerts
 38 spoken cockpit callouts, such as low fuel, missile lock, pull up and landing gear. Choose from eight voices (American, British and Australian men and women, and two robots), with or without a radio effect. Each callout has its own on / off switch, volume and test button.
 
+<p align="center"><img src="docs/images/voice-alerts.png" alt="The Voice Alerts tab with every callout, its volume and its switch" width="900"></p>
+
 ### Graphics
 Change Star Citizen's graphics settings before you launch it, including upscaling, quality levels and Vulkan / Direct3D 11. Your old settings are backed up first.
+
+<p align="center"><img src="docs/images/graphics.png" alt="The Graphics tab with the quality settings" width="900"></p>
 
 ### Dashboard
 - **Macros:** timed keys and auto run. A timed key is pressed every so often, so you don't get logged out for being idle (default *Wipe Visor*, **Left Alt + X**). With **Auto run** on, tap **W** three times and StarMaster holds it for you; tap it three times again to stop. One safety switch covers both: they work only while Star Citizen is in front, or in every window if you switch it off.
@@ -39,6 +53,8 @@ Change Star Citizen's graphics settings before you launch it, including upscalin
 - **StarStrings:** installs and updates [MrKraken's StarStrings](https://github.com/MrKraken/StarStrings) in one click. You can also rename ships (handy for long names in the fleet manager), and your names are put back after every update.
 - **Shader Cache:** clears the shader cache, which can fix graphical glitches (the game rebuilds it), and sets two VFX texture settings in `user.cfg`.
 - **Windows page file:** shows its size and lets you change it.
+
+<p align="center"><img src="docs/images/dashboard.png" alt="The Dashboard: macros, backups, StarStrings, shader cache and page file" width="900"></p>
 
 ## Download and install
 Download **`StarMaster-Setup.exe`** from the **[Releases page](https://github.com/elliot-borst/StarMaster/releases/latest)** and run it. It installs for your Windows account only, with no admin prompt. You don't need to install anything else first.

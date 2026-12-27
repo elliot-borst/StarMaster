@@ -72,6 +72,7 @@ namespace StarMaster {
             try { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); if (pid <= 0) return ""; return System.Diagnostics.Process.GetProcessById(pid).ProcessName; }
             catch { return ""; }
         }
+        public static bool GameInFront() { return string.Equals(ActiveProcessName(), "StarCitizen", StringComparison.OrdinalIgnoreCase); }
         public static int ActivePid() { if (Seam.Headless) return 0; try { int pid; GetWindowThreadProcessId(GetForegroundWindow(), out pid); return pid; } catch { return 0; } }
         static void Key(byte vk, bool up) {
             uint sc = MapVirtualKey(vk, 0);
@@ -79,6 +80,7 @@ namespace StarMaster {
             if (vk == 0xA5 || vk == 0xA3 || (vk >= 0x21 && vk <= 0x28) || vk == 0x2D || vk == 0x2E || vk == 0x5B || vk == 0x5C) flags |= EXTENDED;
             keybd_event(vk, (byte)sc, flags, UIntPtr.Zero);
         }
+        public static void Hold(byte vk, bool down) { if (!Seam.Headless) Key(vk, !down); }   // press without letting go, or let go (auto run)
         public static void Press(byte[] mods, byte key) { Press(mods, key, 40); }
         public static void Press(byte[] mods, byte key, int holdMs) {
             if (Seam.Headless) { if (Seam.Press != null) Seam.Press(mods, key); return; }
@@ -558,7 +560,7 @@ namespace StarMaster {
         // keep-alive
         List<Cmd> commands = new List<Cmd>();
         StackPanel cmdPanel; TextBlock statusText; Border statusDot; Border startBtn; TextBlock startLbl;
-        bool running = false, focusGuard = true, autostart = false, startMinimized = false; TextBox winTitleBox;
+        bool running = false, focusGuard = true, autostart = false, startMinimized = false;
         // the state to show the window in when it's surfaced from the tray (Maximised by default, v59); tracks a user restore-down so it isn't lost across a tray cycle
         WindowState shownState = WindowState.Maximized;
         readonly int launchTick = Environment.TickCount;   // when this instance came up; a duplicate launch that pokes us within the startup grace window is a boot double-start, not a deliberate re-run (v68)
@@ -1039,7 +1041,7 @@ namespace StarMaster {
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
             g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) }); g.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            FrameworkElement ka = KeepAliveCard(); Grid.SetRow(ka, 0); Grid.SetColumn(ka, 0); ka.Margin = new Thickness(0, 0, 9, 18); ka.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ka);
+            FrameworkElement ka = MacrosCard(); Grid.SetRow(ka, 0); Grid.SetColumn(ka, 0); ka.Margin = new Thickness(0, 0, 9, 18); ka.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ka);
             FrameworkElement bk = BackupCard(); Grid.SetRow(bk, 0); Grid.SetColumn(bk, 1); bk.Margin = new Thickness(9, 0, 0, 18); bk.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(bk);
             FrameworkElement ss = StarStringsCard(); Grid.SetRow(ss, 1); Grid.SetColumn(ss, 0); ss.Margin = new Thickness(0, 0, 9, 0); ss.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(ss);
             // v196: Shader Cache shares its cell with a short Windows card (page file) underneath
@@ -1492,7 +1494,7 @@ namespace StarMaster {
         LowLevelProc llProc; volatile int hookVk; bool hookDown; bool hookStarted;
         void ApplyHotkey() {
             hookVk = monHotkeyOn ? Vk.Map(monHotkey) : 0;
-            if (hookStarted || hookVk == 0 || Seam.Headless) return;
+            if (hookStarted || (hookVk == 0 && !AutoRun.On) || Seam.Headless) return;
             hookStarted = true;
             System.Threading.Thread t = new System.Threading.Thread(delegate () {
                 llProc = LowLevelKeyboard;   // kept in a field so the GC can't collect the callback
@@ -1503,9 +1505,11 @@ namespace StarMaster {
         }
         IntPtr LowLevelKeyboard(int nCode, IntPtr wParam, IntPtr lParam) {
             int want = hookVk;
-            if (nCode >= 0 && want != 0) {
+            if (nCode >= 0 && (want != 0 || AutoRun.On)) {
                 int vk = Marshal.ReadInt32(lParam), flags = Marshal.ReadInt32(lParam, 8), m = wParam.ToInt32();
-                if (vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
+                if (AutoRun.On && (vk == AutoRun.W || vk == AutoRun.S) && (flags & 0x10) == 0)
+                    AutoRun.Key(vk, m == 0x100 || m == 0x104, GetAsyncKeyState(0x12) >= 0 && GetAsyncKeyState(0x5B) >= 0 && GetAsyncKeyState(0x5C) >= 0, Environment.TickCount);
+                if (want != 0 && vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
                     bool mods = GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;   // Shift / Ctrl / Alt / Win held (high bit set = negative)
                     if (m == 0x100 || m == 0x104) {   // key down
                         if (!mods) { if (!hookDown) { hookDown = true; Dispatcher.BeginInvoke(new Action(ToggleOverlayHotkey)); } return new IntPtr(1); }
@@ -1618,28 +1622,44 @@ namespace StarMaster {
             st.Children.Add(dot); st.Children.Add(txt); return st;
         }
 
-        // ---------- keep-alive card ----------
-        FrameworkElement KeepAliveCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♥", "Keep-Alive", "anti-idle keystrokes");
+        // ---------- macros card (called Keep-Alive before v243) ----------
+        TextBlock autoRunLine, guardLine;
+        FrameworkElement MacrosCard() {
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♥", "Macros", "timed keys · auto run");
             StackPanel kaBadge = StatusBadge(out statusDot, out statusText, "Stopped", Ui.Dim); statusDot.Background = Ui.Faint; kaBadge.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(kaBadge, Dock.Right); head.Children.Add(kaBadge);
             cmdPanel = new StackPanel(); body.Children.Add(cmdPanel); RefreshCommands();
-            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add keystroke", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
+            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
             add.MouseLeftButtonUp += delegate { AddKey(); }; body.Children.Add(add);
-            // focus guard
+            body.Children.Add(AutoRunRow());
+            // safety switch: covers the timed keys and auto run
             StackPanel fg = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-            fg.Children.Add(Toggle(focusGuard, delegate (bool v) { focusGuard = v; }));
-            fg.Children.Add(new TextBlock { Text = "  Only while window contains:", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 8, 0) });
-            winTitleBox = new TextBox { Text = winTitle(), Width = 110, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(6, 4, 6, 4), FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center };
-            fg.Children.Add(winTitleBox); body.Children.Add(fg);
-            StackPanel au = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; })); au.Children.Add(new TextBlock { Text = "  Auto-start on launch", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            body.Children.Add(au);
-            startBtn = Btn("▶  Start", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startBtn.Margin = new Thickness(0, 16, 0, 0); startLbl = (TextBlock)startBtn.Child;
-            body.Children.Add(startBtn);
+            fg.Children.Add(Toggle(focusGuard, delegate (bool v) { focusGuard = v; AutoRun.Always = !v; GuardLine(); }));
+            guardLine = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
+            StackPanel au = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; })); au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
+            startBtn = Btn("▶  Start timed keys", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startLbl = (TextBlock)startBtn.Child;
+            DockPanel last = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(startBtn, Dock.Right); last.Children.Add(startBtn); DockPanel.SetDock(au, Dock.Left); last.Children.Add(au);
+            body.Children.Add(last);
             return card;
         }
-        string winTitleField = "Star Citizen";
-        string winTitle() { return winTitleField; }
+        void GuardLine() {
+            guardLine.Text = focusGuard ? "Only while Star Citizen is in front" : "Off: macros work in every window, also while you type";
+            guardLine.Foreground = focusGuard ? Ui.Text : Ui.Warn;
+        }
+        UIElement AutoRunRow() {
+            Border row = new Border { Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(12, 9, 10, 9), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), ToolTip = "StarMaster holds W for you. It doesn't need Start timed keys. In a ship or vehicle W is the throttle, so it works there too." };
+            DockPanel d = new DockPanel { LastChildFill = false }; StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+            left.Children.Add(new TextBlock { Text = "Auto run", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold });
+            autoRunLine = new TextBlock { FontSize = 10, FontFamily = Ui.Mono }; left.Children.Add(autoRunLine); DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
+            Border tg = Toggle(AutoRun.On, delegate (bool v) { AutoRun.Set(v); row.Opacity = v ? 1.0 : 0.6; ApplyHotkey(); SaveConfig(); }); tg.Margin = new Thickness(0, 0, 32, 0); DockPanel.SetDock(tg, Dock.Right); d.Children.Add(tg);
+            row.Opacity = AutoRun.On ? 1.0 : 0.6; row.Child = d; AutoRunLine();
+            AutoRun.Changed = delegate { Dispatcher.BeginInvoke(new Action(AutoRunLine)); };
+            return row;
+        }
+        void AutoRunLine() {
+            bool r = AutoRun.Holding; autoRunLine.Text = r ? "running · tap W 3 times or press S to stop" : "tap W 3 times to start or stop · S stops too";
+            autoRunLine.Foreground = r ? Ui.Good : Ui.Dim;
+        }
 
         void RefreshCommands() {
             cmdPanel.Children.Clear();
@@ -1673,18 +1693,14 @@ namespace StarMaster {
 
         void ToggleRun() {
             running = !running;
-            if (running) { foreach (Cmd c in commands) c.LastFire = DateTime.Now; timer.Start(); startLbl.Text = "■  Stop"; startBtn.Background = Ui.Danger; startLbl.Foreground = Ui.DangerFg; statusText.Text = "Running"; statusText.Foreground = Ui.Good; statusDot.Background = Ui.Good; }
-            else { timer.Stop(); startLbl.Text = "▶  Start"; startBtn.Background = Ui.AccentGrad(); startLbl.Foreground = Ui.Ink; statusText.Text = "Stopped"; statusText.Foreground = Ui.Dim; statusDot.Background = Ui.Faint; }
+            if (running) { foreach (Cmd c in commands) c.LastFire = DateTime.Now; timer.Start(); startLbl.Text = "■  Stop timed keys"; startBtn.Background = Ui.Danger; startLbl.Foreground = Ui.DangerFg; statusText.Text = "Running"; statusText.Foreground = Ui.Good; statusDot.Background = Ui.Good; }
+            else { timer.Stop(); startLbl.Text = "▶  Start timed keys"; startBtn.Background = Ui.AccentGrad(); startLbl.Foreground = Ui.Ink; statusText.Text = "Stopped"; statusText.Foreground = Ui.Dim; statusDot.Background = Ui.Faint; }
         }
         void Tick(object s, EventArgs e) {
             foreach (Cmd c in commands) {
                 if (!c.Enabled) continue;
                 if ((DateTime.Now - c.LastFire).TotalSeconds < c.Interval) continue;
-                if (focusGuard) {
-                    // Gate on the actual foreground PROCESS being the game - a window whose TITLE merely contains the text (e.g. a terminal titled "...Star Citizen...") must not receive keystrokes.
-                    if (!string.Equals(Native.ActiveProcessName(), "StarCitizen", StringComparison.OrdinalIgnoreCase)) continue;
-                    string t = winTitleBox.Text.Trim().ToLower(); if (t.Length == 0 || !Native.ActiveTitle().ToLower().Contains(t)) continue;
-                }
+                if (focusGuard && !Native.GameInFront()) continue;   // the program in front, not its title: a terminal can be called "Star Citizen" too
                 c.LastFire = DateTime.Now;
                 List<byte> mods = new List<byte>(); if (c.Shift) mods.Add(0xA0); if (c.Ctrl) mods.Add(0xA2); if (c.Alt) mods.Add(0xA4);
                 byte vk = Vk.Map(c.Key); if (vk == 0) continue;
@@ -2334,15 +2350,16 @@ namespace StarMaster {
         // ---------- config ----------
         static bool IsColour(string hex) { return Regex.IsMatch(hex, "^#*[0-9A-Fa-f]{6}"); }   // what Ui.C can read; anything else keeps the default
         void LoadConfig() {
-            commands = new List<Cmd>(); overrides = new List<LocOverride>(); autostart = false; focusGuard = true; startMinimized = false; winTitleField = "Star Citizen";
+            commands = new List<Cmd>(); overrides = new List<LocOverride>(); autostart = false; focusGuard = true; startMinimized = false; bool run = false;
             try {
                 if (File.Exists(cfgPath)) foreach (string line in File.ReadAllLines(cfgPath)) {
                     string ln = line.Trim(); if (ln.Length == 0 || ln.StartsWith("#")) continue;
                     if (line.StartsWith("ovr=")) { LocOverride o = LocOverrides.Decode(line.Substring(4).TrimEnd('\r', '\n')); if (o != null) overrides.Add(o); continue; }   // before the '|' command-row test: a name may contain '|'
                     if (ln.IndexOf('|') >= 0) { string[] f = ln.Split('|'); if (f.Length >= 7) { Cmd c = new Cmd(); c.Label = f[0]; c.Shift = f[1] == "1"; c.Ctrl = f[2] == "1"; c.Alt = f[3] == "1"; c.Key = f[4]; double iv; if (!double.TryParse(f[5], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out iv)) iv = 600; c.Interval = (int)Math.Max(1, Math.Min(3600, iv)); c.Enabled = f[6] == "1"; if (f.Length == 8 && f[7].StartsWith("enc.")) c.Label = UnEsc(f[7].Substring(4)); commands.Add(c); } }
-                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k.StartsWith("enc.")) { k = k.Substring(4); v = UnEsc(v); } if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "wintitle") winTitleField = v; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (IsColour(v)) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (IsColour(v)) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (IsColour(v)) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k == "screen_nets") ScreenNets.Text = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
+                    else if (ln.IndexOf('=') > 0) { string[] kv = ln.Split(new char[] { '=' }, 2); string k = kv[0].Trim().ToLower(), v = kv[1].Trim(); if (k.StartsWith("enc.")) { k = k.Substring(4); v = UnEsc(v); } if (k == "autostart") autostart = v == "1"; else if (k == "bind_backups") bindBackupDir = v.Length > 0 ? v : null; else if (k == "focusguard") focusGuard = v == "1"; else if (k == "auto_run") run = v == "1"; else if (k == "startminimized") startMinimized = v == "1"; else if (k == "starstrings_build") ssInstalledBuild = v; else if (k == "starstrings_root") ssRootCfg = v; else if (k == "starstrings_channel") ssChannelCfg = v; else if (k == "lastcheck") { long t; if (long.TryParse(v, out t) && t > 0 && t <= DateTime.MaxValue.Ticks) lastUpdateCheck = new DateTime(t); } else if (k == "mon_overlay") monOverlayOn = v == "1"; else if (k == "mon_lock") monLocked = v == "1"; else if (k == "mon_activeonly") monActiveOnly = v == "1"; else if (k == "mon_ovx") { int x; if (int.TryParse(v, out x)) monOvX = x; } else if (k == "mon_ovy") { int y; if (int.TryParse(v, out y)) monOvY = y; } else if (k == "mon_ovalpha") { int a; if (int.TryParse(v, out a)) monOvAlpha = a; } else if (k == "mon_ovcolor") { if (IsColour(v)) monOvColor = v; } else if (k == "mon_colors") monColors = v == "1"; else if (k == "mon_nameovr") monNameOvr = v == "1"; else if (k == "mon_cpuname") monCpuName = v; else if (k == "mon_gpuname") monGpuName = v; else if (k == "mon_cpunamecol") { if (IsColour(v)) monCpuNameCol = v; } else if (k == "mon_gpunamecol") { if (IsColour(v)) monGpuNameCol = v; } else if (k == "mon_fps") monFpsOn = v == "1"; else if (k == "mon_textalpha") { int t; if (int.TryParse(v, out t)) monTextAlpha = t; } else if (k == "theme") Ui.ApplyTheme(Ui.FindTheme(v)); else if (k == "mon_hotkey_on") monHotkeyOn = v == "1"; else if (k == "mon_hotkey") { if (v.Length > 0) monHotkey = v; } else if (k == "migr_hotkey_right") migrHotkeyRight = v == "1"; else if (k == "screen_on") screenOn = v == "1"; else if (k == "screen_code") SecondScreen.Code = v; else if (k == "screen_nets") ScreenNets.Text = v; else if (k.StartsWith("voice_")) VoiceConfig(k, v); else if (k == "spawn_chat_off") spawnChatOff = v == "1"; else if (k == "spawn_hud_off") spawnHudOff = v == "1"; else if (k == "spawn_done") spawnDone = v; else if (k == "visor_auto") visorAutoDone = v; else if (k == "tel_auto") telAuto = v == "1"; else if (k == "doors_auto") doorsAutoDone = v; else if (k == "ahud_auto") ahudAutoDone = v; else if (k == "mfd_auto") mfdAutoDone = v; else if (k == "tel_pass") telPass = v; }
                 }
             } catch { }
+            AutoRun.Always = !focusGuard; AutoRun.Set(run);
             // Always-present locked defaults: back-fill any that are missing (incl. for users upgrading from a pre-v4 config that only had Wipe Visor) and mark existing ones locked so they can't be deleted.
             foreach (Cmd def in DefaultCmds()) {
                 Cmd existing = null;
@@ -2384,7 +2401,7 @@ namespace StarMaster {
                 sb.AppendLine("autostart=" + (autostart ? "1" : "0"));
                 sb.AppendLine("focusguard=" + (focusGuard ? "1" : "0"));
                 sb.AppendLine("startminimized=" + (startMinimized ? "1" : "0"));
-                Put(sb, "wintitle", winTitleBox != null ? winTitleBox.Text : winTitleField);
+                sb.AppendLine("auto_run=" + (AutoRun.On ? "1" : "0"));
                 Put(sb, "starstrings_build", ssInstalledBuild);
                 Put(sb, "starstrings_root", scRoot != null ? scRoot.Text : ssRootCfg);
                 Put(sb, "starstrings_channel", ssChannel != null ? ssChannel.Value : ssChannelCfg);
@@ -2724,7 +2741,7 @@ namespace StarMaster {
                 try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }   // where v228 and older put them
             }
             System.Windows.Application app = new System.Windows.Application();
-            app.Run(new MainWindow());
+            try { app.Run(new MainWindow()); } finally { AutoRun.Set(false); }   // never leave W held down
             GC.KeepAlive(mtx);
         }
     }

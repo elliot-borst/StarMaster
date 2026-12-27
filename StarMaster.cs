@@ -1507,7 +1507,7 @@ namespace StarMaster {
             int want = hookVk;
             if (nCode >= 0 && (want != 0 || AutoRun.On)) {
                 int vk = Marshal.ReadInt32(lParam), flags = Marshal.ReadInt32(lParam, 8), m = wParam.ToInt32();
-                if (AutoRun.On && (vk == AutoRun.W || vk == AutoRun.S) && (flags & 0x10) == 0)
+                if (AutoRun.On && vk == AutoRun.W && (flags & 0x10) == 0)
                     AutoRun.Key(vk, m == 0x100 || m == 0x104, GetAsyncKeyState(0x12) >= 0 && GetAsyncKeyState(0x5B) >= 0 && GetAsyncKeyState(0x5C) >= 0, Environment.TickCount);
                 if (want != 0 && vk == want && (flags & 0x10) == 0) {   // 0x10 = LLKHF_INJECTED
                     bool mods = GetAsyncKeyState(0x10) < 0 || GetAsyncKeyState(0x11) < 0 || GetAsyncKeyState(0x12) < 0 || GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0;   // Shift / Ctrl / Alt / Win held (high bit set = negative)
@@ -1657,7 +1657,7 @@ namespace StarMaster {
             return row;
         }
         void AutoRunLine() {
-            bool r = AutoRun.Holding; autoRunLine.Text = r ? "running · tap W 3 times or press S to stop" : "tap W 3 times to start or stop · S stops too";
+            bool r = AutoRun.Holding; autoRunLine.Text = r ? "running · tap W 3 times to stop" : "tap W 3 times to start, 3 times to stop";
             autoRunLine.Foreground = r ? Ui.Good : Ui.Dim;
         }
 

@@ -360,11 +360,11 @@ function drawing(built) {
 const BUILT = { '231d:0200': { groups: GLAD, art: 'right', mid: /^(x|y|rotz)$/, lever: 'z' }, '231d:0201': { groups: GLAD, art: 'left', flip: 1030, mid: /^(x|y|rotz)$/, lever: 'z' },
   'alpha-right': { groups: alpha(false), art: 'virpil-right', mid: /^[xyz]$/, lever: 'slider1' }, 'alpha-left': { groups: alpha(true), art: 'virpil-left', flip: AW, mid: /^[xyz]$/, lever: 'slider1' } };
 for (const k in BUILT) if (ART[BUILT[k].art]) BUILT[k].h = ART[BUILT[k].art].box[3] * AW / ART[BUILT[k].art].box[2]; else delete BUILT[k];   // no drawing in the page: the plain list
-// A Virpil's USB name and number are its base's, and several grips fit one base, so the player says which grip it is. Two sticks can share a number: kept per place.
+// A Virpil's USB name and number are its base's, and several grips fit one base, so the player says which grip it is. Two of them can share a number (one of each hand, even): the second is kept under its own key.
 const isVirpil = s => /^3344:/.test(s[2]) && !/throttle|panel|pedal|rudder|collective/i.test(s[1]);
-const twinOf = s => G.sticks.filter(x => x[2] === s[2]).indexOf(s), gripOf = s => isVirpil(s) && ((devs[devKey(s)] || {}).grip || {})[twinOf(s)] || '', builtOf = s => BUILT[gripOf(s) ? 'alpha-' + gripOf(s) : devKey(s)];
-function setGrip(s, hand) { const o = dev(devKey(s)), g = o.grip || (o.grip = bag()); if (hand) g[twinOf(s)] = hand; else delete g[twinOf(s)]; if (!Object.keys(g).length) delete o.grip; for (const x of ['at', 'box', 'side', 'pic', 'art']) delete o[x]; last.delete(s[0]); arrange = false; saveDevs(devKey(s)); draw(true); }
-const devKey = s => s[2] || 'stick-' + s[0];
+const twinOf = s => G.sticks.filter(x => x[2] === s[2]).indexOf(s), gripOf = s => isVirpil(s) && (devs[devKey(s)] || {}).grip || '', builtOf = s => BUILT[gripOf(s) ? 'alpha-' + gripOf(s) : devKey(s)];
+function setGrip(s, hand) { const o = dev(devKey(s)); for (const x of ['grip', 'at', 'box', 'side', 'pic', 'art']) delete o[x]; if (hand) o.grip = hand; last.delete(s[0]); arrange = false; saveDevs(devKey(s)); draw(true); }
+const devKey = s => s[2] ? s[2] + (isVirpil(s) && twinOf(s) ? '-' + twinOf(s) : '') : 'stick-' + s[0];
 
 function device(s) {
   const k = devKey(s), own = devs[k] || {}, built = builtOf(s), groups = [], seen = new Set(), names = own.names || bag();
@@ -389,9 +389,9 @@ const bag = o => Object.assign(Object.create(null), o);
 // What StarMaster kept per stick, with anything the drawing can't use left out: it can be edited by hand, and one bad value must not keep the page from opening
 function tidy(l) {
   const num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b, two = v => Array.isArray(v) && v.length === 2, out = bag();
-  const ok = { at: v => two(v) && v.every(x => num(x, 0, 1)), box: v => two(v) && (v[0] === 0 || v[0] === 1) && num(v[1], 0, 20000), side: v => ['top', 'bottom', 'left', 'right'].includes(v), names: v => typeof v === 'string' && v.length <= 40, grip: v => v === 'left' || v === 'right' };
+  const ok = { at: v => two(v) && v.every(x => num(x, 0, 1)), box: v => two(v) && (v[0] === 0 || v[0] === 1) && num(v[1], 0, 20000), side: v => ['top', 'bottom', 'left', 'right'].includes(v), names: v => typeof v === 'string' && v.length <= 40 };
   for (const [k, d] of Object.entries(l || {})) if (d && typeof d === 'object') {
-    const o = out[k] = bag(); if (d.art === 2) o.art = 2; if (d.box) o.pic = num(d.pic, 0, 20000) ? d.pic : 0;
+    const o = out[k] = bag(); if (d.art === 2) o.art = 2; if (d.grip === 'left' || d.grip === 'right') o.grip = d.grip; if (d.box) o.pic = num(d.pic, 0, 20000) ? d.pic : 0;
     for (const x in ok) if (d[x] && typeof d[x] === 'object') o[x] = bag(Object.fromEntries(Object.entries(d[x]).filter(e => ok[x](e[1]))));
   }
   return out;

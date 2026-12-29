@@ -25,8 +25,10 @@ namespace StarMaster {
         public static Func<bool> GameRunning = delegate { return System.Diagnostics.Process.GetProcessesByName("StarCitizen").Length > 0; };
         public const int MaxBody = 1024 * 1024;
         // The page with the stick drawings (web\sticks\*.svg) in it; the page takes them apart
-        public static string Page(string html, string left, string right) {
-            return html.Replace("<!--STICKS-->", "<template data-art=\"left\">" + left + "</template><template data-art=\"right\">" + right + "</template>");
+        public static string Page(string html, string left, string right, string virpilLeft, string virpilRight) {
+            string all = ""; string[] art = { "left", left, "right", right, "virpil-left", virpilLeft, "virpil-right", virpilRight };
+            for (int i = 0; i < art.Length; i += 2) all += "<template data-art=\"" + art[i] + "\">" + art[i + 1] + "</template>";
+            return html.Replace("<!--STICKS-->", all);
         }
         const string DevicesName = "editor-devices.json";
         const int MaxChanges = 1000, MaxDevices = 64, MaxDevicesSize = 1024 * 1024;

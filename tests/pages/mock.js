@@ -6,7 +6,7 @@ const web = path.join(__dirname, '..', '..', 'web'), read = f => fs.readFileSync
 const VERSION = 'page-test-0001', NEWER = 'page-test-0002';   // as long as __SM_VERSION__, so script offsets stay those of the file
 const screenHtml = read('second-screen.html'), editorHtml = read('editor.html');
 const stick = side => read('sticks/vkb-gladiator-nxt-evo-space-combat-edition-premium-' + side + '.svg');
-const editorPage = editorHtml.replace('<!--STICKS-->', () => '<template data-art="left">' + stick('left') + '</template><template data-art="right">' + stick('right') + '</template>');   // BindsEdit.Page
+const editorPage = editorHtml.replace('<!--STICKS-->', () => '<template data-art="left">' + stick('left') + '</template><template data-art="right">' + stick('right') + '</template><template data-art="virpil-left">' + read('sticks/virpil-constellation-alpha-prime-left.svg') + '</template><template data-art="virpil-right">' + read('sticks/virpil-constellation-alpha-prime-right.svg') + '</template>');   // BindsEdit.Page
 const clone = o => JSON.parse(JSON.stringify(o)), hash = o => crypto.createHash('sha256').update(JSON.stringify(o)).digest('hex').slice(0, 24);
 const script = html => { const a = html.lastIndexOf('<script>') + 8; return html.slice(a, html.indexOf('</script>', a)); };
 

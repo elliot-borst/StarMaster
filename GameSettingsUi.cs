@@ -560,7 +560,7 @@ namespace StarMaster {
         static string Embedded(string name) { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream(name)) using (StreamReader r = new StreamReader(rs)) return r.ReadToEnd(); }
         void ScreenInit() {
             try { using (Stream rs = typeof(MainWindow).Assembly.GetManifestResourceStream("StarMaster.SecondScreen.html")) if (rs != null) using (StreamReader r = new StreamReader(rs)) SecondScreen.Page = r.ReadToEnd(); } catch { }
-            try { SecondScreen.EditorPage = BindsEdit.Page(Embedded("StarMaster.Editor.html"), Embedded("StarMaster.StickLeft.svg"), Embedded("StarMaster.StickRight.svg")); } catch { }
+            try { SecondScreen.EditorPage = BindsEdit.Page(Embedded("StarMaster.Editor.html"), Embedded("StarMaster.StickLeft.svg"), Embedded("StarMaster.StickRight.svg"), Embedded("StarMaster.VirpilLeft.svg"), Embedded("StarMaster.VirpilRight.svg")); } catch { }
             SecondScreen.Version = Version;
             // only someone who already uses the second screen gets the network this PC is on allowed without asking
             if (!screenOn && ScreenNets.Text == null) ScreenNets.Text = "";

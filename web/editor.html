@@ -89,7 +89,7 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 svg.wires{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}
 svg.wires path{fill:none;stroke:var(--line2);stroke-width:1.3}
 svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stroke:var(--good);stroke-width:3}
-.nopic{width:var(--pw);border:2px dashed var(--line2);border-radius:16px;padding:26px 20px;text-align:center;color:var(--dim)}
+.nopic{width:var(--pw);border:2px dashed var(--line2);border-radius:16px;padding:26px 20px;text-align:center;color:var(--dim)}.grips{display:flex;flex-direction:column;gap:8px}
 #keys{padding:14px;display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;align-content:start}
 #keys .key{border:1px solid var(--line);border-radius:9px;background:var(--card);grid-template-columns:minmax(74px,auto) 1fr;padding:7px 10px}
 #keys .key+.key{border-top:1px solid var(--line)}
@@ -286,13 +286,14 @@ function pretty(input) {
   const s = G.sticks.find(x => x[0] == m[2]), g = s && spotOf(s, m[3]);
   return stickName(+m[2]) + ' ' + (g && g.n ? g.n + (g.key ? ' ' + g.key : '') : bare(m[3], 'js').toLowerCase());
 }
-const side = n => { const s = G.sticks.find(x => x[0] === n), t = s ? ' ' + s[1] + ' ' : ''; return / (L|Left|LH) /i.test(t) ? 'left' : / (R|Right|RH) /i.test(t) ? 'right' : ''; };
+const handOf = s => { const t = ' ' + s[1] + ' '; return / (L|Left|LH)[ -]/i.test(t) ? 'left' : / (R|Right|RH)[ -]/i.test(t) ? 'right' : ''; };
+const side = n => { const s = G.sticks.find(x => x[0] === n); return s ? gripOf(s) || handOf(s) : ''; };
 const stickName = n => side(n) ? side(n).replace(/^./, c => c.toUpperCase()) + ' stick' : 'Stick ' + n;
 
 // Sticks we have a drawing of: web/sticks/*.svg, which StarMaster puts in this page (BindsEdit.Page). "at" is where a control is on the
 // right stick's drawing, 1040 x 1770; the left one is its mirror image, except for the base (same). The two triggers are on the front,
 // where the drawing can't show them, so they get a dashed shape on the neck.
-const AW = 1040, AH = 1770, MIRROR = 1030, H5 = ['up', 'right', 'down', 'left', 'press'], b = (n, k) => ['button' + n, k];
+const AW = 1040, H5 = ['up', 'right', 'down', 'left', 'press'], b = (n, k) => ['button' + n, k];
 const GLAD = [
   { id: 'a1', n: 'Mini stick (A1)', at: [376, 190], hat: 48, keys: [...['up', 'right', 'down', 'left'].map(d => ['hat1_' + d, d]), ['rotx', 'smooth left / right'], ['roty', 'smooth up / down']] },
   { id: 'a4', n: 'Hat A4', at: [573, 195], hat: 58, keys: H5.map((d, i) => b(11 + i, d)) },
@@ -310,13 +311,31 @@ const GLAD = [
   { id: 'sw', n: 'Switch (SW1)', at: [343, 1508], same: true, keys: [b(25, 'up'), b(26, 'down')] },
   { id: 'lv', n: 'Base lever', at: [517, 1504], same: true, keys: [['z']] },
   { id: 'en', n: 'Dial (EN1)', at: [691, 1508], same: true, keys: [b(23), b(24)] }];
-const REACH = { __proto__: null, a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [26, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [84, 98], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
-const atOf = (g, flip) => [flip && !g.same ? MIRROR - g.at[0] : g.at[0], g.at[1]];
+// Virpil Constellation ALPHA Prime, measured on its right-hand drawing (280 x 540, from 147, 49). The numbers are the ones on Virpil's own button maps
+// for the grip; the left one is the mirror image, so left and right are the other way round on its hats. The flip trigger holds a button at rest:
+// 1 while folded up, 2 while down. "outer" goes in the column on the outer side.
+const vp = (x, y) => [(x - 147) * AW / 280, (y - 49) * AW / 280];
+const alpha = left => { const hat = n => [b(n + 1, 'up'), b(n + (left ? 2 : 4), 'right'), b(n + 3, 'down'), b(n + (left ? 4 : 2), 'left'), b(n, 'press')]; return [
+  { id: 'v6', n: 'Mini stick', at: vp(209, 141), keys: [['rotx', 'left / right'], ['roty', 'up / down'], b(6, 'press')] },
+  { id: 'v7', n: 'Upper button', at: vp(275.3, 106), keys: [b(7)] },
+  { id: 'v14', n: 'Thumb hat', at: vp(274, 161), hat: 66, keys: hat(14) },
+  { id: 'v19', n: 'Scroll wheel', at: vp(301.7, 204), keys: [b(21, 'up'), b(22, 'down'), b(19, 'press'), b(20, 'press hard')] },
+  { id: 'v23', n: 'Side hat', at: vp(222, 262), hat: 54, keys: hat(23) },
+  { id: 'v31', n: 'Pinky button', at: vp(272, 415), keys: [b(31)] },
+  { id: 'v8', n: 'Top hat', at: vp(332, 105), hat: 66, outer: true, keys: hat(8) },
+  { id: 'v13', n: 'Lower button', at: vp(329.6, 156.5), outer: true, keys: [b(13)] },
+  { id: 'v28', n: 'Front hat', at: vp(369.5, 159), outer: true, keys: [b(29, 'up'), b(30, 'down'), b(28, 'press')] },
+  { id: 'rt', n: 'Flip trigger', at: vp(318, 253), outer: true, keys: [b(1, 'folded up'), b(2, 'folded down'), b(3, 'pull')] },
+  { id: 'tr', n: 'Trigger', at: vp(318, 268), outer: true, keys: [b(4, 'half'), b(5, 'full')] },
+  { id: 'st', n: 'Stick', at: vp(296, 326), outer: true, keys: [['x', 'left / right'], ['y', 'forward / back'], ['z', 'twist']] },
+  { id: 'v32', n: 'Brake lever', at: vp(322, 395), outer: true, keys: [['slider1', 'squeeze'], b(32, 'button')] }]; };
+const REACH = { v6: [76, 78], v7: [44, 44], v14: [66, 66], v19: [32, 52], v23: [54, 54], v31: [30, 30], v8: [66, 66], v13: [44, 44], v28: [30, 68], v32: [27, 92], __proto__: null, a1: [50, 50], a4: [58, 58], a3: [72, 66], a2: [38, 38], b1: [26, 26], rt: [36, 20], tr: [36, 20], c1: [46, 46], d1: [18, 70], st: [84, 98], f1: [46, 24], f2: [42, 22], f3: [42, 22], sw: [40, 80], lv: [60, 66], en: [40, 80] };   // half a control's width and height
+const atOf = (g, built) => [built.flip && !g.same ? built.flip - g.at[0] : g.at[0], g.at[1]];
 const ART = Object.fromEntries([...document.querySelectorAll('template[data-art]')].map(e => { const s = e.content.querySelector('svg'), g = s && s.querySelector('mask > g'); return [e.dataset.art, g && { box: s.getAttribute('viewBox').split(' ').map(Number), lines: g.outerHTML }]; }));
 function drawing(built) {
   const c = (i, s) => s.replace(/^<(\w+)/, `<$1 class="ctl" data-i="${i}"`), out = [], art = ART[built.art], box = (x, y, w, hh, r) => `<rect x="${x - w / 2}" y="${y - hh / 2}" width="${w}" height="${hh}" rx="${r}"/>`;
   for (const g of built.groups) {
-    const [x, y] = atOf(g, built.flip);
+    const [x, y] = atOf(g, built), k = n => g.keys[n][0];
     if (g.hat) {   // four wedges and a middle, each its own button; directions are the player's, so never mirrored
       const R = g.hat, q = R * .707, m = R * .4, p = m * .707, w = [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]];
       w.forEach((a, n) => out.push(c(g.keys[n][0], `<path d="M${x + a[0] * p} ${y + a[1] * p}L${x + a[0] * q} ${y + a[1] * q}A${R} ${R} 0 0 1 ${x + a[2] * q} ${y + a[3] * q}L${x + a[2] * p} ${y + a[3] * p}A${m} ${m} 0 0 0 ${x + a[0] * p} ${y + a[1] * p}z"/>`)));
@@ -329,20 +348,29 @@ function drawing(built) {
       sw: () => [c('button25', box(x, y - 42, 54, 78, 6)), c('button26', box(x, y + 42, 54, 78, 6))], en: () => [c('button23', box(x, y - 42, 50, 78, 6)), c('button24', box(x, y + 42, 50, 78, 6))],
       lv: () => [c('z', box(x, y, 86, 124, 8))], f1: () => [c(all, box(x, y, 90, 44, 6))], f2: () => [c(all, box(x, y, 82, 42, 6))], f3: () => [c(all, box(x, y, 82, 42, 6))],
       st: () => [...[['x', '+', 0], ['y', '+', 90], ['x', '-', 180], ['y', '-', 270]].map(([k, d, r]) => c(k, `<path data-dir="${d}" transform="rotate(${r} ${x} ${y})" d="M${x + 16} ${y - 9}h26v-13l28 22-28 22v-13h-26z"/>`)),
-        ...[['-', -1], ['+', 1]].map(([d, m]) => c('rotz', `<path data-dir="${d}" transform="translate(${x} ${y}) scale(${m} 1)" d="M9 -84A84 84 0 0 1 59 -59L52 -52L82 -38L76 -76L69 -69A98 98 0 0 0 10 -98z"/>`))].map(s => s.replace('class="ctl', 'class="ctl front solid'))
+        ...[['-', -1], ['+', 1]].map(([d, m]) => c(k(2), `<path data-dir="${d}" transform="translate(${x} ${y}) scale(${m} 1)" d="M9 -84A84 84 0 0 1 59 -59L52 -52L82 -38L76 -76L69 -69A98 98 0 0 0 10 -98z"/>`))].map(s => s.replace('class="ctl', 'class="ctl front solid')),
+      v6: () => [c(all, `<circle cx="${x}" cy="${y}" r="76"/>`)], v7: () => [c(all, `<circle cx="${x}" cy="${y}" r="43"/>`)], v13: () => [c(all, `<circle cx="${x}" cy="${y}" r="43"/>`)],
+      v19: () => [c(k(0), box(x, y - 34, 60, 32, 10)), c(k(2) + ' ' + k(3), box(x, y, 60, 32, 4)), c(k(1), box(x, y + 34, 60, 32, 10))], v28: () => [c(k(0), box(x, y - 45, 56, 42, 6)), c(k(2), box(x, y, 56, 42, 4)), c(k(1), box(x, y + 45, 56, 42, 6))],
+      v31: () => [c(all, `<circle cx="${x}" cy="${y}" r="28"/>`).replace('class="ctl', 'class="ctl front')], v32: () => [c(all, box(x, y, 50, 180, 24)).replace('class="ctl', 'class="ctl front')]
     }[g.id] || (() => []))());
   }
-  return `<svg class="art" viewBox="${art.box.join(' ')}" aria-hidden="true"><g class="lines">${art.lines}</g><g transform="translate(${art.box[0]} 0)">${out.join('')}</g></svg>`;
+  return `<svg class="art" viewBox="${art.box.join(' ')}" aria-hidden="true"><g class="lines">${art.lines}</g><g transform="translate(${art.box[0]} ${art.box[1]}) scale(${art.box[2] / AW})">${out.join('')}</g></svg>`;
 }
-const BUILT = { '231d:0200': { groups: GLAD, art: 'right' }, '231d:0201': { groups: GLAD, art: 'left', flip: true } };
-for (const k in BUILT) if (!ART[BUILT[k].art]) delete BUILT[k];   // no drawing in the page: the plain list
+// mid: the axes that rest in the middle; lever: the one that stays where it is left; flip: the left stick's drawing, mirrored around this width
+const BUILT = { '231d:0200': { groups: GLAD, art: 'right', mid: /^(x|y|rotz)$/, lever: 'z' }, '231d:0201': { groups: GLAD, art: 'left', flip: 1030, mid: /^(x|y|rotz)$/, lever: 'z' },
+  'alpha-right': { groups: alpha(false), art: 'virpil-right', mid: /^[xyz]$/, lever: 'slider1' }, 'alpha-left': { groups: alpha(true), art: 'virpil-left', flip: AW, mid: /^[xyz]$/, lever: 'slider1' } };
+for (const k in BUILT) if (ART[BUILT[k].art]) BUILT[k].h = ART[BUILT[k].art].box[3] * AW / ART[BUILT[k].art].box[2]; else delete BUILT[k];   // no drawing in the page: the plain list
+// A Virpil's USB name and number are its base's, and several grips fit one base, so the player says which grip it is. Two sticks can share a number: kept per place.
+const isVirpil = s => /^3344:/.test(s[2]) && !/throttle|panel|pedal|rudder|collective/i.test(s[1]);
+const twinOf = s => G.sticks.filter(x => x[2] === s[2]).indexOf(s), gripOf = s => isVirpil(s) && ((devs[devKey(s)] || {}).grip || {})[twinOf(s)] || '', builtOf = s => BUILT[gripOf(s) ? 'alpha-' + gripOf(s) : devKey(s)];
+function setGrip(s, hand) { const o = dev(devKey(s)), g = o.grip || (o.grip = bag()); if (hand) g[twinOf(s)] = hand; else delete g[twinOf(s)]; if (!Object.keys(g).length) delete o.grip; for (const x of ['at', 'box', 'side', 'pic', 'art']) delete o[x]; last.delete(s[0]); arrange = false; saveDevs(devKey(s)); draw(true); }
 const devKey = s => s[2] || 'stick-' + s[0];
 
 function device(s) {
-  const k = devKey(s), own = devs[k] || {}, built = BUILT[k], groups = [], seen = new Set(), names = own.names || bag();
+  const k = devKey(s), own = devs[k] || {}, built = builtOf(s), groups = [], seen = new Set(), names = own.names || bag();
   for (const g of built ? built.groups : []) {
-    const p = atOf(g, built.flip), xy = own.art === 2 && own.at && own.at[g.id] || [p[0] / AW, p[1] / AH];   // before art 2 the places were on another drawing
-    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
+    const p = atOf(g, built), xy = own.art === 2 && own.at && own.at[g.id] || [p[0] / AW, p[1] / built.h];   // before art 2 the places were on another drawing
+    groups.push({ id: g.id, n: names[g.id] || g.n, at: xy, outer: g.outer, keys: g.keys.map(([i, t]) => [i, t || '']) }); g.keys.forEach(x => seen.add(x[0]));
   }
   // everything else that is bound, or on the connected stick
   const extra = new Set();
@@ -361,7 +389,7 @@ const bag = o => Object.assign(Object.create(null), o);
 // What StarMaster kept per stick, with anything the drawing can't use left out: it can be edited by hand, and one bad value must not keep the page from opening
 function tidy(l) {
   const num = (v, a, b) => Number.isFinite(v) && v >= a && v <= b, two = v => Array.isArray(v) && v.length === 2, out = bag();
-  const ok = { at: v => two(v) && v.every(x => num(x, 0, 1)), box: v => two(v) && (v[0] === 0 || v[0] === 1) && num(v[1], 0, 20000), side: v => ['top', 'bottom', 'left', 'right'].includes(v), names: v => typeof v === 'string' && v.length <= 40 };
+  const ok = { at: v => two(v) && v.every(x => num(x, 0, 1)), box: v => two(v) && (v[0] === 0 || v[0] === 1) && num(v[1], 0, 20000), side: v => ['top', 'bottom', 'left', 'right'].includes(v), names: v => typeof v === 'string' && v.length <= 40, grip: v => v === 'left' || v === 'right' };
   for (const [k, d] of Object.entries(l || {})) if (d && typeof d === 'object') {
     const o = out[k] = bag(); if (d.art === 2) o.art = 2; if (d.box) o.pic = num(d.pic, 0, 20000) ? d.pic : 0;
     for (const x in ok) if (d[x] && typeof d[x] === 'object') o[x] = bag(Object.fromEntries(Object.entries(d[x]).filter(e => ok[x](e[1]))));
@@ -431,7 +459,7 @@ function labels(key) {   // what one input does, in the chosen place
 function keyRow(s, g, [input, t]) {
   const key = norm('js' + s[0] + '_' + input), { l, text, tip } = labels(key), m = /^button(\d+)$/.exec(input);
   return h('button', { cls: 'key' + (l.some(x => x.bad.length) ? ' bad' : '') + (sel && sel.key === key ? ' on' : ''), 'data-key': key, title: tip || text, onclick: () => pick(key, 'js' + s[0] + '_' + input) },
-    h('b', {}, { up: '\u25b2', down: '\u25bc', left: '\u25c0', right: '\u25b6' }[t] || (m ? m[1] : { __proto__: null, x: 'X', y: 'Y', z: 'Z', rotx: t ? '\u2194\ufe0e' : 'RX', roty: t ? '\u2195\ufe0e' : 'RY', rotz: '\u21bb' }[input] || input)), h('span', { cls: !text ? 'none' : l.every(x => x.def) ? 'def' : '' }, text || (t ? t : '\u2013')));
+    h('b', {}, { up: '\u25b2', down: '\u25bc', left: '\u25c0', right: '\u25b6' }[t] || (m ? m[1] : { __proto__: null, x: 'X', y: 'Y', z: t === 'twist' ? '\u21bb' : 'Z', slider1: 'S1', slider2: 'S2', rotx: t ? '\u2194\ufe0e' : 'RX', roty: t ? '\u2195\ufe0e' : 'RY', rotz: '\u21bb' }[input] || input)), h('span', { cls: !text ? 'none' : l.every(x => x.def) ? 'def' : '' }, text || (t ? t : '\u2013')));
 }
 function drawStick(s) {
   const d = device(s), cols = [[], []], loose = [];
@@ -442,7 +470,7 @@ function drawStick(s) {
     return e;
   };
   // F1 and the lever are in the middle of the base: last, or their lines cross the ones beside them. What sits near the stick's middle line goes to the outer side.
-  const down = g => ({ f1: 8, lv: 9 })[g.id] || g.at[1], side = g => d.built && /^(a3|st|f1|lv)$/.test(g.id) ? (d.built.flip ? 0 : 1) : g.at[0] < .5 ? 0 : 1;
+  const down = g => ({ f1: 8, lv: 9 })[g.id] || g.at[1], side = g => d.built && (g.outer || /^(a3|st|f1|lv)$/.test(g.id)) ? (d.built.flip ? 0 : 1) : g.at[0] < .5 ? 0 : 1;
   d.groups.filter(g => g.at).sort((a, b) => down(a) - down(b)).forEach(g => cols[side(g)].push(g)); d.groups.filter(g => !g.at).forEach(g => loose.push(g));
   // where the player put them, or keep the two sides about equally tall
   const tall = c => c.reduce((n, g) => n + g.keys.length * 26 + 32, 0);
@@ -451,6 +479,7 @@ function drawStick(s) {
   loose.forEach(g => cols[tall(cols[0]) <= tall(cols[1]) ? 0 : 1].push(g));
   const pic = h('div', { cls: 'pic' });
   if (d.built) {
+    pic.style.aspectRatio = AW + '/' + d.built.h;
     pic.innerHTML = drawing(d.built);
     pic.querySelectorAll('.ctl').forEach(e => {
       const list = e.dataset.i.split(' '), keys = list.map(x => norm('js' + s[0] + '_' + x)), acts = keys.map(k => labels(k)); e.dataset.keys = keys.join(' ');
@@ -462,8 +491,9 @@ function drawStick(s) {
   const has = d.built;
   if (has) d.groups.filter(g => g.at).forEach(g => pic.append(dot(s, d, g)));
   const twin = s[2] && G.sticks.filter(x => x[2] === s[2]).length > 1 && h('button', { cls: 'plain', title: 'Two of the same stick look alike to the browser. Press a button on one: if the other lights up here, use this.', onclick: () => { store.set('swap', !store.get('swap')); last.clear(); draw(); } }, 'Wrong stick lights up?');
-  return h('div', { cls: 'stick' + (put && innerWidth >= 900 ? ' placed' : ''), 'data-s': s[0], 'data-pic': own.pic || 0 }, h('h2', {}, stickName(s[0]) + ' ', h('small', {}, s[1] + ' \u00b7 js' + s[0] + (padOf(s) ? ' \u00b7 connected' : '')), twin || ''),
-    h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, h('p', {}, 'We haven\u2019t drawn this stick yet, but everything else works: press a button on it to see what it does.')), h('div', { cls: 'col' }, cols[1].map(box)));
+  const hand = handOf(s), ask = !has && isVirpil(s) && BUILT['alpha-right'], grip = t => h('button', { cls: t === hand ? 'go' : '', onclick: () => setGrip(s, t) }, 'ALPHA Prime, ' + t + ' hand');
+  return h('div', { cls: 'stick' + (put && innerWidth >= 900 ? ' placed' : ''), 'data-s': s[0], 'data-pic': own.pic || 0 }, h('h2', {}, stickName(s[0]) + ' ', h('small', {}, s[1] + ' \u00b7 js' + s[0] + (padOf(s) ? ' \u00b7 connected' : '')), twin || '', gripOf(s) ? h('button', { cls: 'plain', title: 'Pick another grip, or show this stick as a list', onclick: () => setGrip(s) }, 'Change grip') : ''),
+    h('div', { cls: 'col' }, cols[0].map(box)), has ? pic : h('div', { cls: 'nopic' }, ask ? [h('p', {}, h('b', {}, 'Which grip is on this Virpil?')), h('p', {}, 'The base can\u2019t tell us. Pick yours to see its drawing:'), h('p', { cls: 'grips' }, grip(hand || 'left'), grip(hand === 'left' || !hand ? 'right' : 'left')), h('p', {}, 'Another grip? We haven\u2019t drawn that one yet, but everything else works: press a button on it to see what it does.')] : h('p', {}, 'We haven\u2019t drawn this stick yet, but everything else works: press a button on it to see what it does.')), h('div', { cls: 'col' }, cols[1].map(box)));
 }
 function dot(s, d, g) {
   const keys = g.keys.map(k => norm('js' + s[0] + '_' + k[0])), e = h('button', { cls: 'dot ghost' + (sel && keys.includes(sel.key) ? ' on' : '') + (keys.some(k => labels(k).l.some(x => x.bad.length)) ? ' bad' : ''), 'data-keys': keys.join(' '), 'data-g': g.id, 'data-r': (REACH[g.id] || [40])[0], 'data-t': (REACH[g.id] || [40, 40])[1], title: g.n || bare(g.id, 'js'), 'aria-label': g.n || bare(g.id, 'js'), style: `left:${g.at[0] * 100}%;top:${g.at[1] * 100}%` });
@@ -643,13 +673,13 @@ function poll() {
     const p = padOf(s), was = last.get(s[0]); if (!p) { if (was) { last.delete(s[0]); draw(); } continue; }
     const on = new Set(); p.buttons.forEach((b, i) => b.pressed && on.add('button' + (i + 1)));
     const hv = p.axes[9]; if (hv != null && hv <= 1.01 && hv !== 0) { const d = HATS[Math.round((hv + 1) * 3.5)]; if (d) on.add('hat1_' + d); }
-    // a Gladiator's mini stick, clicked over to its smooth mode, sends these two axes instead of the hat
-    if (BUILT[devKey(s)]) for (const [i, a] of [[3, 'rotx'], [4, 'roty']]) if (Math.abs(p.axes[i] || 0) > (was && was.on.has(a) ? .2 : .35)) on.add(a);
+    // a mini stick (on a Gladiator only in its smooth mode, else it is the hat)
+    const built = builtOf(s); if (built) for (const [i, a] of [[3, 'rotx'], [4, 'roty']]) if (Math.abs(p.axes[i] || 0) > (was && was.on.has(a) ? .2 : .35)) on.add(a);
     // the stick itself, while it is off its middle; a lever stays where you leave it, so that (and any axis of a stick we don't know) only while it moves
     const dir = {}, ref = was && was.ref || [], at = performance.now(), skip = new Set(on); AX.forEach((a, i) => {
       const v = p.axes[i]; if (v == null || on.has(a)) return;
-      if (BUILT[devKey(s)] && /^(x|y|rotz)$/.test(a)) { if (Math.abs(v) > (was && was.on.has(a) ? .08 : .15)) { on.add(a); dir[a] = v < 0 ? '-' : '+'; } return; }
-      if (BUILT[devKey(s)] && a !== 'z') return;
+      if (built && built.mid.test(a)) { if (Math.abs(v) > (was && was.on.has(a) ? .08 : .15)) { on.add(a); dir[a] = v < 0 ? '-' : '+'; } return; }
+      if (built && a !== built.lever) return;
       const r = ref[i] || (ref[i] = { v, t: -1e9 }); if (Math.abs(v - r.v) > .03) { r.v = v; r.t = at; } if (at - r.t < 700) on.add(a);
     });
     const now = { on, dir, ref, ax: p.axes.slice(0, 8), rest: was && was.rest || p.axes.slice(0, 8) }; last.set(s[0], now); if (!was) { drawMid(); continue; }

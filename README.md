@@ -25,7 +25,7 @@ To set it up, switch on **Second screen** on the **Telemetry** tab, then open on
 <p align="center"><img src="docs/images/second-screen-on-foot.png" alt="The on-foot view: thirst, hunger, health, oxygen, heart rate, temperature, environment and performance" width="900"></p>
 
 ### Bindings
-- **Binding editor:** see your sticks and what every button does, press a button to find it, spot clashes and save straight to the game. The VKB Gladiator NXT EVO has a full drawing, and other sticks show as a list.
+- **Binding editor:** see your sticks and what every button does, press a button to find it, spot clashes and save straight to the game. The VKB Gladiator NXT EVO and the Virpil Constellation ALPHA Prime have full drawings, and other sticks show as a list.
 - **Backups and a change log:** the old binds are backed up before every save, and every change is logged.
 - **StarMaster MCP:** connect your own Claude and ask in plain English, such as "do any of my binds clash?" or "put landing gear on the pinky button". It shows you what will change and asks first.
 - **Handy keys:** a key for the visor HUD, a key for the stats overlay, and the option to hide the chat or visor HUD when you spawn in.

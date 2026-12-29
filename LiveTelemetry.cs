@@ -918,10 +918,12 @@ namespace StarMaster {
             byte[] b = V4(a).GetAddressBytes(); if (b.Length == 4) return b[0] == 100 && (b[1] & 0xC0) == 64;
             return b[0] == 0xFD && b[1] == 0x7A && b[2] == 0x11 && b[3] == 0x5C && b[4] == 0xA1 && b[5] == 0xE0;
         }
+        // this PC itself, also under its own network address
+        internal static bool ThisPc(IPAddress peer, IPAddress local) { peer = V4(peer); return IPAddress.IsLoopback(peer) || Same(peer, V4(local)); }
         // peer = who asks, local = the address of this PC it came to. Never waits: what isn't known yet is refused and looked up beside it.
         public static bool May(IPAddress peer, IPAddress local) {
+            if (ThisPc(peer, local)) return true;
             peer = V4(peer); local = V4(local);
-            if (IPAddress.IsLoopback(peer) || Same(peer, local)) return true;   // this PC, also under its own network address
             if (!SecondScreen.LocalPeer(peer)) return false;
             Look(); Net n = null; List<Net> l = now; if (l != null) foreach (Net x in l) foreach (IPAddress o in x.Own) if (Same(o, local)) n = x;
             if (n == null) { Look(1000); return false; }
@@ -1149,7 +1151,7 @@ namespace StarMaster {
             c.Response.Headers["X-Frame-Options"] = "SAMEORIGIN"; c.Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'";   // every answer: no other site may show our pages inside its own
             // every request, pages and reads included: only under a name that is this PC's, so a page on another site can't use our answers
             if (!May(peer, c.Request.LocalEndPoint.Address)) { const string no = "This network isn't allowed yet. On the PC, open StarMaster's Telemetry tab and press Allow this network."; if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg(no)); else { c.Response.Headers["Refresh"] = "10"; Send(c, 403, "text/plain", no); } return; }
-            if (!HostOk(c.Request.UserHostName)) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
+            if (!HostOk(c.Request.UserHostName, !ScreenNets.ThisPc(peer, c.Request.LocalEndPoint.Address) && !ScreenNets.TailscaleRange(peer))) { if (path.StartsWith("/api/")) Send(c, 403, "application/json", JsonMsg("refused")); else Send(c, 403, "text/plain", "StarMaster doesn't know this address. Use one of the addresses on its Telemetry tab."); return; }
             if (path == "/api/press") { DoPress(c); return; }
             if (path == "/api/layouts" && c.Request.HttpMethod == "POST") { DoSaveLayouts(c); return; }
             if (path.StartsWith("/api/editor/")) { DoEditor(c, path.Substring(12)); return; }
@@ -1236,12 +1238,21 @@ namespace StarMaster {
         }
         static string JsonMsg(string why) { StringBuilder sb = new StringBuilder("{\"ok\":false,\"msg\":"); TelemetrySchema.Json(sb, why); return sb.Append('}').ToString(); }
         // Is this Host header one of this PC's own names? The cheap answers first: finding the Tailscale name can take seconds.
-        internal static bool HostOk(string host) {
+        // home = another device on the home network asks: only then do the names count that the network itself hands out.
+        internal static bool HostOk(string host, bool home) {
             if (AllowedHost(host, null)) return true;
             if (string.IsNullOrEmpty(host)) return false;
-            foreach (string own in OwnNames()) if (AllowedHost(host, own)) return true;
-            return AllowedHost(host, TailscaleName());
+            foreach (string pc in PcNames()) {
+                if (AllowedHost(host, pc)) return true;
+                if (home) foreach (string e in HomeNames) if (AllowedHost(host, pc + e)) return true;
+            }
+            if (home) foreach (string own in OwnNames()) if (AllowedHost(host, own)) return true;
+            string ts = TailscaleName();
+            return ts != null && (AllowedHost(host, ts) || AllowedHost(host, ts.Split('.')[0]));
         }
+        internal static Func<List<string>> PcNames = delegate {
+            List<string> l = new List<string> { Environment.MachineName }; try { l.Add(Dns.GetHostName()); } catch { } return l;
+        };
         // this PC's name with the domain each network gives it, e.g. pc.fritz.box from the router; usually the Tailscale name as well
         internal static Func<List<string>> OwnNames = delegate {
             List<string> l = new List<string>();
@@ -1253,9 +1264,10 @@ namespace StarMaster {
             } catch { }
             return l;
         };
-        // endings that only exist inside a home network: nobody can register them on the internet
+        // endings a home network puts behind this PC's name
         static readonly string[] HomeNames = { ".local", ".lan", ".home", ".home.arpa", ".internal", ".localdomain" };
-        public static bool AllowedHost(string hostHeader, string magicDns) {
+        // an IP address, localhost, or exactly this name
+        public static bool AllowedHost(string hostHeader, string name) {
             if (string.IsNullOrEmpty(hostHeader)) return false;
             string h = hostHeader.Trim().ToLowerInvariant();
             if (h.StartsWith("[")) { int e = h.IndexOf(']'); if (e < 0) return false; h = h.Substring(1, e - 1); }   // [ipv6]:port
@@ -1263,9 +1275,7 @@ namespace StarMaster {
             IPAddress ip; if (IPAddress.TryParse(h, out ip)) return true;
             h = h.TrimEnd('.');
             if (h.Length == 0) return false;
-            if (h.IndexOf('.') < 0) return true;   // localhost / the PC's own name
-            foreach (string e in HomeNames) if (h.EndsWith(e, StringComparison.Ordinal)) return true;
-            return !string.IsNullOrEmpty(magicDns) && h == magicDns.Trim().TrimEnd('.').ToLowerInvariant();
+            return h == "localhost" || !string.IsNullOrEmpty(name) && h == name.Trim().TrimEnd('.').ToLowerInvariant();
         }
         // Each live page gets a small thread of its own, so open pages never hold up the shared threads that answer everything else.
         static void OpenStream(HttpListenerContext c) {

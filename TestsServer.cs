@@ -280,7 +280,7 @@ namespace StarMaster {
             Action fresh = delegate { Until(delegate { return !ScreenNets.Looking; }); ScreenNets.Reset(); ScreenNets.Changed = delegate { told++; }; };
             Func<bool> tablet = delegate { return may("192.168.86.20", "192.168.86.148"); };
             try {
-                fresh(); check(may("127.0.0.1", "127.0.0.1") && may("::1", "::1") && may("::ffff:127.0.0.1", "::1"), "net: this PC, always"); check(!tablet() && !may("100.97.213.52", "100.75.142.31"), "net: nothing else before the networks are known");
+                fresh(); check(may("127.0.0.1", "127.0.0.1") && may("::1", "::1") && may("::ffff:127.0.0.1", "::1"), "net: this PC, always"); check(ScreenNets.ThisPc(Ip("127.0.0.1"), Ip("127.0.0.1")) && ScreenNets.ThisPc(Ip("192.168.86.148"), Ip("192.168.86.148")) && ScreenNets.ThisPc(Ip("::ffff:192.168.86.148"), Ip("192.168.86.148")) && !ScreenNets.ThisPc(Ip("192.168.86.20"), Ip("192.168.86.148")), "net: which address is this PC"); check(!tablet() && !may("100.97.213.52", "100.75.142.31"), "net: nothing else before the networks are known");
                 // an update from a version without the list: the network this PC is on is allowed, once
                 fresh(); { ScreenNets.Net vpn = Lan("vpn", null); vpn.Virtual = true; on(new[] { vpn }); check(ScreenNets.Text == null, "net: a VPN isn't taken as the first"); }
                 fresh(); on(new[] { Tail() }); check(ScreenNets.Text == null && may("100.97.213.52", "100.75.142.31"), "net: no home network yet: Tailscale works, the first network is still to come");
@@ -365,19 +365,23 @@ namespace StarMaster {
 
         // which names a page may be opened under; looking up the Tailscale name can take seconds, so only a name nothing else explains may cause it
         static void Hosts() {
-            int asked = 0; Func<string> ask = SecondScreen.TsAsk; Func<List<string>> own = SecondScreen.OwnNames;
+            int asked = 0; Func<string> ask = SecondScreen.TsAsk; Func<List<string>> own = SecondScreen.OwnNames, pcs = SecondScreen.PcNames; bool[] both = { true, false };
             try {
-                SecondScreen.tsName = null; SecondScreen.tsAt = 0; SecondScreen.TsAsk = delegate { Interlocked.Increment(ref asked); return "pc.example-tail.ts.net"; }; SecondScreen.OwnNames = delegate { return new List<string> { "pc.fritz.box" }; };
-                foreach (string h in new[] { "localhost:8420", "192.168.1.5:8420", "100.101.1.2", "[fd7a:115c::1]:8420", "[::1]", "PC:8420", "pc.local", "pc.lan:8420", "pc.home", "pc.home.arpa", "pc.internal", "pc.localdomain.", "PC.fritz.box:8420" }) check(SecondScreen.HostOk(h), "host: " + h + " is ours");
-                check(!SecondScreen.HostOk(null) && !SecondScreen.HostOk("") && asked == 0, "host: none of that needs the Tailscale name");
-                check(SecondScreen.HostOk("pc.example-tail.ts.net:8420") && SecondScreen.HostOk("pc.example-tail.ts.net") && asked == 1, "host: the Tailscale name is looked up once and kept");
-                foreach (string h in new[] { "example.com", "pc.local.example.com", "local.example.com", "notlocal", "other.fritz.box", "xpc.fritz.box", "other.example-tail.ts.net", "example.com:8420", "evil.xlan" }) check(SecondScreen.HostOk(h) == (h.IndexOf('.') < 0), "host: " + h);
+                SecondScreen.tsName = null; SecondScreen.tsAt = 0; SecondScreen.TsAsk = delegate { Interlocked.Increment(ref asked); return "pc.example-tail.ts.net"; }; SecondScreen.OwnNames = delegate { return new List<string> { "pc.fritz.box" }; }; SecondScreen.PcNames = delegate { return new List<string> { "pc" }; };
+                foreach (bool home in both) foreach (string h in new[] { "localhost:8420", "192.168.1.5:8420", "100.101.1.2", "[fd7a:115c::1]:8420", "[::1]", "PC:8420", "pc" }) check(SecondScreen.HostOk(h, home), "host: " + h + " is ours (home " + home + ")");
+                string[] net = { "pc.local", "pc.lan:8420", "pc.home", "pc.home.arpa", "pc.internal", "pc.localdomain.", "PC.fritz.box:8420" };
+                foreach (string h in net) check(SecondScreen.HostOk(h, true), "host: " + h + " is ours on the home network");
+                check(!SecondScreen.HostOk(null, true) && !SecondScreen.HostOk("", true) && asked == 0, "host: none of that needs the Tailscale name");
+                check(SecondScreen.HostOk("pc.example-tail.ts.net:8420", false) && SecondScreen.HostOk("pc.example-tail.ts.net", false) && asked == 1, "host: the Tailscale name is looked up once and kept");
+                foreach (string h in net) check(!SecondScreen.HostOk(h, false), "host: " + h + " only counts on the home network");
+                foreach (bool home in both) foreach (string h in new[] { "example.com", "pc.local.example.com", "local.example.com", "notlocal", "other.fritz.box", "xpc.fritz.box", "other.example-tail.ts.net", "example.com:8420", "evil.xlan", "evil", "evil:8420", "evil.local", "evil.lan", "evil.home", "evil.home.arpa", "evil.internal", "evil.localdomain", "xpc.local", "x.pc.local", "pc.evil.local", ".local" }) check(!SecondScreen.HostOk(h, home), "host: " + h + " is refused (home " + home + ")");
+                SecondScreen.tsName = "tail-pc.example-tail.ts.net"; foreach (bool home in both) check(SecondScreen.HostOk("tail-pc:8420", home) && !SecondScreen.HostOk("tail", home), "host: the short Tailscale name (home " + home + ")"); SecondScreen.tsName = "pc.example-tail.ts.net";
                 // a minute later: the old name keeps working while the new one is looked up beside it
                 ManualResetEvent go = new ManualResetEvent(false); SecondScreen.TsAsk = delegate { Interlocked.Increment(ref asked); go.WaitOne(10000); return "new.example-tail.ts.net"; }; asked = 0; SecondScreen.tsAt = (Environment.TickCount - 61000) | 1;
-                Stopwatch w = Stopwatch.StartNew(); bool still = SecondScreen.HostOk("pc.example-tail.ts.net") && SecondScreen.HostOk("pc.example-tail.ts.net"); check(still && w.ElapsedMilliseconds < 5000, "host: the Tailscale name keeps working while it is looked up again"); go.Set();
-                check(Until(delegate { return SecondScreen.HostOk("new.example-tail.ts.net"); }) && asked == 1, "host: then the new one counts");
-                SecondScreen.TsAsk = delegate { Interlocked.Increment(ref asked); return null; }; SecondScreen.tsAt = (Environment.TickCount - 61000) | 1; SecondScreen.TailscaleName(); check(Until(delegate { return asked == 2; }) && SecondScreen.HostOk("new.example-tail.ts.net"), "host: a failed lookup keeps the last name");
-            } finally { SecondScreen.TsAsk = ask; SecondScreen.OwnNames = own; }
+                Stopwatch w = Stopwatch.StartNew(); bool still = SecondScreen.HostOk("pc.example-tail.ts.net", false) && SecondScreen.HostOk("pc.example-tail.ts.net", false); check(still && w.ElapsedMilliseconds < 5000, "host: the Tailscale name keeps working while it is looked up again"); go.Set();
+                check(Until(delegate { return SecondScreen.HostOk("new.example-tail.ts.net", false); }) && asked == 1, "host: then the new one counts");
+                SecondScreen.TsAsk = delegate { Interlocked.Increment(ref asked); return null; }; SecondScreen.tsAt = (Environment.TickCount - 61000) | 1; SecondScreen.TailscaleName(); check(Until(delegate { return asked == 2; }) && SecondScreen.HostOk("new.example-tail.ts.net", false), "host: a failed lookup keeps the last name");
+            } finally { SecondScreen.TsAsk = ask; SecondScreen.OwnNames = own; SecondScreen.PcNames = pcs; }
         }
 
         static void Web(string dir) {

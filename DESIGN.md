@@ -19,4 +19,8 @@ Add here only what is special to this project; everything else lives in DesignMa
   14 px rows, no phone layout.
 - **Hover and press follow the theme:** Hover is the raised colour with 13 % of the theme's accent and Pressed with 6 %
   (in Aurora exactly the guide's #24304E and #1D263F); the gradient lightens by 14 % on hover and 28 % when pressed.
+- **The second screen's trend widget is a sparkline, not a full chart:** one line, 2 wide, under the big value, with no
+  axes, legend or tooltip, because it is read at a glance in the cockpit and nothing points at it; the value is the
+  number above it. The line is the theme's second accent, as the eight themes have no chart colours of their own.
+  A pause in the readings is a gap, as the guide says.
 - Switches, sizes, type and everything else follow the guide.

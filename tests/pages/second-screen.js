@@ -104,6 +104,20 @@ for (const s of SCREENS) test((s || 'all-in-one') + ': no text is cut off or cov
     const at = w + 'x' + h + ' ' + kind; t.eq(await p.run(textProblems, CARDS + ', ' + TOP), [], at); if (/long/.test(kind)) t.eq(await p.run(fitProblems), [], at); } }
 });
 
+test('a trend leaves a gap where readings stopped (design guide: missing data is a gap)', async (p, m, t) => {
+  await open(p, m, '');
+  const starts = await p.run(() => {
+    const real = Date.now, host = document.createElement('div'); let now = 1e12; Date.now = () => now; document.body.appendChild(host);
+    try {
+      const up = vpEl({ type: 'trend', rect: [0, 0, 1, 1], bind: 'perf.gaptest', span: 60 }, host), at = (s, v) => { now = 1e12 + s * 1000; up({ perf: { gaptest: v } }); };
+      const lines = () => (host.querySelector('path.vptrend').getAttribute('d').match(/M/g) || []).length;
+      at(0, 10); at(1, 20); at(2, 15); const unbroken = lines(); at(12, 30); at(13, 25);
+      return [unbroken, lines()];
+    } finally { Date.now = real; host.remove(); }
+  });
+  t.eq(starts, [1, 2], 'one line while readings come every second, a second line after a 10 s pause');
+});
+
 test('values in a ship', async (p, m, t) => {
   await open(p, m, '');
   for (const [id, want] of Object.entries({ speed: '200', speedKmh: '720 km/h', alt: '2400', heading: '92°', compass: 'E', vH: '74%', vQ: '91%', vB: '60%', nB: 'recharging', decoy: '96', noise: '0', wFire: 'Staggered', powerSub: '7 of 7 on', plrText: 'Seated · Pilot', connText: 'Live', smText: 'Connected', locName: 'Lorville', locPath: 'Stanton › Hurston', locLaw: 'armistice · Hurston Dynamics', uec: '1,234,567 aUEC', shState: 'online', shLevel: '80%', vHealth: '96%' })) t.eq(await text(p, id), want, id);

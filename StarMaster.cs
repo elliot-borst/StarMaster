@@ -507,8 +507,8 @@ namespace StarMaster {
         static SolidColorBrush M() { return new SolidColorBrush(); }   // mutable - recoloured by ApplyTheme
 
         // fixed (semantic) colours
-        public static readonly SolidColorBrush Warn = B("#ffd34d"), HotO = B("#ff9a3d"), Crit = B("#ff5d5d"), White = B("#ffffff");   // overlay load tiers + overlay text
-        public static readonly SolidColorBrush Good = B("#6fdc8c"), Danger = B("#2e1519"), DangerFg = B("#ff8f80");
+        public static readonly SolidColorBrush Warn = B("#ffb83d"), HotO = B("#ff7a4d"), Crit = B("#ff5c5c"), White = B("#ffffff");   // overlay load tiers + overlay text
+        public static readonly SolidColorBrush Good = B("#21cc6b"), Danger = B("#2e1519"), DangerFg = B("#ff5c5c");   // the design guide's Good, Attention, Warning and Problem (#220)
         public static Brush Load(double p) { if (p >= 95) return Crit; if (p >= 90) return HotO; if (p >= 85) return Warn; return White; }   // usage/mem %: white <85 -> yellow 85 -> orange 90 -> red 95
         public static Brush LoadT(double t) { if (t >= 95) return Crit; if (t >= 88) return HotO; if (t >= 80) return Warn; return White; }   // temperature: white <80 -> yellow 80 -> orange 88 -> red 95
 
@@ -525,14 +525,14 @@ namespace StarMaster {
 
         public static readonly Theme[] Themes = {
             //          name             bg         card       card2      line       line2      text       dim        faint      accent     accent2    ink        inset      gradA      gradB
-            new Theme("Orchid",        "#110d13", "#19141c", "#211a25", "#2c2331", "#3d3245", "#efe6f0", "#a597ad", "#8d8294", "#e47ad0", "#f2b3e6", "#1c0f1b", "#140f17", "#ec8ada", "#d268c0").Logo("#ff9fd8", "#9b7bff"),
-            new Theme("Ultraviolet",   "#0e0c17", "#16131f", "#1e1a29", "#2a2440", "#3a3354", "#ece8f6", "#9a93ad", "#89839a", "#a98bff", "#ff8fc7", "#120d22", "#120f1b", "#b69cff", "#9a72ff").Logo("#c9b2ff", "#7f5cff"),
-            new Theme("Hot Magenta",   "#0f0f11", "#17171a", "#1f1f23", "#2a2a30", "#3a3a42", "#f1edf0", "#98939b", "#8b878e", "#ff3d8b", "#ffc2d9", "#1a0a12", "#121214", "#ff5c9d", "#f02a7c").Logo("#ff8ab8", "#d81f6a"),
-            new Theme("Rose Steel",    "#111215", "#181a1e", "#202227", "#2a2d33", "#3a3d45", "#e9e8ec", "#959399", "#8b8a90", "#f2779a", "#c9b8d6", "#1c0e13", "#141518", "#f689a8", "#e2668a").Logo("#f9a7bd", "#b79ccf"),
-            new Theme("Dusk",          "#140d14", "#1c131c", "#241926", "#33243a", "#45324a", "#f3e8ef", "#a5929f", "#91838e", "#ff8fb0", "#ffb59c", "#1f0f15", "#170f17", "#ffa0bd", "#ff829f").Logo("#ffb3c8", "#ff9b7a"),
-            new Theme("Quantum Amber", "#0e0f11", "#16181b", "#1d2024", "#2b2f34", "#3b4047", "#ece6da", "#968f82", "#8e887e", "#ffb547", "#ffd59a", "#1a1206", "#121316", "#ffc463", "#f0a032").Logo("#ffd27a", "#f08a24"),
-            new Theme("Polaris",       "#0a1018", "#111a26", "#172232", "#223146", "#2f4360", "#e4eef7", "#8798ab", "#7e8c9c", "#7cc8f0", "#bfe6fa", "#06121c", "#0d1520", "#93d3f4", "#5fb6e6").Logo("#b4e4fa", "#4f9fe0"),
-            new Theme("Aurora",        "#0b0e16", "#141a2b", "#171d33", "#232a45", "#323c5e", "#e6ecfb", "#94a0c2", "#7985aa", "#79b0ff", "#a9c8ff", "#0a1228", "#0f1322", "#22d3ee", "#a855f7").Logo("#22d3ee", "#a855f7"),
+            new Theme("Orchid",        "#110d13", "#19141c", "#211a25", "#2c2331", "#716677", "#efe6f0", "#a597ad", "#8d8294", "#e47ad0", "#f2b3e6", "#1c0f1b", "#140f17", "#ec8ada", "#d268c0").Logo("#ff9fd8", "#9b7bff"),
+            new Theme("Ultraviolet",   "#0e0c17", "#16131f", "#1e1a29", "#2a2440", "#6c6681", "#ece8f6", "#9a93ad", "#89839a", "#a98bff", "#ff8fc7", "#120d22", "#120f1b", "#b69cff", "#9a72ff").Logo("#c9b2ff", "#7f5cff"),
+            new Theme("Hot Magenta",   "#0f0f11", "#17171a", "#1f1f23", "#2a2a30", "#6b6a71", "#f1edf0", "#98939b", "#8b878e", "#ff3d8b", "#ffc2d9", "#1a0a12", "#121214", "#ff5c9d", "#f02a7c").Logo("#ff8ab8", "#d81f6a"),
+            new Theme("Rose Steel",    "#111215", "#181a1e", "#202227", "#2a2d33", "#6b6d74", "#e9e8ec", "#959399", "#8b8a90", "#f2779a", "#c9b8d6", "#1c0e13", "#141518", "#f689a8", "#e2668a").Logo("#f9a7bd", "#b79ccf"),
+            new Theme("Dusk",          "#140d14", "#1c131c", "#241926", "#33243a", "#746377", "#f3e8ef", "#a5929f", "#91838e", "#ff8fb0", "#ffb59c", "#1f0f15", "#170f17", "#ffa0bd", "#ff829f").Logo("#ffb3c8", "#ff9b7a"),
+            new Theme("Quantum Amber", "#0e0f11", "#16181b", "#1d2024", "#2b2f34", "#696b6d", "#ece6da", "#968f82", "#8e887e", "#ffb547", "#ffd59a", "#1a1206", "#121316", "#ffc463", "#f0a032").Logo("#ffd27a", "#f08a24"),
+            new Theme("Polaris",       "#0a1018", "#111a26", "#172232", "#223146", "#5c6e86", "#e4eef7", "#8798ab", "#7e8c9c", "#7cc8f0", "#bfe6fa", "#06121c", "#0d1520", "#93d3f4", "#5fb6e6").Logo("#b4e4fa", "#4f9fe0"),
+            new Theme("Aurora",        "#0b0e16", "#141a2b", "#171d33", "#232a45", "#5667a1", "#e6ecfb", "#94a0c2", "#7985aa", "#79b0ff", "#a9c8ff", "#0a1228", "#0f1322", "#22d3ee", "#a855f7").Logo("#22d3ee", "#a855f7"),
         };
         public static Theme Current = Themes[0];
         public static Theme FindTheme(string name) { foreach (Theme t in Themes) if (string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) return t; return Themes[0]; }

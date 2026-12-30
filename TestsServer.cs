@@ -39,7 +39,7 @@ namespace StarMaster {
             finally {
                 GrpcStream.Stop(); SecondScreen.Stop(); GrpcStream.PassSource = null; GrpcStream.Port = port; GrpcStream.GameProcess = "StarCitizen"; ScreenNets.Adapters = adapters; ScreenNets.Identify = identify; ScreenNets.Reset(); GameActions.names = null;
                 SecondScreen.Port = webPort; SecondScreen.Host = host; SecondScreen.Page = page; SecondScreen.Version = ver; SecondScreen.EditorPage = ed; SecondScreen.LayoutsPath = null;
-                SecondScreen.Press = null; SecondScreen.Keys = null; SecondScreen.Names = null; SecondScreen.Theme = null; SecondScreen.UpdateRequested = null; SecondScreen.tsName = null; SecondScreen.tsAt = 0;
+                SecondScreen.Press = null; SecondScreen.Keys = null; SecondScreen.Names = null; SecondScreen.Theme = null; SecondScreen.Icon = null; SecondScreen.UpdateRequested = null; SecondScreen.tsName = null; SecondScreen.tsAt = 0;
                 BindsServer.HomeRoot = home; BindsServer.ScRoot = sc; BindsServer.ICloudRoot = ic; BindBackups.Root = bk;
                 LiveState.Connected = false; LiveState.Status = "Not connected"; ContractLog.Reset(); TelemetrySchema.ResetBuiltIn(); ProcPath.GameHook = null;
                 try { Directory.Delete(dir, true); } catch { }
@@ -401,6 +401,9 @@ namespace StarMaster {
             Reply r = Get("/"); check(r.Code == 200 && r.Body == "<html>v9999</html>" && r.Head.Contains("text/html") && r.Head.Contains("no-store") && r.Head.Contains("nosniff") && Get("/index.html").Body == r.Body, "web: the page, with this version in it");
             check(SecondScreen.Watching && Get("/favicon.ico").Code == 204, "web: a request counts as someone watching"); r = Get("/editor"); check(r.Code == 302 && r.Head.Contains("Location: /editor/") && Get("/editor/").Body == "<html>editor</html>", "web: the binding editor");
             check(Get("/nope").Code == 404 && Get("/api/nope").Code == 404 && Get("/api/theme").Code == 404 && Get("/api/keys").Body == "{}" && Get("/api/names?c=x").Body == "{}", "web: unknown pages, and answers before the app has filled them in");
+            r = Get("/manifest.webmanifest"); check(r.Code == 200 && r.Head.Contains("application/manifest+json") && JsonCheck.IsObject(r.Body) && r.Body.Contains("/icon-512.png") && Get("/icon-180.png").Code == 404, "web: the manifest, and no icon before the app has drawn one");
+            SecondScreen.Icon = delegate (int px) { return new byte[] { 137, 80, 78, 71, (byte)(px / 4) }; };
+            r = Get("/icon-180.png"); check(r.Code == 200 && r.Head.Contains("image/png") && r.Body.EndsWith("PNG-") && Get("/icon-512.png").Code == 200 && Get("/icon-64.png").Code == 404, "web: the home-screen icons");
             SecondScreen.Keys = delegate { return "{\"k\":1}"; }; SecondScreen.Theme = delegate { return "{\"t\":1}"; }; SecondScreen.Names = delegate (string c) { return "[" + c + "]"; };
             check(Get("/api/keys").Body == "{\"k\":1}" && Get("/api/theme").Body == "{\"t\":1}" && Get("/api/names?c=a,b%20c").Body == "[a,b c]" && Get("/api/names").Body == "[]", "web: keys, theme and names");
             r = Get("/api/state"); check(r.Code == 200 && JsonCheck.IsObject(r.Body) && r.Body.Contains("\"version\":\"9999\"") && Get("/api/enums").Body == "{}", "web: the live state");

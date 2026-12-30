@@ -688,7 +688,8 @@ namespace StarMaster {
             // v112: a request from this PC (http://127.0.0.1:8420/api/update) checks for an update right away - used after a release
             SecondScreen.UpdateRequested = delegate { Dispatcher.BeginInvoke(new Action(delegate { CheckUpdate(false); })); };
             SecondScreen.InitLayouts(Path.Combine(DataDir(), "screens.json"));   // v171: Screen Designer layouts
-            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames; SecondScreen.Theme = delegate { return Ui.Current.Json(); };   // v119: the second screen's Controls buttons
+            SecondScreen.Press = ScreenPress; SecondScreen.Keys = ScreenKeys; SecondScreen.Names = ScreenNames; SecondScreen.Theme = delegate { return Ui.Current.Json(); };
+            SecondScreen.Icon = delegate (int px) { using (System.Drawing.Bitmap b = DrawIcon(false, px)) using (MemoryStream m = new MemoryStream()) { b.Save(m, System.Drawing.Imaging.ImageFormat.Png); return m.ToArray(); } };   // the home-screen icon for phones   // v119: the second screen's Controls buttons
             // The binding editor. It reads the shared SC-folder field live rather than
             // caching it, so changing the field in the UI changes where the editor deploys to.
             // HomeRoot/ICloudRoot are left unset: the profile lives in StarMaster's own

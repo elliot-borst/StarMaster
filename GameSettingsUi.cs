@@ -427,7 +427,8 @@ namespace StarMaster {
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
             row.Children.Add(new TextBlock { Text = "Telemetry", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Border t = Toggle(false, delegate (bool v) { TelWrite(v, false); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(t, 1);
+            Border t = Toggle(false, delegate (bool v) { TelWrite(v, false); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Right;   // #219: at the card's right edge
+            Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
             lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
@@ -446,7 +447,8 @@ namespace StarMaster {
             Grid sr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
             sr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); sr.ColumnDefinitions.Add(new ColumnDefinition());
             sr.Children.Add(new TextBlock { Text = "Web page", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            Border st = Toggle(screenOn, delegate (bool v) { screenOn = v; if (v) ScreenNets.AllowCurrent(); ScreenApply(); SaveConfig(); }, out screenSet); st.HorizontalAlignment = HorizontalAlignment.Left; Grid.SetColumn(st, 1);
+            Border st = Toggle(screenOn, delegate (bool v) { screenOn = v; if (v) ScreenNets.AllowCurrent(); ScreenApply(); SaveConfig(); }, out screenSet); st.HorizontalAlignment = HorizontalAlignment.Right;
+            Grid.SetColumn(st, 1);
             sr.Children.Add(st); s.Children.Add(sr);
             StackPanel info = new StackPanel { Margin = new Thickness(150, 12, 0, 0) };
             info.Children.Add(StatusLine(out scrDot, out scrLine)); scrLine.MaxWidth = 560;
@@ -933,7 +935,7 @@ namespace StarMaster {
             });
             gsLabels[s.Key] = name;
             g.Children.Add(lbl);
-            FrameworkElement ctl = Control(s); ctl.VerticalAlignment = VerticalAlignment.Center; ctl.HorizontalAlignment = HorizontalAlignment.Left;
+            FrameworkElement ctl = Control(s); ctl.VerticalAlignment = VerticalAlignment.Center; ctl.HorizontalAlignment = ctl.Uid == "switch" ? HorizontalAlignment.Right : HorizontalAlignment.Left;   // #219: a switch sits at the right edge
             Grid.SetColumn(ctl, 1); g.Children.Add(ctl);
             return g;
         }

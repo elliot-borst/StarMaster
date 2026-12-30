@@ -588,7 +588,8 @@ namespace StarMaster {
             ring.SetValue(FrameworkElement.MarginProperty, new Thickness(-4));
             ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
             ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius + 4));
-            ring.SetValue(Border.BorderBrushProperty, Accent);
+            // bound, not set: a sealed style freezes the brushes set in it, and ApplyTheme recolours Accent in place
+            ring.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding { Source = Accent });
             Style style = new Style(typeof(Control));
             style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(Control)) { VisualTree = ring }));
             style.Seal();

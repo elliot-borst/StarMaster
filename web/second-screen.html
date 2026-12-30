@@ -485,7 +485,7 @@ a.pill { text-decoration: none; color: var(--text); cursor: pointer; -webkit-tap
 .vpdot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--line2); } .vpdot.lit { background: var(--good); } .vpdot.dim { background: color-mix(in srgb, var(--good) 35%, var(--line2)); }
 .vprow { display: flex; gap: .35rem; align-items: center; text-align: left; white-space: nowrap; overflow: hidden; } .vprow.dim { color: var(--faint); }
 .vprow em { font-style: normal; font-size: .75em; color: var(--faint); border: 1px solid var(--line2); border-radius: .25rem; padding: 0 .25rem; } .vprow em.lit { color: var(--good); border-color: var(--good); }
-.vpe svg { width: 100%; flex: 1; min-height: 0; } .vpe polyline { fill: none; stroke: var(--accent2); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.vpe svg { width: 100%; flex: 1; min-height: 0; } .vpe path.vptrend { fill: none; stroke: var(--accent2); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .vph { position: absolute; top: .2rem; left: .45rem; right: .45rem; display: flex; gap: .4rem; font-size: max(.72rem, var(--minfs)); text-transform: uppercase; letter-spacing: .08em; color: var(--faint); }
 .vph span { margin-left: auto; color: var(--dim); text-transform: none; letter-spacing: 0; }
 .vpe > .vpbody { position: absolute; inset: 1.4rem .3rem .3rem; } .vpe.vpfill > .vpbody, .vpe.vpbox > .vpbody { inset: 1.4rem .35rem .35rem; }
@@ -1143,15 +1143,17 @@ function vpEl(w, parent) {
     return d => { box.textContent = ""; let ok = 0; items.forEach(it => { const y = vpCond(d, it && it.if); if (y) ok++; const s = mk("div", "vprow" + (y ? "" : " dim"), box); s.textContent = (y ? "✓ " : "· ") + (it && it.label || ""); });
       h.textContent = ok + " OF " + items.length; }; }
   if (t === "trend" || t === "graph") {
-    lab(); const b = mk("b", "vpv", n), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), pl = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+    lab(); const b = mk("b", "vpv", n), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), pl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    pl.setAttribute("class", "vptrend");
     svg.setAttribute("viewBox", "0 0 100 40"); svg.setAttribute("preserveAspectRatio", "none"); svg.appendChild(pl); n.appendChild(svg);
     const span = Math.max(10, Math.min(3600, w.span || 120)) * 1000;
     return d => { const v = vpNum(d, w.bind), now = Date.now(), h = vpHist[w.bind] || (vpHist[w.bind] = []);
       if (v != null && (!h.length || now - h[h.length - 1][0] >= 1000)) h.push([now, v]); while (h.length && now - h[0][0] > 3600000) h.shift();
       const pts = h.filter(p => now - p[0] <= span); b.textContent = v == null ? "--" : vpFmt(v, w.format, w.unit);
-      if (pts.length < 2) { pl.setAttribute("points", ""); return; }
+      if (pts.length < 2) { pl.setAttribute("d", ""); return; }
       const lo = typeof w.min === "number" ? w.min : Math.min(...pts.map(p => p[1])), hi = typeof w.max === "number" ? w.max : Math.max(...pts.map(p => p[1]));
-      pl.setAttribute("points", pts.map(p => ((1 - (now - p[0]) / span) * 100).toFixed(1) + "," + (38 - (p[1] - lo) / ((hi - lo) || 1) * 36).toFixed(1)).join(" ")); };
+      // missing data is a gap (design guide): a pause of over 5 s between readings starts a new line
+      pl.setAttribute("d", pts.map((p, i) => (i && p[0] - pts[i - 1][0] <= 5000 ? "L" : "M") + ((1 - (now - p[0]) / span) * 100).toFixed(1) + "," + (38 - (p[1] - lo) / ((hi - lo) || 1) * 36).toFixed(1)).join("")); };
   }
   if (t === "frame") {
     if (w.style !== "none") n.classList.add(w.style === "fill" ? "vpfill" : "vpbox");

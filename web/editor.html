@@ -232,7 +232,7 @@ async function change1(list, say) {
 }
 async function refresh() {
   const n = ++busy;
-  try { const j = await api('/api/editor/view', { channel: G.channel, source: G.source, hash: G.hash, changes }); if (n !== busy) return true; view(j); draft(); if (j.changed && !G.stale) { G.stale = true; stale(); } draw(); return true; }
+  try { const j = await api('/api/editor/view', { channel: G.channel, source: G.source, hash: G.hash, changes }); if (n !== busy) return true; view(j); draft(); clearFail(); if (j.changed && !G.stale) { G.stale = true; stale(); } draw(); return true; }
   catch (e) { fail(e.message); return false; }
 }
 const step = back => turn(async () => { const [from, to] = back ? [undo, redo] : [redo, undo]; if (!from.length) return; const now = changes; changes = from.pop(); if (await refresh()) to.push(now); else { from.push(changes); changes = now; } drawTop(); });
@@ -256,7 +256,7 @@ const save = ok => turn(async () => {
     else if (j.running) toast('Saved to your profile. Close Star Citizen, then press Save to game.');
     else if (j.notes && j.notes.length) ask('In the game, with a note', j.notes.map(x => h('p', { cls: 'warn' }, x)), 'Close');
     else toast('Saved to ' + G.channel + '. The game uses it next time it starts.');
-  } catch (e) { fail(e.message); await refresh(); }
+  } catch (e) { await refresh(); fail(e.message); }
 });
 // What saving will do, before anything is written: the changes made here, what else changes in the game, and what stays
 function differs(j) {

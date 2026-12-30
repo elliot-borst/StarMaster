@@ -21,11 +21,15 @@ const text = (p, id) => p.run(id => document.getElementById(id).textContent, id)
 const panels = p => p.run(() => [...document.querySelectorAll('main:not(.hidden) > .card')].filter(e => e.getClientRects().length).map(e => e.id).sort());
 const where = (p, id) => p.run(id => { const r = document.getElementById(id).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); }, id);
 
-// What is wrong with the page as a screen: scrolling, panels outside the window or on top of each other, buttons nobody could press
+// What is wrong with the page as a screen: scrolling, panels outside the window or on top of each other, buttons nobody could press.
+// All-in-one on a phone (the short side under 500) is the one page that scrolls, downwards only (owner, #228): its panels may go below the window.
 const fitProblems = () => {
   const out = [], W = innerWidth, H = innerHeight, seen = e => e.getClientRects().length > 0, nm = e => e.id || e.textContent.trim().slice(0, 20), R = e => e.getBoundingClientRect(), outside = (r, a) => r.left < a.left - 1 || r.top < a.top - 1 || r.right > a.right + 1 || r.bottom > a.bottom + 1;
-  scrollTo(0, 500); if (scrollY || scrollX || document.scrollingElement.scrollHeight > H || document.scrollingElement.scrollWidth > W) out.push('the page scrolls'); scrollTo(0, 0);
-  const cards = [...document.querySelectorAll('main:not(.hidden) > .card')].filter(seen), all = [...document.querySelectorAll('header > .pill')].filter(seen).concat(cards), win = { left: 0, top: 0, right: W, bottom: H };
+  const scrolls = Math.min(W, H) < 500 && document.body.classList.contains('scr-all'), page = document.scrollingElement;
+  scrollTo(500, 500); if (scrollX || page.scrollWidth > W) out.push('the page scrolls sideways');
+  if (scrolls) { if (!scrollY) out.push('the page does not scroll'); } else if (scrollY || page.scrollHeight > H) out.push('the page scrolls');
+  const tall = page.scrollHeight; scrollTo(0, 0);
+  const cards = [...document.querySelectorAll('main:not(.hidden) > .card')].filter(seen), all = [...document.querySelectorAll('header > .pill')].filter(seen).concat(cards), win = { left: 0, top: 0, right: W, bottom: scrolls ? tall : H };
   all.forEach((a, i) => { const r = R(a); if (outside(r, win)) out.push(nm(a) + ' sticks out of the window'); if (r.width < 40 || r.height < 20) out.push(nm(a) + ' is only ' + Math.round(r.width) + ' x ' + Math.round(r.height));
     all.slice(i + 1).forEach(b => { const q = R(b); if (Math.min(r.right, q.right) - Math.max(r.left, q.left) > 1 && Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) > 1) out.push(nm(a) + ' overlaps ' + nm(b)); }); });
   cards.forEach(c => c.querySelectorAll('button[data-act]').forEach(b => { if (!seen(b)) return; const r = R(b); if (outside(r, R(c)) || r.height < 14 || r.width < 20) out.push('the ' + b.textContent.trim() + ' button in ' + c.id + ' is cut off'); }));
@@ -89,9 +93,21 @@ const longShip = () => { const f = everything(), s = f.vehicle.state, i = s.flig
   Object.assign(i, { speed: 1234, altitude: -9876, radar_altitude: 9876, heading: 359, vertical_speed_indicator: -1234.5, g_meter: { current: -12.4, max: 14.5 }, atmospheric_density: 12.34, hydrogen_fuel: 1, boost: { reserves: 1, engaged: true, output: 1 } });
   f.weapons = { settings: { staggered_fire: true }, preset_name: 'Gimballed laser repeaters', weapons: [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ name: (i < 5 ? 'GATS_BallisticGatling_S3' : i < 7 ? 'KLWE_LaserRepeater_S5' : 'TALN_Missile_S3') + '_97213356090' + i, is_powered: true, ready_to_fire: i !== 6 })), countermeasures: [{ type: 1, amount: 128 }, { type: 2, amount: 128 }] }; return long(f); };
 const longFoot = () => { const f = foot(); f.perf = { ...f.perf }; f.actor.environment = {}; return long(f); };
+// #228 (owner): on a phone All-in-one scrolls, so nothing in it has to be smaller than 12; tablets and the split screens stay one screen
+const small = sel => [...document.querySelectorAll(sel)].flatMap(card => { const out = [], walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) { const e = n.parentElement, s = getComputedStyle(e), size = parseFloat(s.fontSize), says = n.textContent.trim();
+    if (says && !e.closest('svg') && s.visibility !== 'hidden' && e.getClientRects().length && size && size < 11.9) out.push((card.id || e.closest('[id]').id) + ' "' + says.slice(0, 30) + '" is ' + size.toFixed(1) + ' px'); }
+  return out; });
+test('all-in-one on a phone: it scrolls and no text is smaller than 12', async (p, m, t) => {
+  await open(p, m, '');
+  for (const [w, h] of [[390, 844], [360, 740], [844, 390]]) { await p.size(w, h); for (const [kind, frame] of [['in a ship', ship], ['with long names', longShip], ['on foot', foot], ['on foot, long names', longFoot]]) {
+    await show(p, m, frame()); const at = w + 'x' + h + ' ' + kind;
+    t.eq(await p.run(fitProblems), [], at); t.eq(await p.run(textProblems, CARDS + ', ' + TOP), [], at); t.eq(await p.run(small, CARDS + ', ' + TOP), [], at + ': text under 12'); } }
+  await p.size(600, 1006); await show(p, m, ship()); t.eq(await p.run(() => document.scrollingElement.scrollHeight <= innerHeight), true, 'a 600-wide tablet stays one screen');
+});
 test('everything can be read on a phone', async (p, m, t) => {
   await p.size(390, 844); await open(p, m, '');
-  for (const [what, frame, assists] of [['a fighter', ship(), ['Coupled ON', 'ESP ON', 'G-Safe ON', 'Proximity Assist OFF']], ['a ship with everything', everything(), ['Coupled', 'ESP', 'G-Safe', 'Speed Limiter', 'Cruise Control', 'Proximity Assist', 'Stability', 'Gravity', 'Wind']]]) {
+  for (const [what, frame, assists] of [['a fighter', ship(), ['Coupled ON', 'ESP ON', 'G-Safe ON', 'Speed Limiter N/A', 'Cruise Control N/A', 'Proximity Assist OFF', 'Stability N/A', 'Gravity N/A', 'Wind N/A']], ['a ship with everything', everything(), ['Coupled', 'ESP', 'G-Safe', 'Speed Limiter', 'Cruise Control', 'Proximity Assist', 'Stability', 'Gravity', 'Wind']]]) {
     await show(p, m, frame); t.eq(await p.run(fitProblems), [], what); t.eq(await p.run(textProblems, CARDS), [], what);
     const seen = sel => p.run(sel => [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length).map(e => [...e.querySelectorAll('b, em')].filter(x => x.getClientRects().length).sort((a, b) => a.tagName < b.tagName ? -1 : 1).map(x => x.textContent).join(' ')), sel);
     t.eq((await seen('#power > div')).map(x => x.split(' ')[0]), ['Power', 'Engines', 'Weapons', 'Shields', 'Cooler', 'Radar', 'Life'], what + ': the power systems'); const l = await seen('#assists > div'); t.eq(assists[0].includes(' ') ? l : l.map(x => x.replace(/ (ON|OFF)$/, '')), assists, what + ': the flight assists it has'); }

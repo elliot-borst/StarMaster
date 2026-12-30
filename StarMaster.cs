@@ -516,8 +516,9 @@ namespace StarMaster {
         public static readonly SolidColorBrush Bg = M(), Card = M(), Card2 = M(), Line = M(), Line2 = M(), Text = M(), Dim = M(), Faint = M(),
             Accent = M(), Accent2 = M(), Ink = M(), Inset = M(),
             Bone = M(), Mauve = M(),                       // logo ring + brackets
-            TitleBg = M(), IconBg = M(), Hover = M(), Knob = M();   // title bar, card icon tiles, dropdown hover, toggle/slider knobs
+            TitleBg = M(), IconBg = M(), Hover = M(), Pressed = M(), Knob = M();   // title bar, card icon tiles, hover and pressed (design guide #222), toggle/slider knobs
         static readonly LinearGradientBrush grad = new LinearGradientBrush(Colors.White, Colors.White, 0);
+        public static readonly LinearGradientBrush GradHover = new LinearGradientBrush(Colors.White, Colors.White, 0), GradPressed = new LinearGradientBrush(Colors.White, Colors.White, 0);   // the gradient lightened by 14 % and 28 % (design guide)
         public static readonly LinearGradientBrush WinBg = new LinearGradientBrush(Colors.Black, Colors.Black, 90);
         public static readonly LinearGradientBrush LogoGrad = new LinearGradientBrush(Colors.White, Colors.White, new Point(0, 0), new Point(1, 1));
         public static LinearGradientBrush AccentGrad() { return grad; }   // shared, so buttons/toggles follow the theme too
@@ -543,10 +544,70 @@ namespace StarMaster {
             Bg.Color = bg; Card.Color = C(t.Card); Card2.Color = card2; Line.Color = C(t.Line); Line2.Color = C(t.Line2);
             Text.Color = text; Dim.Color = dim; Faint.Color = faint; Accent.Color = accent; Accent2.Color = C(t.Accent2); Ink.Color = C(t.Ink); Inset.Color = C(t.Inset);
             Bone.Color = text; Mauve.Color = Mix(dim, faint, 0.45); Knob.Color = text;
-            TitleBg.Color = Mix(bg, Colors.Black, 0.3); IconBg.Color = Mix(card2, accent, 0.08); Hover.Color = Mix(card2, accent, 0.13);
+            TitleBg.Color = Mix(bg, Colors.Black, 0.3); IconBg.Color = Mix(card2, accent, 0.08); Hover.Color = Mix(card2, accent, 0.13); Pressed.Color = Mix(card2, accent, 0.06);   // in Aurora these are the guide's #24304E and #1D263F
             grad.GradientStops[0].Color = C(t.GradA); grad.GradientStops[1].Color = C(t.GradB);
+            GradHover.GradientStops[0].Color = Mix(C(t.GradA), Colors.White, 0.14); GradHover.GradientStops[1].Color = Mix(C(t.GradB), Colors.White, 0.14);
+            GradPressed.GradientStops[0].Color = Mix(C(t.GradA), Colors.White, 0.28); GradPressed.GradientStops[1].Color = Mix(C(t.GradB), Colors.White, 0.28);
             LogoGrad.GradientStops[0].Color = C(t.LogoA ?? t.GradA); LogoGrad.GradientStops[1].Color = C(t.LogoB ?? t.GradB);
             WinBg.GradientStops[0].Color = Mix(bg, C(t.Card), 0.45); WinBg.GradientStops[1].Color = Mix(bg, Colors.Black, 0.15);
+        }
+
+        // #222, the design guide's hover and press: they change at once. A raised button takes Hover and Pressed, a gradient
+        // button the lightened gradients; any other background (a red Stop button, a plain row) is left alone.
+        static Brush HoverOf(Brush rest) { return rest == Card2 ? (Brush)Hover : rest == grad ? GradHover : null; }
+        static Brush PressOf(Brush rest) { return rest == Card2 ? (Brush)Pressed : rest == grad ? GradPressed : null; }
+        static bool Ours(Brush b) { return b == Hover || b == Pressed || b == GradHover || b == GradPressed; }
+        public static void HoverPress(Border b) {
+            Brush[] rest = { null };
+            Action enter = delegate { if (Ours(b.Background)) return; Brush h = HoverOf(b.Background); if (h != null) { rest[0] = b.Background; b.Background = h; } };
+            b.MouseEnter += delegate { enter(); };
+            b.MouseLeave += delegate { if (rest[0] != null && Ours(b.Background)) b.Background = rest[0]; rest[0] = null; };
+            b.PreviewMouseLeftButtonDown += delegate { Brush r = rest[0] ?? b.Background; Brush p = PressOf(r); if (p != null) { rest[0] = r; b.Background = p; } };
+            b.PreviewMouseLeftButtonUp += delegate { if (rest[0] != null && Ours(b.Background)) b.Background = HoverOf(rest[0]); };
+            // a click may give the button a new background (on/off buttons): show that one hovered once the click is done
+            b.MouseLeftButtonUp += delegate { b.Dispatcher.BeginInvoke(new Action(delegate { if (b.IsMouseOver) enter(); })); };
+        }
+        // A row that is plain until hovered: Hover under the mouse, Pressed while held.
+        public static void RowHoverPress(Border r) {
+            r.MouseEnter += delegate { r.Background = Hover; };
+            r.MouseLeave += delegate { r.Background = Brushes.Transparent; };
+            r.PreviewMouseLeftButtonDown += delegate { r.Background = Pressed; };
+            r.PreviewMouseLeftButtonUp += delegate { if (r.IsMouseOver) r.Background = Hover; };
+        }
+        // The soft shadow under menus, drop-down lists and tooltips (design guide): 4 down, 16 blur, black at 22 %.
+        public static System.Windows.Media.Effects.DropShadowEffect MenuShadow() {
+            return new System.Windows.Media.Effects.DropShadowEffect { Color = Colors.Black, Opacity = 0.22, BlurRadius = 16, ShadowDepth = 4, Direction = 270 };
+        }
+        // Tooltips (design guide): radius 4, the raised colour, the strong line, the menu shadow, text 12.
+        public static Style ToolTipStyle() {
+            FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
+            border.SetValue(Border.BackgroundProperty, Card2);
+            border.SetValue(Border.BorderBrushProperty, Line2);
+            border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
+            border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
+            border.SetValue(Border.PaddingProperty, new Thickness(8, 4, 8, 5));
+            border.SetValue(FrameworkElement.MarginProperty, new Thickness(12, 4, 12, 20));
+            border.SetValue(UIElement.EffectProperty, MenuShadow());
+            border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
+            Style style = new Style(typeof(ToolTip));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, Text));
+            style.Setters.Add(new Setter(Control.FontSizeProperty, 12.0));
+            style.Setters.Add(new Setter(Control.FontFamilyProperty, Font));
+            style.Setters.Add(new Setter(ToolTip.HasDropShadowProperty, false));
+            style.Setters.Add(new Setter(Control.OverridesDefaultStyleProperty, true));
+            style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(ToolTip)) { VisualTree = border }));
+            return style;
+        }
+        // Something appears (design guide): it fades in over 167 ms and a menu also slides into place over 200 ms. Not when
+        // Windows animations are off.
+        public static void Appear(FrameworkElement e, bool slide) {
+            if (!SystemParameters.ClientAreaAnimation) return;
+            System.Windows.Media.Animation.CubicEase ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
+            e.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(167)) { EasingFunction = ease });
+            if (!slide) return;
+            TranslateTransform move = e.RenderTransform as TranslateTransform ?? new TranslateTransform();
+            e.RenderTransform = move;
+            move.BeginAnimation(TranslateTransform.YProperty, new System.Windows.Media.Animation.DoubleAnimation(-6, 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
         }
     }
 
@@ -862,9 +923,10 @@ namespace StarMaster {
             TextBlock g = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Border b = new Border { Width = 46, Height = TitleBarH, Background = Brushes.Transparent, Child = g };
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(b, true);   // clickable inside the caption area
-            Brush hover = close ? Ui.B("#c42b1c") : Ui.Card2;
+            Brush hover = close ? Ui.B("#c42b1c") : Ui.Hover, pressed = close ? Ui.B("#a32416") : Ui.Pressed;   // #222: the guide's hover and pressed; Close is solid red
             b.MouseEnter += delegate { b.Background = hover; g.Foreground = close ? Brushes.White : Ui.Text; };
             b.MouseLeave += delegate { b.Background = Brushes.Transparent; g.Foreground = Ui.Dim; };
+            b.PreviewMouseLeftButtonDown += delegate { b.Background = pressed; };
             b.MouseLeftButtonUp += delegate { click(); };
             return b;
         }
@@ -2048,7 +2110,7 @@ namespace StarMaster {
                 t.Children.Add(new TextBlock { Text = original, Foreground = Ui.Text, FontSize = 11.5 });
                 t.Children.Add(new TextBlock { Text = e.Key, Foreground = Ui.Faint, FontSize = 9.5, FontFamily = Ui.Mono });
                 d.Children.Add(t); r.Child = d;
-                r.MouseEnter += delegate { r.Background = Ui.Card2; }; r.MouseLeave += delegate { r.Background = Brushes.Transparent; };
+                Ui.RowHoverPress(r);
                 r.MouseLeftButtonUp += delegate { ShowRenameForm(group, ee.Key, original, FindOverride(ee.Key)); };
                 list.Children.Add(r);
                 rows.Add(new KeyValuePair<Border, string>(r, (original + " " + e.Key).ToLowerInvariant()));
@@ -2258,6 +2320,7 @@ namespace StarMaster {
             Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(13, 10, 13, 10), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (bg == Ui.Card2) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
             if (onClick != null) b.MouseLeftButtonUp += delegate { onClick(); };
+            Ui.HoverPress(b);
             return b;
         }
         Border Toggle(bool on, Action<bool> changed) { Action<bool> ignore; return Toggle(on, changed, out ignore); }
@@ -2460,7 +2523,10 @@ namespace StarMaster {
             label = new TextBlock { Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);
             Child = dp;
             list = new StackPanel();
-            popup = new Popup { PlacementTarget = this, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, Child = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = list, MinWidth = minW } };
+            // #222: the guide's drop-down list - radius 8, raised, strong line, the menu shadow (the margin leaves it room), fades and slides in
+            Border menu = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = list, MinWidth = minW, Margin = new Thickness(16, 4, 16, 24), Effect = Ui.MenuShadow() };
+            popup = new Popup { PlacementTarget = this, Placement = PlacementMode.Bottom, HorizontalOffset = -16, StaysOpen = false, AllowsTransparency = true, Child = menu };
+            popup.Opened += delegate { Ui.Appear(menu, true); };
             SetItems(items, initial);
             MouseLeftButtonUp += delegate { if (list.Children.Count > 0) popup.IsOpen = !popup.IsOpen; };
         }
@@ -2473,8 +2539,7 @@ namespace StarMaster {
             foreach (string it in items) {
                 string cur = it;
                 Border row = new Border { Padding = new Thickness(12, 8, 12, 8), Cursor = Cursors.Hand, Child = new TextBlock { Text = cur, Foreground = Ui.Text, FontSize = 11 } };
-                row.MouseEnter += delegate { row.Background = Ui.Hover; };
-                row.MouseLeave += delegate { row.Background = Brushes.Transparent; };
+                Ui.RowHoverPress(row);
                 row.MouseLeftButtonUp += delegate { Value = cur; label.Text = cur; popup.IsOpen = false; if (OnChange != null) OnChange(cur); };
                 list.Children.Add(row);
             }
@@ -2729,6 +2794,7 @@ namespace StarMaster {
                 try { foreach (string f in Directory.GetFiles(Path.GetTempPath(), "StarMaster-Setup-*.exe")) { try { File.Delete(f); } catch { } } } catch { }   // where v228 and older put them
             }
             System.Windows.Application app = new System.Windows.Application();
+            app.Resources[typeof(ToolTip)] = Ui.ToolTipStyle();   // #222: every tooltip takes the guide's look
             try { app.Run(new MainWindow()); } finally { AutoRun.Set(false); }   // never leave W held down
             GC.KeepAlive(mtx);
         }

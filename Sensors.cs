@@ -5,7 +5,7 @@ namespace StarMaster {
     // ===== CPU temperature + package watts via LibreHardwareMonitor (v93; in the sensor service since v229) =====
     // LibreHardwareMonitorLib 0.9.6 (MPL-2.0, vendored in lib\ - no NuGet at build time) reads the CPU through the
     // PawnIO kernel driver, so it only returns real values with admin rights AND PawnIO installed;
-    // otherwise its sensors read 0, which we treat as "no reading" (-1 -> "--" on the overlay).
+    // otherwise its sensors read 0, which we treat as "no reading" (-1 -> "—" on the overlay).
     // CPU only: GPU/RAM/VRAM/CPU% keep their driver-free sources (NVML / Windows), and IsMemoryEnabled would add
     // ~5 s of SMBus probing of the RAM sticks' SPD chips for numbers we don't show.
     // status flags in an LHM-free class: touching CpuSensors needs LibreHardwareMonitorLib.dll loaded

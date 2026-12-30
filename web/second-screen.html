@@ -162,6 +162,8 @@ body.dark #smPill, body.dark #connPill { min-width: 11.5rem; justify-content: ce
 /* #222: hover and press at once, in the theme's colours (the app's Hover and Pressed: the raised colour with 13 % and 6 % of the accent) */
 @media (hover: hover) { .controls button:hover { background: color-mix(in srgb, var(--accent) 13%, var(--card2)); } .controls button:hover em { color: var(--dim); } }
 .controls button:active { background: color-mix(in srgb, var(--accent) 6%, var(--card2)); }
+/* #223: keyboard focus (design guide): a 2 px ring in the accent, 2 outside, only for the keyboard */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .controls button:active em { color: var(--dim); }
 /* v142 (owner): each button = icon + name, light + state word under it (centred, like the Power / Status tiles), keycap at the bottom */
 .controls button { display: grid; grid-template-columns: auto minmax(0, auto); justify-content: center; align-content: center; justify-items: center; align-items: center; column-gap: .35rem; row-gap: .2rem; text-align: center; padding: .25rem .4rem; min-width: 0; overflow: hidden; }

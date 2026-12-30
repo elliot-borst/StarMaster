@@ -188,6 +188,7 @@ namespace StarMaster {
             }, VoiceColumns.Slider);
             sl.Width = double.NaN; sl.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(sl, 3);
             TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = 12, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when it is off)" };
+            Ui.Keyboard(test);
             test.MouseLeftButtonUp += delegate { if (VoiceHost.Audio != null) VoiceHost.Audio.Test(a); };
             Grid.SetColumn(test, 5);
             Action sync = delegate {

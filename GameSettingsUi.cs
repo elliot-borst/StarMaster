@@ -47,6 +47,7 @@ namespace StarMaster {
         Border ScreenTab(string text, Action onClick) {
             Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
                 Child = new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } };
+            Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { onClick(); };
             return b;
         }
@@ -845,6 +846,7 @@ namespace StarMaster {
             Border bw = new Border { MinWidth = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.Accent, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(8, 0, 0, 0), Child = badge, Visibility = Visibility.Collapsed };
             r.Children.Add(bw);
             Border b = new Border { Height = 36, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = r };
+            Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { SelectTab(name); };
             gsSubBtn[name] = b; gsSubBadge[name] = badge;
             return b;
@@ -893,6 +895,7 @@ namespace StarMaster {
                 int lvl = i < 5 ? i + 1 : 0;
                 Border o = SegOpt(names[i]);
                 // a preset caps each setting at the highest level the game offers for it (Shader Quality tops out at Very High)
+                if (lvl > 0) Ui.Keyboard(o);
                 if (lvl > 0) o.MouseLeftButtonUp += delegate {
                     foreach (GsSetting s in GameSettings.Catalog()) if (s.Quality) gsCur[s.Key] = GameSettings.PresetValue(s, lvl);
                     gsCur["SysSpec"] = lvl.ToString(); GsRender();
@@ -941,10 +944,11 @@ namespace StarMaster {
                     string v = s.Values[i];
                     Border o = SegOpt(s.Labels[i]);
                     if (v == null) {   // a level the game doesn't offer for this setting: keep the slot, struck through, not clickable
-                        TextBlock t = (TextBlock)o.Child; t.TextDecorations = TextDecorations.Strikethrough; t.Foreground = Ui.Faint; o.Opacity = 0.45; o.Cursor = Cursors.Arrow;
+                        TextBlock t = (TextBlock)o.Child; t.TextDecorations = TextDecorations.Strikethrough; t.Foreground = Ui.Faint; o.Opacity = 0.4; o.Cursor = Cursors.Arrow;
                         o.ToolTip = "The game has no " + s.Labels[i] + " option for " + s.Label;
                     } else {
                         o.ToolTip = s.Default == v ? "game default (no line in the file)" : "value " + v;
+                        Ui.Keyboard(o);
                         o.MouseLeftButtonUp += delegate { gsCur[s.Key] = v; GsRender(); };
                     }
                     opts.Add(o); sp.Children.Add(o);

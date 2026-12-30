@@ -567,8 +567,38 @@ namespace StarMaster {
             // a click may give the button a new background (on/off buttons): show that one hovered once the click is done
             b.MouseLeftButtonUp += delegate { b.Dispatcher.BeginInvoke(new Action(delegate { if (b.IsMouseOver) enter(); })); };
         }
+        // #223, keyboard (design guide): Tab reaches it, Enter or Space clicks it (sent as the same mouse-up a click makes),
+        // the focus ring shows only for the keyboard, and while disabled it is at 40 % and out of the Tab order.
+        public static void Keyboard(FrameworkElement e) {
+            Border b = e as Border;
+            e.Focusable = true;
+            e.FocusVisualStyle = FocusRing(b != null ? b.CornerRadius.TopLeft : 4);
+            e.KeyDown += delegate (object o, KeyEventArgs k) {
+                if ((k.Key != Key.Enter && k.Key != Key.Space) || !e.IsEnabled || k.OriginalSource != e) return;
+                k.Handled = true;
+                e.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, Environment.TickCount, MouseButton.Left) { RoutedEvent = Mouse.MouseUpEvent });
+            };
+            e.IsEnabledChanged += delegate { e.Opacity = e.IsEnabled ? 1.0 : 0.4; };
+        }
+        static readonly Dictionary<double, Style> focusRings = new Dictionary<double, Style>();
+        // The focus ring (design guide): 2 px in the accent, 2 outside the control, following its corners.
+        public static Style FocusRing(double radius) {
+            Style cached; if (focusRings.TryGetValue(radius, out cached)) return cached;
+            FrameworkElementFactory ring = new FrameworkElementFactory(typeof(Border));
+            ring.SetValue(FrameworkElement.MarginProperty, new Thickness(-4));
+            ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+            ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(radius + 4));
+            // bound, not set: a sealed style freezes the brushes set in it, and ApplyTheme recolours Accent in place
+            ring.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding { Source = Accent });
+            Style style = new Style(typeof(Control));
+            style.Setters.Add(new Setter(Control.TemplateProperty, new ControlTemplate(typeof(Control)) { VisualTree = ring }));
+            style.Seal();
+            focusRings[radius] = style;
+            return style;
+        }
         // A row that is plain until hovered: Hover under the mouse, Pressed while held.
         public static void RowHoverPress(Border r) {
+            Keyboard(r);
             r.MouseEnter += delegate { r.Background = Hover; };
             r.MouseLeave += delegate { r.Background = Brushes.Transparent; };
             r.PreviewMouseLeftButtonDown += delegate { r.Background = Pressed; };
@@ -984,6 +1014,7 @@ namespace StarMaster {
             updateNotice.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
             updateNoticeText = new TextBlock { Text = "", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480 };
             updateNotice.Children.Add(updateNoticeText);
+            Ui.Keyboard(updateNotice);
             updateNotice.MouseLeftButtonUp += delegate { if (portableUpdate != null) OpenPage(portableUpdate); };
             DockPanel.SetDock(updateNotice, Dock.Right); d.Children.Add(updateNotice);
             StyleScreenTabs("Dashboard");
@@ -1085,6 +1116,7 @@ namespace StarMaster {
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel); btns.Children.Add(Sp(10));
             Border save = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, null); save.Padding = new Thickness(20, 8, 20, 8);
+            Ui.Keyboard(save);
             save.MouseLeftButtonUp += delegate {
                 string k = key.Text.Trim();
                 if (Vk.Map(k) == 0) { err.Text = "Key '" + k + "' not recognized. Use A-Z, 0-9, F1-F12, Space, Enter, Tab, Esc, [ or ]."; err.Visibility = Visibility.Visible; return; }
@@ -1364,6 +1396,7 @@ namespace StarMaster {
                 TextBlock nm = new TextBlock { Text = swNames[si], FontSize = 9, Foreground = selNow ? Ui.Accent : Ui.Faint, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) };
                 cell.Children.Add(sw); cell.Children.Add(nm);
                 swBorders.Add(sw); swLabels.Add(nm);
+                Ui.Keyboard(cell);
                 cell.MouseLeftButtonUp += delegate {
                     monOvColor = h; SetOverlayStyle();
                     foreach (Border b in swBorders) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
@@ -1678,6 +1711,7 @@ namespace StarMaster {
             StackPanel kaBadge = StatusBadge(out statusDot, out statusText, "Stopped", Ui.Dim); statusDot.Background = Ui.Faint; kaBadge.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(kaBadge, Dock.Right); head.Children.Add(kaBadge);
             cmdPanel = new StackPanel(); body.Children.Add(cmdPanel); RefreshCommands();
             Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
+            Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { AddKey(); }; body.Children.Add(add);
             body.Children.Add(AutoRunRow());
             // safety switch: covers the timed keys and auto run
@@ -1722,6 +1756,7 @@ namespace StarMaster {
             StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
             left.Children.Add(new TextBlock { Text = c.Label, Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold });
             left.Children.Add(new TextBlock { Text = Combo(c) + " · every " + c.Interval + "s", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono });
+            Ui.Keyboard(left);
             left.MouseLeftButtonUp += delegate { EditKey(cc); };
             DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
             StackPanel right = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
@@ -1731,6 +1766,7 @@ namespace StarMaster {
                 right.Children.Add(new TextBlock { Text = "🔒", Foreground = Ui.Faint, FontSize = 10.5, Width = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Built-in keystroke (can't be removed)" });
             } else {
                 Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                Ui.Keyboard(del);
                 del.MouseLeftButtonUp += delegate { commands.Remove(cc); RefreshCommands(); }; right.Children.Add(del);
             }
             DockPanel.SetDock(right, Dock.Right); d.Children.Add(right);
@@ -1779,6 +1815,7 @@ namespace StarMaster {
             bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
             Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = 9.5 } };
+            Ui.Keyboard(openFld);
             openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); OpenLink(BackupOps.BackupsRoot); } catch { } };
             DockPanel.SetDock(openFld, Dock.Right); rb.Children.Add(openFld); body.Children.Add(rb);
             bkChips = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; body.Children.Add(bkChips);
@@ -1918,6 +1955,7 @@ namespace StarMaster {
             ovrPanel = new StackPanel();
             ScrollViewer sv = DarkScroll(ovrPanel); Grid.SetRow(sv, 2); g.Children.Add(sv);
             Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
+            Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { ShowOverrideGroups(); };
             Grid.SetRow(add, 3); g.Children.Add(add);
             card.Child = g;
@@ -1972,6 +2010,7 @@ namespace StarMaster {
             Border row = new Border { Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(11, 5, 9, 5), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
             DockPanel d = new DockPanel();
             Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove - puts the original name back", Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            Ui.Keyboard(del);
             del.MouseLeftButtonUp += delegate { RemoveOverride(oo); };
             DockPanel.SetDock(del, Dock.Right); d.Children.Add(del);
             Border grp = new Border { CornerRadius = new CornerRadius(6), Background = Ui.Card2, Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(8, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = o.Group, Foreground = Ui.Faint, FontSize = 9.5 } };
@@ -1981,6 +2020,7 @@ namespace StarMaster {
             TextBlock orig = new TextBlock { FontSize = 10, Foreground = Ui.Faint, TextTrimming = TextTrimming.CharacterEllipsis };
             orig.Inlines.Add(new Run("original  ")); orig.Inlines.Add(new Run(o.Original) { Foreground = Ui.Dim });
             left.Children.Add(orig);
+            Ui.Keyboard(left);
             left.MouseLeftButtonUp += delegate { ShowRenameForm(oo.Group, oo.Key, oo.Original, oo); };
             d.Children.Add(left);
             row.Child = d; return row;
@@ -2063,6 +2103,7 @@ namespace StarMaster {
                 t.Children.Add(new TextBlock { Text = gg == "Ships" ? "Ship and vehicle names (fleet manager, hangars, HUD)" : "", Foreground = Ui.Faint, FontSize = 10 });
                 d.Children.Add(t); b.Child = d;
                 b.MouseEnter += delegate { b.BorderBrush = Ui.Accent; }; b.MouseLeave += delegate { b.BorderBrush = Ui.Line2; };
+                Ui.Keyboard(b);
                 b.MouseLeftButtonUp += delegate { ShowGroupList(gg); };
                 s.Children.Add(b);
             }
@@ -2319,6 +2360,7 @@ namespace StarMaster {
             TextBlock tb = new TextBlock { Text = text, Foreground = fg, FontSize = 11.5, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
             Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(13, 10, 13, 10), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (bg == Ui.Card2) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
+            Ui.Keyboard(b);
             if (onClick != null) b.MouseLeftButtonUp += delegate { onClick(); };
             Ui.HoverPress(b);
             return b;
@@ -2335,6 +2377,7 @@ namespace StarMaster {
                 knob.HorizontalAlignment = v ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             };
             apply(on);
+            Ui.Keyboard(track);
             track.MouseLeftButtonUp += delegate { apply(!st[0]); if (changed != null) changed(st[0]); };
             setState = apply;
             return track;
@@ -2528,7 +2571,11 @@ namespace StarMaster {
             popup = new Popup { PlacementTarget = this, Placement = PlacementMode.Bottom, HorizontalOffset = -16, StaysOpen = false, AllowsTransparency = true, Child = menu };
             popup.Opened += delegate { Ui.Appear(menu, true); };
             SetItems(items, initial);
+            Ui.Keyboard(this);
             MouseLeftButtonUp += delegate { if (list.Children.Count > 0) popup.IsOpen = !popup.IsOpen; };
+            // #223: opened from the keyboard, focus goes to the current choice; Esc closes the list and focus comes back here
+            popup.Opened += delegate { if (IsKeyboardFocused) Dispatcher.BeginInvoke(new Action(delegate { foreach (UIElement c in list.Children) { Border rb = c as Border; if (rb != null && rb.Tag as string == Value) { rb.Focus(); break; } } })); };
+            popup.PreviewKeyDown += delegate (object o, KeyEventArgs k) { if (k.Key == Key.Escape) { k.Handled = true; popup.IsOpen = false; Focus(); } };
         }
         public void SetItems(string[] items, string initial) {
             list.Children.Clear();
@@ -2539,8 +2586,9 @@ namespace StarMaster {
             foreach (string it in items) {
                 string cur = it;
                 Border row = new Border { Padding = new Thickness(12, 8, 12, 8), Cursor = Cursors.Hand, Child = new TextBlock { Text = cur, Foreground = Ui.Text, FontSize = 11 } };
+                row.Tag = cur;
                 Ui.RowHoverPress(row);
-                row.MouseLeftButtonUp += delegate { Value = cur; label.Text = cur; popup.IsOpen = false; if (OnChange != null) OnChange(cur); };
+                row.MouseLeftButtonUp += delegate { bool kb = row.IsKeyboardFocused; Value = cur; label.Text = cur; popup.IsOpen = false; if (kb) Focus(); if (OnChange != null) OnChange(cur); };
                 list.Children.Add(row);
             }
             label.Text = Value;

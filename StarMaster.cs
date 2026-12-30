@@ -449,7 +449,7 @@ namespace StarMaster {
         static bool running; static int fps, targetPid, lastTick; static bool gotFrames;
         public static string TargetName = "";   // exe the FPS belongs to (e.g. "HaloCampaignEvolved.exe")
         public static bool Running { get { return running; } }
-        // v75: an old number is never shown. No news from the service for 3 s, or nothing presenting any more -> 0, drawn as "--"
+        // v75: an old number is never shown. No news from the service for 3 s, or nothing presenting any more -> 0, drawn as "—"
         public static bool GotFrames { get { return running && gotFrames && unchecked(Environment.TickCount - lastTick) <= SensorClient.StaleMs; } }
         public static int Fps { get { return GotFrames ? fps : 0; } }
         public static void Start() { running = true; }
@@ -1149,7 +1149,7 @@ namespace StarMaster {
         }
         // ---------- Windows card (v196): the page file, split out of the Shader Cache card ----------
         FrameworkElement WindowsCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\u229e", "Windows page file", "--");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\u229e", "Windows page file", "—");
             head.Margin = new Thickness(0);
             // the page file reading is the card subtitle; dropdown + Set sit on the right of the header row
             pageFileTxt = (TextBlock)((StackPanel)head.Children[1]).Children[1];
@@ -1423,7 +1423,7 @@ namespace StarMaster {
                 StatTile st = new StatTile();
                 StackPanel inner = new StackPanel();
                 DockPanel top = new DockPanel();
-                st.Val = new TextBlock { Text = "--", Foreground = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
+                st.Val = new TextBlock { Text = "—", Foreground = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
                 DockPanel.SetDock(st.Val, Dock.Right); top.Children.Add(st.Val);
                 top.Children.Add(new TextBlock { Text = StatNames[i], Foreground = Ui.Dim, FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
                 inner.Children.Add(top);
@@ -1497,26 +1497,26 @@ namespace StarMaster {
         }
         void UpdateStats(SysMon.Sample smp, int cpuWattsLhm) {
             int fs; string fsub, ftip; bool fset; FpsStatus(out fs, out fsub, out ftip, out fset);
-            SetStat(0, !monFpsOn ? "off" : FpsMon.GotFrames && FpsMon.Fps > 0 ? FpsMon.Fps.ToString() : "--", fsub, fs, ftip, fset);
+            SetStat(0, !monFpsOn ? "off" : FpsMon.GotFrames && FpsMon.Fps > 0 ? FpsMon.Fps.ToString() : "—", fsub, fs, ftip, fset);
             int ss; string ssub, stip; bool sset; SensorStatus(out ss, out ssub, out stip, out sset);
             bool cpuOk = smp.CpuTotal >= 0;
-            SetStat(1, cpuOk ? (int)(smp.CpuTotal + 0.5) + "%" : "--", "Windows", cpuOk ? 1 : 0);
+            SetStat(1, cpuOk ? (int)(smp.CpuTotal + 0.5) + "%" : "—", "Windows", cpuOk ? 1 : 0);
             SetStat(2, smp.GpuOk ? smp.GpuPct + "%" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
-            if (screenOn && SecondScreen.NeedsSetup && !sset && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "screen setup - click", 2, "The second screen needs the one-time setup again: Windows doesn't let StarMaster use port " + SecondScreen.Port + " yet.\n" + SetupTip, true);
-            else if (ss == 1 && SensorLink.Outdated && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "--", "update - click", 2, "StarMaster's sensor service has a newer version.\n" + SetupTip, true);
+            if (screenOn && SecondScreen.NeedsSetup && !sset && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "—", "screen setup - click", 2, "The second screen needs the one-time setup again: Windows doesn't let StarMaster use port " + SecondScreen.Port + " yet.\n" + SetupTip, true);
+            else if (ss == 1 && SensorLink.Outdated && !sensorSetupBusy && RunningFromInstallDir()) SetStat(3, smp.CpuTempC >= 0 ? smp.CpuTempC + "°C" : "—", "update - click", 2, "StarMaster's sensor service has a newer version.\n" + SetupTip, true);
             else if (smp.CpuTempC >= 0) SetStat(3, smp.CpuTempC + "°C", SenSrc, 1);
-            else if (ss == 1) SetStat(3, "--", "no sensor found", 0, "LibreHardwareMonitor doesn't recognise this CPU's temperature sensor yet.", false);
-            else SetStat(3, "--", ssub, ss, stip, sset);
+            else if (ss == 1) SetStat(3, "—", "no sensor found", 0, "LibreHardwareMonitor doesn't recognise this CPU's temperature sensor yet.", false);
+            else SetStat(3, "—", ssub, ss, stip, sset);
             bool gt = smp.GpuOk && smp.GpuTempC > 0;
             SetStat(4, gt ? smp.GpuTempC + "°C" : "n/a", "NVIDIA driver", gt ? 1 : 0);
             bool ram = smp.RamTotalGB > 0;
-            SetStat(5, ram ? smp.RamUsedGB.ToString("0.0") + "/" + smp.RamTotalGB.ToString("0") + "GB" : "--", "Windows", ram ? 1 : 0);
+            SetStat(5, ram ? smp.RamUsedGB.ToString("0.0") + "/" + smp.RamTotalGB.ToString("0") + "GB" : "—", "Windows", ram ? 1 : 0);
             SetStat(6, smp.GpuOk ? smp.VramUsedGB.ToString("0.0") + "/" + smp.VramTotalGB.ToString("0") + "GB" : "n/a", "NVIDIA driver", smp.GpuOk ? 1 : 0);
             // CPU watts: the sensor service's when it reads, else Windows' RAPL counter
             if (cpuWattsLhm >= 0) SetStat(7, cpuWattsLhm + "W", SenSrc, 1);
             else if (smp.CpuPowerW >= 0) SetStat(7, smp.CpuPowerW + "W", "Windows", 1, "From Windows' Energy Meter counter (LibreHardwareMonitor isn't reading: " + (ss == 1 ? "no package sensor" : ssub) + ").", false);
-            else if (ss == 1) SetStat(7, "--", "no sensor found", 0, "Neither LibreHardwareMonitor nor Windows reports this CPU's package power.", false);
-            else SetStat(7, "--", ssub, ss, stip, sset);
+            else if (ss == 1) SetStat(7, "—", "no sensor found", 0, "Neither LibreHardwareMonitor nor Windows reports this CPU's package power.", false);
+            else SetStat(7, "—", ssub, ss, stip, sset);
             bool gw = smp.GpuOk && smp.GpuPowerW >= 0;
             SetStat(8, gw ? smp.GpuPowerW + "W" : "n/a", "NVIDIA driver", gw ? 1 : 0);
         }
@@ -1673,7 +1673,7 @@ namespace StarMaster {
             smp.Fps = monFpsOn ? FpsMon.Fps : -1;
             smp.CpuBrand = smp.CpuName; smp.GpuBrand = smp.GpuName;
             if (monNameOvr) { if (!string.IsNullOrEmpty(monCpuName)) smp.CpuName = monCpuName; if (!string.IsNullOrEmpty(monGpuName)) smp.GpuName = monGpuName; smp.CpuNameColor = monCpuNameCol; smp.GpuNameColor = monGpuNameCol; }
-            // CPU temperature (+ package watts) from the sensor service; -1 = no reading, drawn as "--". Watts fall back to Windows' RAPL counter.
+            // CPU temperature (+ package watts) from the sensor service; -1 = no reading, drawn as "—". Watts fall back to Windows' RAPL counter.
             int w = sen == null ? -1 : sen.Watts;
             smp.CpuTempC = sen == null ? -1 : sen.TempC;
             if (w >= 0) smp.CpuPowerW = w;
@@ -2681,7 +2681,7 @@ namespace StarMaster {
         }
         public void SetColors(bool v) { colors = v; }
         public void Update(SysMon.Sample s) {
-            if (s.Fps >= 0) { fpsCell.Text = (s.Fps > 0 ? s.Fps.ToString() : "--"); fpsCell.Visibility = Visibility.Visible; } else fpsCell.Visibility = Visibility.Collapsed;
+            if (s.Fps >= 0) { fpsCell.Text = (s.Fps > 0 ? s.Fps.ToString() : "—"); fpsCell.Visibility = Visibility.Visible; } else fpsCell.Visibility = Visibility.Collapsed;
             Set(cpuC, CleanName(s.CpuName), NameBrush(s.CpuBrand ?? s.CpuName, s.CpuNameColor), (int)(s.CpuTotal + 0.5), s.CpuTempC, s.RamUsedGB, s.RamTotalGB, s.RamPct, s.CpuPowerW, colors);
             if (s.GpuOk) Set(gpuC, CleanName(s.GpuName), NameBrush(s.GpuBrand ?? s.GpuName, s.GpuNameColor), s.GpuPct, s.GpuTempC, s.VramUsedGB, s.VramTotalGB, s.VramPct, s.GpuPowerW, colors);
             else Set(gpuC, CleanName(s.GpuName), NameBrush(s.GpuBrand ?? s.GpuName, s.GpuNameColor), -1, -1, 0, 0, -1, -1, colors);

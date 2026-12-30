@@ -164,7 +164,7 @@ test('drug level', async (p, m, t) => {
   t.eq(await card({ intoxication_level: 1 }), ['Mild', 1, false], 'one step');
   t.eq(await card({ intoxication_level: 2 }), ['Intoxicated', 2, false], 'two steps');
   t.eq(await card({ intoxication_level: 3 }), ['Overdosed', 3, true], 'an overdose flashes');
-  const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '--', 'no player data');
+  const off = foot(); delete off.actor; await show(p, m, off); t.eq(await text(p, 'fDrug'), '—', 'no player data');
 });
 
 test('flashing is smooth and never starts over', async (p, m, t) => {
@@ -199,7 +199,7 @@ test('offline is black', async (p, m, t) => {
 
 test('reconnects by itself', async (p, m, t) => {
   await open(p, m, 'left'); const before = m.streams(); m.silent = true;   // the tablet slept: the stream stays open but nothing comes
-  await p.until('Reconnecting', () => document.getElementById('smText').textContent === 'Reconnecting'); t.ok(await p.run(() => document.body.classList.contains('dark')), 'black while there is no link'); t.eq(await text(p, 'connText'), '--', 'the game state is not known');
+  await p.until('Reconnecting', () => document.getElementById('smText').textContent === 'Reconnecting'); t.ok(await p.run(() => document.body.classList.contains('dark')), 'black while there is no link'); t.eq(await text(p, 'connText'), '—', 'the game state is not known');
   await p.until('a new stream', () => new Promise(r => setTimeout(() => r(true), 50))); t.ok(m.streams() > before, 'the page opened a new stream');
   m.silent = false; await show(p, m, ship()); t.eq([await text(p, 'smText'), await text(p, 'connText'), (await panels(p)).length], ['Connected', 'Live', 6], 'live again without a reload');
   m.silent = true; m.dropStreams(); await p.until('Reconnecting after a dropped link', () => document.getElementById('smText').textContent === 'Reconnecting'); m.silent = false; await show(p, m, ship()); t.eq(await text(p, 'smText'), 'Connected', 'and after a dropped link');
@@ -244,8 +244,8 @@ test('the power card shows the systems without a switch', async (p, m, t) => {
   const seen = () => p.run(() => [...document.querySelectorAll('#pwrInfo > div')].map(e => e.innerText.replace(/\s+/g, ' ').toUpperCase() + (e.className ? ' *' : ''))), at = async (power, state) => { await show(p, m, ship({ power, quantum_travel: state && { state } })); return seen(); };
   await open(p, m, 'left'); t.eq(await at({ coolers: true, life_support: true }, 'IDLE'), ['QUANTUM ON *', 'RADAR OFF', 'LIFE SUPPORT ON *', 'COOLERS ON *'], 'what the game leaves out is off');
   t.eq(await at({ sensors: true }, 'OFF'), ['QUANTUM OFF', 'RADAR ON *', 'LIFE SUPPORT OFF', 'COOLERS OFF'], 'the drive is off');
-  t.eq([(await at({}, 'TRAVELING'))[0], (await at({}, 'COOLDOWN'))[0], (await at({}, 'UNSPECIFIED'))[0], (await at({}, undefined))[0]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM --', 'QUANTUM --'], 'what the drive is doing');
-  t.eq(await at(undefined, undefined), ['QUANTUM --', 'RADAR --', 'LIFE SUPPORT --', 'COOLERS --'], 'nothing sent');
+  t.eq([(await at({}, 'TRAVELING'))[0], (await at({}, 'COOLDOWN'))[0], (await at({}, 'UNSPECIFIED'))[0], (await at({}, undefined))[0]], ['QUANTUM TRAVEL *', 'QUANTUM COOLDOWN *', 'QUANTUM —', 'QUANTUM —'], 'what the drive is doing');
+  t.eq(await at(undefined, undefined), ['QUANTUM —', 'RADAR —', 'LIFE SUPPORT —', 'COOLERS —'], 'nothing sent');
   const drive = async q => { await show(p, m, ship({ quantum_travel: q })); return p.run(() => document.querySelector('#nQ').textContent); };
   t.eq([await drive({ state: 'IDLE', spool_ratio: .4 }), await drive({ state: 'IDLE', spool_ratio: 1, calibration_ratio: .5 }), await drive({ state: 'ALIGNING' }), await drive({ state: 'IDLE', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'TRAVELING', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'TRAVELING' }), await drive({ state: 'COOLDOWN', spool_ratio: 1, calibration_ratio: 1 }), await drive({ state: 'IDLE' })],
     ['spooling 40%', 'calibrating 50%', 'aligning', 'ready to jump', 'in quantum', 'in quantum', 'cooling down', 'ok'], 'the Quantum row says what the drive is doing, also during the jump itself');

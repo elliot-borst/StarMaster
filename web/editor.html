@@ -12,7 +12,7 @@
 :root{--bg:#120c14;--card:#1b141d;--card2:#241b27;--line:#3a2f40;--line2:#4d4057;--text:#f6eef7;--dim:#bcaec4;--faint:#918599;--accent:#f08bd8;--accent2:#c96bd0;--ink:#1a0f1c;--inset:#0e0910;--art:var(--text);--good:#5fdc8f;--warn:#ffc857;--bad:#ff6b6b}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
-body{grid-template-columns:minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto 1fr;-webkit-text-size-adjust:100%}
+body{grid-template-columns:minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto auto 1fr;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
 button{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:6px 12px;cursor:pointer;white-space:nowrap}
 button:hover:not(:disabled){border-color:var(--accent)}
@@ -113,15 +113,21 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
 .bind select{padding:3px 6px;font-size:13px;flex:1}
 .warn{color:var(--warn);font-size:13px;margin-top:7px}
 .big{width:100%;padding:10px;margin-top:12px}
-#ov{position:fixed;inset:0;background:rgba(0,0,0,.62);display:grid;place-items:center;z-index:20;padding:14px}
-#ov>div{background:var(--card);border:1px solid var(--line2);border-radius:16px;padding:20px;max-width:520px;width:100%;max-height:88vh;overflow:auto}
-#ov h2{margin:0 0 8px;font-size:18px}
+/* dialogs and toasts (design guide): the raised colour, the strong line and the menu shadow */
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.5);display:grid;place-items:center;z-index:20;padding:14px}
+#ov>div{background:var(--card2);border:1px solid var(--line2);border-radius:15px;padding:24px;max-width:468px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 4px 16px rgba(0,0,0,.22)}
+#ov h2{margin:0 0 8px;font-size:20px;font-weight:600}
 #ov>.wide{max-width:1560px;height:88vh;display:flex;flex-direction:column}#ov .three{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
 .three section{display:flex;flex-direction:column;min-height:0}.three section>div{overflow:auto;flex:1;min-height:0;padding-right:6px;scrollbar-width:thin;scrollbar-color:var(--line2) transparent}
 .three h3{margin:0;font-size:16px}.three p{margin:4px 0 6px;color:var(--dim)}.three h4{margin:14px 0 0;font-size:13px;color:var(--accent)}.three .sub{color:var(--faint);font-size:13px}.three .bind{padding:6px 10px;margin-top:6px}.three .was{color:var(--dim)}
-#ov .r{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:10px 14px;z-index:30;max-width:92vw;display:flex;gap:12px;align-items:center;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-#toast.bad{border-color:var(--bad)}
+#ov .r{display:flex;gap:8px;margin-top:20px}#ov .r button{flex:1 1 0;min-width:0}
+#ov .r button.kill{background:#C42B1C;border-color:#C42B1C;color:#FFFFFF;font-weight:600}
+#toast{position:fixed;right:20px;bottom:20px;background:var(--card2);border:1px solid var(--line2);border-radius:12px;padding:10px 14px;z-index:30;max-width:min(460px,92vw);display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.22)}
+/* an error stays under the header until it is closed or the next thing works; it is never a toast (design guide) */
+#banner{display:flex;gap:12px;align-items:center;margin:8px 12px 0;padding:8px 8px 8px 14px;border-radius:12px;color:var(--bad);
+  background:color-mix(in srgb,var(--bad) 12%,var(--card));border:1px solid color-mix(in srgb,var(--bad) 45%,var(--card))}
+#banner span{flex:1;min-width:0}#banner button{flex:none}
+#top{grid-row:1}#banner{grid-row:2}#main{grid-row:3}
 #nav{display:none}
 [hidden]{display:none!important}
 @media(min-width:900px) and (max-width:1600px){
@@ -131,14 +137,14 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
 }
 @media(max-width:899px){
 #ov>.wide{height:auto;display:block}#ov .three{display:block}.three section{display:block;margin-top:18px}.three section>div{overflow:visible}
- body{grid-template-rows:auto 1fr auto;padding-bottom:env(safe-area-inset-bottom)}
+ body{grid-template-rows:auto auto 1fr auto;padding-bottom:env(safe-area-inset-bottom)}
  #top{padding:6px 8px;gap:6px}#top h1,#top .wideonly{display:none}
  #top .seg{order:9;width:100%}#top .seg button{padding:7px 11px;flex:1 0 auto}
  button{min-height:38px}.seg button,.sec,.act,.key,.dot{min-height:0}
  #main{display:block;position:relative}
  #main>*{position:absolute;inset:0;border:0;visibility:hidden}
  body[data-v=acts] #acts,body[data-v=mid] #mid,body[data-v=info] #info{visibility:visible}
- #nav{display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line)}
+ #nav{grid-row:4;display:grid;grid-template-columns:1fr 1fr 1fr;border-top:1px solid var(--line)}
  #nav button{border:0;border-radius:0;background:var(--card);padding:12px;color:var(--dim)}
  #nav button.on{color:var(--accent)}
  #toast{bottom:70px}
@@ -154,6 +160,7 @@ button:active:not(:disabled),.act:active,.key:active{background:color-mix(in srg
 </head>
 <body data-v="mid">
 <div id="top"></div>
+<div id="banner" role="alert" hidden></div>
 <div id="main">
  <section id="acts" class="side" aria-label="Actions"><div id="find"></div><div id="list" class="scroll"></div></section>
  <section id="mid" aria-label="Your controls"></section>
@@ -225,8 +232,8 @@ async function change1(list, say) {
 }
 async function refresh() {
   const n = ++busy;
-  try { const j = await api('/api/editor/view', { channel: G.channel, source: G.source, hash: G.hash, changes }); if (n !== busy) return true; view(j); draft(); if (j.changed && !G.stale) { G.stale = true; stale(); } draw(); return true; }
-  catch (e) { toast(e.message, false, true); return false; }
+  try { const j = await api('/api/editor/view', { channel: G.channel, source: G.source, hash: G.hash, changes }); if (n !== busy) return true; view(j); draft(); clearFail(); if (j.changed && !G.stale) { G.stale = true; stale(); } draw(); return true; }
+  catch (e) { fail(e.message); return false; }
 }
 const step = back => turn(async () => { const [from, to] = back ? [undo, redo] : [redo, undo]; if (!from.length) return; const now = changes; changes = from.pop(); if (await refresh()) to.push(now); else { from.push(changes); changes = now; } drawTop(); });
 const edit = (a, dev, input, mode) => ({ section: a.section, action: a.name, dev, input, mode: mode || null });
@@ -245,11 +252,11 @@ const save = ok => turn(async () => {
     const j = await api('/api/editor/' + (prof ? 'game' : 'save'), { channel: G.channel, source: G.source, hash: G.hash, changes, ok });
     if (j.ask) return differs(j);
     G.hash = j.hash; changes = []; undo = []; redo = []; draft(); await refresh();
-    if (j.cant) toast('Saved to your profile, but not to the game. ' + j.cant, false, true);
+    if (j.cant) fail('Saved to your profile, but not to the game. ' + j.cant);
     else if (j.running) toast('Saved to your profile. Close Star Citizen, then press Save to game.');
-    else if (j.notes && j.notes.length) ask('In the game, with a note', j.notes.map(x => h('p', { cls: 'warn' }, x)), 'OK');
+    else if (j.notes && j.notes.length) ask('In the game, with a note', j.notes.map(x => h('p', { cls: 'warn' }, x)), 'Close');
     else toast('Saved to ' + G.channel + '. The game uses it next time it starts.');
-  } catch (e) { toast(e.message, false, true); await refresh(); }
+  } catch (e) { await refresh(); fail(e.message); }
 });
 // What saving will do, before anything is written: the changes made here, what else changes in the game, and what stays
 function differs(j) {
@@ -384,7 +391,7 @@ function device(s) {
   return { k, s, built, groups };
 }
 function spotOf(s, input) { for (const g of device(s).groups) for (const [i, t] of g.keys) if (i === input) return { id: g.id, n: g.n, key: t || (g.keys.length > 1 ? bare(i, 'js').toLowerCase() : '') }; return null; }
-const saveDevs = async k => { try { await api('/api/editor/devices', { [k]: devs[k] && Object.keys(devs[k]).length ? devs[k] : null }); } catch (e) { toast(e.message, false, true); } };
+const saveDevs = async k => { try { await api('/api/editor/devices', { [k]: devs[k] && Object.keys(devs[k]).length ? devs[k] : null }); } catch (e) { fail(e.message); } };
 const dev = k => devs[k] || (devs[k] = bag());
 // Objects whose names come from a file have no prototype: an input may be called "constructor"
 const bag = o => Object.assign(Object.create(null), o);
@@ -611,7 +618,7 @@ function deadBinds() {
     h('p', {}, G.channel + ' ignores ' + (one ? 'this one' : 'these') + ': it doesn\u2019t have ' + (one ? 'that action' : 'those actions') + ' in the place your binds file lists ' + (one ? 'it' : 'them') + '.' + (moved ? ' A patch moved ' + (moved === n ? (one ? 'it' : 'them') : moved + ' of them') + '; what the button does now is shown on the stick.' : '')),
     h('details', {}, h('summary', {}, 'Show ' + (one ? 'it' : 'them')), V.dead.map(d => h('div', { cls: 'bind' }, h('div', {}, label(d)), h('div', { cls: 'sub' }, pretty(d[2]) + ' \u00b7 ' + d[0] + (d[3] ? ' \u00b7 used by ' + d[3] : ''))))),
     still ? h('p', { cls: 'warn' }, used.join(', ') + ' still uses ' + (still === n ? (one ? 'it' : 'all of them') : still + ' of them') + '.') : '',
-    h('button', { cls: 'plain big', onclick: () => still ? ask('Remove ' + count(n, 'unused bind', 'unused binds') + '?', [h('p', {}, used.join(', ') + ' still uses ' + (still === n ? (one ? 'it' : 'all of them') : still + ' of them') + '. After this, saving your binds to that version leaves ' + (still === 1 ? 'it' : 'them') + ' out.')], 'Remove', clear, true) : clear() }, 'Remove ' + (one ? 'it' : 'them'))];
+    h('button', { cls: 'plain big', onclick: () => still ? ask('Remove ' + count(n, 'unused bind', 'unused binds') + '?', [h('p', {}, used.join(', ') + ' still uses ' + (still === n ? (one ? 'it' : 'all of them') : still + ' of them') + '. After this, saving your binds to that version leaves ' + (still === 1 ? 'it' : 'them') + ' out.')], 'Remove', clear, true, true) : clear() }, 'Remove ' + (one ? 'it' : 'them'))];
 }
 function chooseAction(input) {
   let q = ''; const res = h('div', { style: 'max-height:50vh;overflow:auto;margin-top:8px' });
@@ -637,15 +644,29 @@ function lineColour() {
 showLines();
 
 // ---- messages, always inside the page
-function ask(title, body, yes, act, no) {
+// A dialog (design guide): the action on the left, Cancel on the right, equally wide. kill: it destroys something, so the
+// action is solid red and the focus starts on Cancel.
+function ask(title, body, yes, act, no, kill) {
   $('ov')?.remove(); const back = document.activeElement, close = () => { ov.remove(); back && back.focus && back.focus(); };
-  const ov = h('div', { id: 'ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onclick: e => { if (e.target === ov) close(); } }, h('div', {}, h('h2', {}, title), body, h('div', { cls: 'r' }, no ? h('button', { onclick: close }, 'Cancel') : '', h('button', { cls: act ? 'go' : '', onclick: () => { close(); act && act(); } }, yes))));
+  const go = h('button', { cls: kill ? 'kill' : act ? 'go' : '', onclick: () => { close(); act && act(); } }, yes), stop = no ? h('button', { onclick: close }, 'Cancel') : '';
+  const ov = h('div', { id: 'ov', role: 'dialog', 'aria-modal': 'true', 'aria-label': title, onclick: e => { if (e.target === ov) close(); } }, h('div', {}, h('h2', {}, title), body, h('div', { cls: 'r' }, go, stop)));
   ov.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') close(); if (e.key === 'Enter' && act && e.target.tagName === 'INPUT') { close(); act(); } });
-  document.body.append(ov); ov.querySelector('.r button:last-child').focus(); return close;
+  document.body.append(ov); (kill && stop ? stop : go).focus(); return close;
 }
-let tt; function toast(t, canUndo, bad) { $('toast')?.remove(); clearTimeout(tt); const e = h('div', { id: 'toast', cls: bad ? 'bad' : '', role: 'status' }, t, canUndo ? h('button', { onclick: () => { e.remove(); step(true); } }, 'Undo') : ''); document.body.append(e); tt = setTimeout(() => e.remove(), bad ? 9000 : 5000); }
-function leave(go, stay) { if (!changes.length) return run(go); ask('Leave without saving?', [h('p', {}, count(changes.length, 'change is', 'changes are') + ' not saved yet.')], 'Leave', () => { store.set('draft', null); return run(go); }, true); stay(); }
-const run = f => Promise.resolve(f()).catch(e => toast(e.message, false, true));
+// A toast (design guide) says something is done, with at most Undo: bottom right, 5 s (10 with Undo), held while the
+// pointer or the focus is on it. Errors are never toasts: fail() puts them in the banner under the header.
+let tt; function toast(t, canUndo) {
+  clearFail(); $('toast')?.remove(); clearTimeout(tt);
+  const e = h('div', { id: 'toast', role: 'status' }, t, canUndo ? h('button', { onclick: () => { e.remove(); step(true); } }, 'Undo') : '');
+  const wait = () => { clearTimeout(tt); tt = setTimeout(() => e.remove(), canUndo ? 10000 : 5000); }, hold = () => clearTimeout(tt);
+  e.addEventListener('pointerenter', hold); e.addEventListener('pointerleave', () => { if (!e.contains(document.activeElement)) wait(); });
+  e.addEventListener('focusin', hold); e.addEventListener('focusout', ev => { if (!e.contains(ev.relatedTarget) && !e.matches(':hover')) wait(); });
+  document.body.append(e); wait();
+}
+function fail(t) { const b = $('banner'); b.replaceChildren(h('span', {}, t), h('button', { 'aria-label': 'Close', onclick: clearFail }, '✕')); b.hidden = false; }
+function clearFail() { const b = $('banner'); if (b && !b.hidden) { b.hidden = true; b.replaceChildren(); } }
+function leave(go, stay) { if (!changes.length) return run(go); ask('Leave without saving?', [h('p', {}, count(changes.length, 'change is', 'changes are') + ' not saved yet.')], 'Leave', () => { store.set('draft', null); return run(go); }, true, true); stay(); }
+const run = f => Promise.resolve(f()).catch(e => fail(e.message));
 
 // ---- listening for a press ------------------------------------------------------------------------------
 function capture(a) {
@@ -723,7 +744,7 @@ paint(store.get('theme', {})); setInterval(tick, 5000); document.addEventListene
 (async () => {
   tick();
   try {
-    devs = tidy(await api('/api/editor/devices').catch(e => { toast(e.message, false, true); return {}; }));
+    devs = tidy(await api('/api/editor/devices').catch(e => { fail(e.message); return {}; }));
     if (innerWidth < 900 && !store.get('view')) tab = 's2';
     try { await load(store.get('channel'), store.get('source')); } catch { await load(); }
     drawFind(); poll();

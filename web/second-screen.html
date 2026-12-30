@@ -276,7 +276,7 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
    no text under 12. Tablets, the split screens and the Screen Designer stay one screen. applyLayout sets html.scroll and gives each
    row of the layout a height instead of a share of the window. */
 html.scroll { font-size: 12px; overflow: hidden auto; height: auto; }
-html.scroll body { position: static; height: auto; min-height: 100%; overflow: visible; }
+html.scroll body { position: static; height: auto; min-height: 100vh; min-height: 100dvh; overflow: visible; }
 html.scroll main.grid { flex: none; }
 html.scroll header .pill { padding-inline: .5rem; } html.scroll header .spill { padding-inline: .5rem !important; gap: .4rem; } html.scroll header small { letter-spacing: 0; } html.scroll .controls button { padding-inline: .15rem; }
 /* v173: New game data panel */
@@ -897,7 +897,7 @@ function applyLayout(onFoot) {
   const scroll = !scr && Math.min(innerWidth, innerHeight) < 500 && !/[?&]design(?=[&=]|$)/.test(location.search);   // #228: All-in-one on a phone scrolls
   const b = layoutBucket(), low = b === "land" && innerHeight < 700 && layout === LAYOUTS[""] && !designPage && page.when === "ship" && !scroll, key = page.id + "/" + b + low + scroll; if (key === layoutKey) return; layoutKey = key;
   document.documentElement.classList.toggle("scroll", scroll);
-  const gi = scroll ? 2 : { land: 0, port: 1, phone: 2 }[b], grid = (scroll && page.phone) || page[b] || page.port || page.land, view = document.getElementById(page.view);
+  const gi = scroll ? 2 : { land: 0, port: 1, phone: 2 }[b], grid = scroll ? page.phone || page.port || page.land : page[b] || page.port || page.land, view = document.getElementById(page.view);
   const stack = scroll && grid.cols <= 2 && innerWidth < innerHeight;   // #228: a phone held upright shows two-column pages one card under another
   VIEWS.forEach(v => { const el = document.getElementById(v); [...el.children].forEach(c => { if (c.classList.contains("card")) stash.appendChild(c); }); el.classList.toggle("hidden", v !== page.view); });
   const rows = low ? LOW_ROWS : grid.rows, at = p => p[1 + gi] || p[2] || p[1], high = c => rows.slice(c[1] - 1, c[1] - 1 + c[3]).reduce((a, f) => a + f, 0) * ROW_REM + "rem";
@@ -1528,6 +1528,7 @@ const stateWords = (e, main, more, before) => { const s = document.createElement
 // Only what has changed is measured, and what fits is left alone.
 const FIT_BOXES = ".fl, #shipChips, .shgrid, .pgrid, .fuel .boost", FIT_WORDS = "h2, em, .wstats span, .fl span", FIT_BIG = ".sgrid b, .fl b, .vt b, .hero b, .wstats b, .pgrid b, .controls button b";
 function fit() {
+  if (!document.documentElement.classList.contains("scroll")) document.querySelectorAll("[data-least]").forEach(e => { e.style.fontSize = ""; delete e.dataset.least; delete e.fitKey; });   // #228: left the phone's scrolling page
   const at = " " + innerWidth + "x" + innerHeight + layoutKey, least = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--minfs")) || 11, cards = "main:not(.hidden) > .card";
   const fresh = sel => [...document.querySelectorAll(sel)].filter(e => e.fitKey !== e.textContent + at).map(e => { delete e.dataset.fit; e.style.fontSize = ""; return e; }).filter(e => e.clientWidth && (e.fitKey = e.textContent + at));
   const wide = e => e.scrollWidth > e.clientWidth + 1, high = e => e.scrollHeight > e.clientHeight + 1, low = e => high(e) || [...e.children].some(high), mark = (l, v) => l.forEach(e => { e.dataset.fit = v; });
@@ -1542,7 +1543,6 @@ function fit() {
     const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n; (n = walk.nextNode());) { const e = n.parentElement; if (!n.textContent.trim() || e.closest("svg")) continue;
       const f = parseFloat(getComputedStyle(e).fontSize); if (f && f < least) { e.style.fontSize = least + "px"; e.dataset.least = ""; } } });
-  else document.querySelectorAll("[data-least]").forEach(e => { e.style.fontSize = ""; delete e.dataset.least; });
 }
 function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }

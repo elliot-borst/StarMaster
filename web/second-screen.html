@@ -272,6 +272,13 @@ body.scr-center .controls button b { white-space: normal; text-overflow: clip; t
 .big > div.low b, .big > div.low span { color: #fff; }
 .chip.alert { color: #fff; background: var(--bad); border-color: var(--bad); animation: flash .7s ease-in-out infinite; }
 .hidden { display: none !important; }
+/* #228 (owner): on a phone (the short side under 500) All-in-one is a page that scrolls down, with its cards at a readable size and
+   no text under 12. Tablets, the split screens and the Screen Designer stay one screen. applyLayout sets html.scroll and gives each
+   row of the layout a height instead of a share of the window. */
+html.scroll { font-size: 12px; overflow: hidden auto; height: auto; }
+html.scroll body { position: static; height: auto; min-height: 100%; overflow: visible; }
+html.scroll main.grid { flex: none; }
+html.scroll header .pill { padding-inline: .5rem; } html.scroll header .spill { padding-inline: .5rem !important; gap: .4rem; } html.scroll header small { letter-spacing: 0; } html.scroll .controls button { padding-inline: .15rem; }
 /* v173: New game data panel */
 .newList { flex: 1; min-height: 0; overflow: hidden; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-content: start; gap: .25rem .7rem; font-size: max(.8rem, var(--minfs)); }
 .newList span { color: var(--dim); font-family: var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -878,6 +885,7 @@ const LAYOUTS = {
     ["mPips", [1, 1, 2, 1], [1, 1, 2, 1]], ["mPower", [3, 1, 1, 1], [1, 2, 1, 1]], ["mShields", [1, 2, 1, 1], [2, 2, 1, 1]],
     ["mMfd", [2, 2, 2, 1], [1, 3, 2, 1]] ] }] } };
 const LOW_ROWS = [1.15, .87, 1.1];   // the default All-in-one on a low screen (a small tablet on its side): the cards with the most tiles get more of it
+const ROW_REM = 19;   // #228: on a phone All-in-one scrolls, and a row of 1fr is this high
 const VIEWS = ["shipView", "footView", "mfdView", "leftView", "rightView"];
 const stash = document.createElement("div"); stash.id = "stash"; stash.hidden = true; document.body.appendChild(stash);
 let layout = LAYOUTS[scr] || LAYOUTS[""], designPage = null;   // v171: designPage = the page the Screen Designer shows
@@ -886,13 +894,18 @@ const layoutBucket = () => innerWidth > innerHeight ? "land" : innerWidth <= 600
 function applyLayout(onFoot) {
   layoutFoot = !!onFoot;
   const page = designPage || layout.pages.find(p => p.when === (onFoot ? "foot" : "ship")) || layout.pages.find(p => p.when === "always") || layout.pages[0];
-  const b = layoutBucket(), low = b === "land" && innerHeight < 700 && layout === LAYOUTS[""] && !designPage && page.when === "ship", key = page.id + "/" + b + low; if (key === layoutKey) return; layoutKey = key;
-  const gi = { land: 0, port: 1, phone: 2 }[b], grid = page[b] || page.port || page.land, view = document.getElementById(page.view);
+  const scroll = !scr && Math.min(innerWidth, innerHeight) < 500 && !/[?&]design(?=[&=]|$)/.test(location.search);   // #228: All-in-one on a phone scrolls
+  const b = layoutBucket(), low = b === "land" && innerHeight < 700 && layout === LAYOUTS[""] && !designPage && page.when === "ship" && !scroll, key = page.id + "/" + b + low + scroll; if (key === layoutKey) return; layoutKey = key;
+  document.documentElement.classList.toggle("scroll", scroll);
+  const gi = scroll ? 2 : { land: 0, port: 1, phone: 2 }[b], grid = (scroll && page.phone) || page[b] || page.port || page.land, view = document.getElementById(page.view);
+  const stack = scroll && grid.cols <= 2 && innerWidth < innerHeight;   // #228: a phone held upright shows two-column pages one card under another
   VIEWS.forEach(v => { const el = document.getElementById(v); [...el.children].forEach(c => { if (c.classList.contains("card")) stash.appendChild(c); }); el.classList.toggle("hidden", v !== page.view); });
-  view.style.gridTemplateColumns = "repeat(" + grid.cols + ", minmax(0, 1fr))";
-  view.style.gridTemplateRows = (low ? LOW_ROWS : grid.rows).map(f => "minmax(0, " + f + "fr)").join(" ");
-  page.panels.forEach(p => { const el = document.getElementById(p[0]); if (!el) return; const c = p[1 + gi] || p[2] || p[1];
-    el.style.gridArea = c[1] + " / " + c[0] + " / span " + c[3] + " / span " + c[2]; view.appendChild(el); });
+  const rows = low ? LOW_ROWS : grid.rows, at = p => p[1 + gi] || p[2] || p[1], high = c => rows.slice(c[1] - 1, c[1] - 1 + c[3]).reduce((a, f) => a + f, 0) * ROW_REM + "rem";
+  view.style.gridTemplateColumns = stack ? "minmax(0, 1fr)" : "repeat(" + grid.cols + ", minmax(0, 1fr))";
+  view.style.gridTemplateRows = stack ? "none" : rows.map(f => scroll ? f * ROW_REM + "rem" : "minmax(0, " + f + "fr)").join(" ");
+  const panels = stack ? page.panels.slice().sort((x, y) => at(x)[1] - at(y)[1] || at(x)[0] - at(y)[0]) : page.panels;
+  panels.forEach(p => { const el = document.getElementById(p[0]); if (!el) return; const c = at(p);
+    el.style.gridArea = stack ? "auto" : c[1] + " / " + c[0] + " / span " + c[3] + " / span " + c[2]; el.style.height = stack ? high(c) : ""; view.appendChild(el); });
 }
 addEventListener("resize", () => applyLayout(layoutFoot));
 applyLayout(false);
@@ -1524,6 +1537,12 @@ function fit() {
   small.filter(wide).map(e => [e, parseFloat(getComputedStyle(e).fontSize) * e.clientWidth / e.scrollWidth * .98]).forEach(([e, f]) => { e.style.fontSize = Math.max(least, f) + "px"; });
   mark(small.filter(wide), 2); mark(fresh(cards + " .phd small").filter(high), 1);
   boxes.filter(e => e.matches(".pgrid")).forEach(g => [...g.children].filter(high).forEach(e => { const b = e.querySelector("b"); b.style.fontSize = Math.max(least, parseFloat(getComputedStyle(b).fontSize) - 1.5 * (e.scrollHeight - e.clientHeight)) + "px"; }));
+  // #228: where All-in-one scrolls (a phone) no text is smaller than the least size; text sized 0 is hidden on purpose
+  if (document.documentElement.classList.contains("scroll")) document.querySelectorAll("header .pill, " + cards).forEach(root => {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) { const e = n.parentElement; if (!n.textContent.trim() || e.closest("svg")) continue;
+      const f = parseFloat(getComputedStyle(e).fontSize); if (f && f < least) { e.style.fontSize = least + "px"; e.dataset.least = ""; } } });
+  else document.querySelectorAll("[data-least]").forEach(e => { e.style.fontSize = ""; delete e.dataset.least; });
 }
 function ctlState(id, text, cls) { document.querySelectorAll('.controls button[data-act="' + id + '"]').forEach(b => {
   b.querySelector("em").textContent = text || ""; b.classList.toggle("on", cls === "on"); b.classList.toggle("alert", cls === "alert"); }); }

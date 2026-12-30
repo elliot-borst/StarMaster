@@ -15,6 +15,10 @@ Add here only what is special to this project; everything else lives in DesignMa
   screen with cards and never scrolls, so the guide's page rules (header and menu, columns, page edges, widths) don't
   apply: its screen picker is the menu. Its own minimum text size (`--minfs`) is 12 on the all-in-one screen and 13 on
   the split screens, and its fitting code shortens words before it shrinks figures.
+  **Exception, phones only (owner, #228):** where the short side is under 500 px, All-in-one scrolls downwards
+  instead. Its cards keep a readable height (one card under another when the phone is upright, the phone grid
+  when it is on its side), and no text in them is under 12. Tablets, the split screens and the Screen Designer stay
+  one screen without scrolling.
 - **The binding editor is a desktop page** (`web/editor.html`), opened beside the app and used with a mouse: compact
   14 px rows, no phone layout.
 - **Hover and press follow the theme:** Hover is the raised colour with 13 % of the theme's accent and Pressed with 6 %

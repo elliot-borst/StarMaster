@@ -17,4 +17,6 @@ Add here only what is special to this project; everything else lives in DesignMa
   the split screens, and its fitting code shortens words before it shrinks figures.
 - **The binding editor is a desktop page** (`web/editor.html`), opened beside the app and used with a mouse: compact
   14 px rows, no phone layout.
+- **Hover and press follow the theme:** Hover is the raised colour with 13 % of the theme's accent and Pressed with 6 %
+  (in Aurora exactly the guide's #24304E and #1D263F); the gradient lightens by 14 % on hover and 28 % when pressed.
 - Switches, sizes, type and everything else follow the guide.

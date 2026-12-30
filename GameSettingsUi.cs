@@ -247,7 +247,7 @@ namespace StarMaster {
                 DockPanel d = new DockPanel();
                 TextBlock when = new TextBlock { Text = i.When.ToString("ddd d MMM yyyy  HH:mm"), Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(when, Dock.Right); d.Children.Add(when);
                 d.Children.Add(new TextBlock { Text = BbName(i), Foreground = Ui.Text, FontSize = 11.5 }); r.Child = d;
-                r.MouseEnter += delegate { r.Background = Ui.Card2; }; r.MouseLeave += delegate { r.Background = Brushes.Transparent; };
+                Ui.RowHoverPress(r);
                 r.MouseLeftButtonUp += delegate {
                     ShowConfirm("Restore this backup?", BbName(it) + "\n" + it.When.ToString("dddd d MMMM yyyy, HH:mm:ss") + "\n\nWhat you have now is backed up first." + (it.Kind == BindBackups.Profile ? " Then press Save to game in the editor to use it." : " The game must be closed."), "Restore", delegate {
                         string why = BindsEdit.Restore(it, scRootNow);

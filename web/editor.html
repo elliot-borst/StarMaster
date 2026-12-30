@@ -41,7 +41,7 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .sec{position:sticky;top:0;display:flex;justify-content:space-between;width:100%;text-align:left;background:var(--card);border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px;font-weight:600;font-size:13px;white-space:normal}
 .sec span{color:var(--faint);font-weight:400}
 .act{display:block;width:100%;text-align:left;border:0;border-radius:0;background:none;padding:6px 12px 6px 16px;white-space:normal;border-left:3px solid transparent}
-.act:hover{background:var(--card2)}
+.act:hover{background:color-mix(in srgb,var(--accent) 13%,var(--card2))}
 .act.on{background:var(--card2);border-left-color:var(--accent);color:inherit}
 .chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
 .chip{font:12px/1.35 Consolas,ui-monospace,monospace;background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--dim)}
@@ -66,7 +66,7 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .key span{font-size:14.5px;line-height:1.24;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .key span.def,.key span.none{color:var(--faint)}
 .key.bad b{color:var(--warn)}
-.key:hover{background:var(--card2)}
+.key:hover{background:color-mix(in srgb,var(--accent) 13%,var(--card2))}
 .key.on{background:color-mix(in srgb,var(--accent) 20%,var(--card));color:inherit}
 .key.live{background:color-mix(in srgb,var(--good) 32%,var(--card))}
 .pic{position:relative;width:var(--pw);aspect-ratio:1040/1770}
@@ -148,6 +148,8 @@ svg.wires path.on{stroke:var(--accent);stroke-width:2.4}svg.wires path.live{stro
  .act{padding-top:9px;padding-bottom:9px}
  input,select{font-size:16px!important}
 }
+/* #222: pressed at once, in the theme's colours */
+button:active:not(:disabled),.act:active,.key:active{background:color-mix(in srgb,var(--accent) 6%,var(--card2))}
 </style>
 </head>
 <body data-v="mid">

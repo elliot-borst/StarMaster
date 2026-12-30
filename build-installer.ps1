@@ -100,6 +100,11 @@ if ($LASTEXITCODE -ne 0) { throw 'test build failed' }
 if ($LASTEXITCODE -ne 0) { throw 'tests failed' }
 & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'tests\app.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'app tests failed' }
+# #235: the web page tests (second screens, binding editor), the same as GitHub's Tests workflow runs. They need Node 22 and Chrome.
+$node = Get-Command node -ErrorAction SilentlyContinue
+if (-not $node) { throw 'node not found - the web page tests (tests\pages\run.js) need Node.js 22' }
+& $node.Source (Join-Path $PSScriptRoot 'tests\pages\run.js')
+if ($LASTEXITCODE -ne 0) { throw 'web page tests failed' }
 
 # ---- installer ----
 $iscc = @(

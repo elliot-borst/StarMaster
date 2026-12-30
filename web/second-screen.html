@@ -14,9 +14,9 @@
    label scales with it. Panels clip rather than grow. Single dark theme on purpose (StarMaster's Orchid cockpit look). */
 :root {
   color-scheme: dark;
-  --bg: #0d0a10; --card: #19141c; --card2: #211a25; --inset: #140f17; --line: #3a2f40; --line2: #4d4057;
+  --bg: #0d0a10; --card: #19141c; --card2: #211a25; --inset: #140f17; --line: #3a2f40; --line2: #706579;
   --text: #f6eef7; --dim: #bcaec4; --faint: #918599; --accent: #e47ad0; --accent2: #9b7bff;
-  --good: #6fdc8c; --warn: #ffd34d; --bad: #ff5d5d; --ink: #1c0f1b;
+  --good: #21cc6b; --warn: #ffb83d; --bad: #ff5c5c; --ink: #1c0f1b;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
   --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
   font-size: clamp(9px, 0.9vmin + 0.45vmax, 18px);
@@ -894,14 +894,14 @@ const designing = /[?&]design(?=[&=]|$)/.test(location.search);
    the tablets, as Orchid has here. Fields: name, screen, panel, card, line, edge, text, label, dim, accent, lit, ok, warning,
    danger, ink, backdrop from, backdrop to. */
 const THEMES = {
-  "orchid": ["Orchid", "#0d0a10", "#19141c", "#211a25", "#3a2f40", "#4d4057", "#f6eef7", "#bcaec4", "#918599", "#e47ad0", "#9b7bff", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1c0f1b", "#0d0a10", "#0d0a10"],
-  "ultraviolet": ["Ultraviolet", "#0b0911", "#16131f", "#1e1a29", "#3a344f", "#4c4564", "#ece8f6", "#b3adc3", "#8a849b", "#a98bff", "#7f5cff", "#6fdc8c", "#ffd34d", "#ff5d5d", "#120d22", "#0e0c17", "#0b0911"],
-  "hot-magenta": ["Hot Magenta", "#0b0b0d", "#17171a", "#1f1f23", "#3a3a3f", "#4c4c53", "#f1edf0", "#b3aeb5", "#8b878e", "#ff3d8b", "#d81f6a", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1a0a12", "#0f0f11", "#0b0b0d"],
-  "rose-steel": ["Rose Steel", "#0d0e10", "#181a1e", "#202227", "#393c42", "#4c4e56", "#e9e8ec", "#aeadb2", "#89888e", "#f2779a", "#b79ccf", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1c0e13", "#111215", "#0d0e10"],
-  "dusk": ["Dusk", "#0f0a0f", "#1c131c", "#241926", "#423448", "#56445b", "#f3e8ef", "#bcacb7", "#948591", "#ff8fb0", "#ff9b7a", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1f0f15", "#140d14", "#0f0a0f"],
-  "quantum-amber": ["Quantum Amber", "#0b0b0d", "#16181b", "#1d2024", "#3a3e41", "#4d5156", "#ece6da", "#b0a99c", "#868177", "#ffb547", "#f08a24", "#6fdc8c", "#ffd34d", "#ff5d5d", "#1a1206", "#0e0f11", "#0b0b0d"],
-  "polaris": ["Polaris", "#080c12", "#111a26", "#172232", "#324054", "#41546f", "#e4eef7", "#a3b2c2", "#7e8c9c", "#7cc8f0", "#4f9fe0", "#6fdc8c", "#ffd34d", "#ff5d5d", "#06121c", "#0a1018", "#080c12"],
-  "aurora": ["Aurora", "#080b11", "#141a2b", "#171d33", "#333a54", "#444e6e", "#e6ecfb", "#adb7d3", "#8892b0", "#79b0ff", "#a855f7", "#6fdc8c", "#ffd34d", "#ff5d5d", "#0a1228", "#0b0e16", "#080b11"] };
+  "orchid": ["Orchid", "#0d0a10", "#19141c", "#211a25", "#3a2f40", "#706579", "#f6eef7", "#bcaec4", "#918599", "#e47ad0", "#9b7bff", "#21cc6b", "#ffb83d", "#ff5c5c", "#1c0f1b", "#0d0a10", "#0d0a10"],
+  "ultraviolet": ["Ultraviolet", "#0b0911", "#16131f", "#1e1a29", "#3a344f", "#6c6681", "#ece8f6", "#b3adc3", "#8a849b", "#a98bff", "#7f5cff", "#21cc6b", "#ffb83d", "#ff5c5c", "#120d22", "#0e0c17", "#0b0911"],
+  "hot-magenta": ["Hot Magenta", "#0b0b0d", "#17171a", "#1f1f23", "#3a3a3f", "#6b6b71", "#f1edf0", "#b3aeb5", "#8b878e", "#ff3d8b", "#d81f6a", "#21cc6b", "#ffb83d", "#ff5c5c", "#1a0a12", "#0f0f11", "#0b0b0d"],
+  "rose-steel": ["Rose Steel", "#0d0e10", "#181a1e", "#202227", "#393c42", "#6b6d74", "#e9e8ec", "#aeadb2", "#8b8a90", "#f2779a", "#b79ccf", "#21cc6b", "#ffb83d", "#ff5c5c", "#1c0e13", "#111215", "#0d0e10"],
+  "dusk": ["Dusk", "#0f0a0f", "#1c131c", "#241926", "#423448", "#746377", "#f3e8ef", "#bcacb7", "#948591", "#ff8fb0", "#ff9b7a", "#21cc6b", "#ffb83d", "#ff5c5c", "#1f0f15", "#140d14", "#0f0a0f"],
+  "quantum-amber": ["Quantum Amber", "#0b0b0d", "#16181b", "#1d2024", "#3a3e41", "#6a6c6e", "#ece6da", "#b0a99c", "#8d887e", "#ffb547", "#f08a24", "#21cc6b", "#ffb83d", "#ff5c5c", "#1a1206", "#0e0f11", "#0b0b0d"],
+  "polaris": ["Polaris", "#080c12", "#111a26", "#172232", "#324054", "#5d6e86", "#e4eef7", "#a3b2c2", "#7e8c9c", "#7cc8f0", "#4f9fe0", "#21cc6b", "#ffb83d", "#ff5c5c", "#06121c", "#0a1018", "#080c12"],
+  "aurora": ["Aurora", "#080b11", "#141a2b", "#171d33", "#333a54", "#606986", "#e6ecfb", "#adb7d3", "#8892b0", "#79b0ff", "#a855f7", "#21cc6b", "#ffb83d", "#ff5c5c", "#0a1228", "#0b0e16", "#080b11"] };
 const THEME_VARS = ["--bg", "--card", "--card2", "--inset", "--line", "--line2", "--text", "--dim", "--faint", "--accent", "--accent2", "--good", "--warn", "--bad", "--ink", "--bgimg"];
 let curTheme = "orchid";
 function applyTheme(id) {

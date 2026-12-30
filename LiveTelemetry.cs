@@ -1054,6 +1054,7 @@ namespace StarMaster {
         public static Func<string> Keys;   // v130: GET /api/keys -> {"<id>":{"k":"R Alt + L","ok":true},...} for the Controls buttons
         public static Func<string, string> Names;   // v141: GET /api/names?c=<class>,<class> -> {"<class>":{"n":"Deadbolt IV Cannon","s":"Deadbolt-4"},...}
         public static Func<string> Theme;   // v200: GET /api/theme -> the active theme's name and colours, for the binding editor
+        public static Func<int, byte[]> Icon;   // GET /icon-180.png, /icon-512.png -> the app icon as a PNG, for a phone's home screen (design guide)
         public static Action UpdateRequested;
         // v171: Screen Designer layouts - one JSON object {"<screen>": layout, ...} in screens.json next to the exe
         public static string LayoutsPath;
@@ -1159,6 +1160,10 @@ namespace StarMaster {
             lastHit = Environment.TickCount;
             if (path == "/" || path == "/index.html") { Send(c, 200, "text/html; charset=utf-8", Page.Replace("__SM_VERSION__", Version)); return; }
             if (path == "/favicon.ico") { Send(c, 204, "text/plain", ""); return; }
+            if (path == "/manifest.webmanifest") { Send(c, 200, "application/manifest+json", Manifest); return; }
+            if (path == "/icon-180.png" || path == "/icon-512.png") {   // the home-screen icon, drawn by the app
+                Func<int, byte[]> icf = Icon; byte[] png = icf == null ? null : icf(path == "/icon-180.png" ? 180 : 512);
+                if (png == null) Send(c, 404, "text/plain", "not found"); else SendBytes(c, 200, "image/png", png); return; }
             if (path == "/editor" || path == "/binds" || path == "/binds/") {   // /binds: the editor's old address
                 c.Response.StatusCode = 302; c.Response.RedirectLocation = "/editor/"; c.Response.Close(); return; }
             if (path == "/editor/") { Send(c, 200, "text/html; charset=utf-8", EditorPage); return; }
@@ -1298,8 +1303,10 @@ namespace StarMaster {
                 r.Close();
             } catch { try { r.Abort(); } catch { } } finally { streams.Give(a); }
         }
-        static void Send(HttpListenerContext c, int code, string type, string body) {
-            byte[] b = Encoding.UTF8.GetBytes(body ?? "");
+        // The web app manifest: a phone that adds the page to its home screen gets the name, the icon and a full-screen window.
+        public const string Manifest = "{\"name\":\"StarMaster\",\"short_name\":\"StarMaster\",\"start_url\":\"/\",\"display\":\"standalone\",\"background_color\":\"#0d0a10\",\"theme_color\":\"#0d0a10\",\"icons\":[{\"src\":\"/icon-180.png\",\"sizes\":\"180x180\",\"type\":\"image/png\"},{\"src\":\"/icon-512.png\",\"sizes\":\"512x512\",\"type\":\"image/png\"}]}";
+        static void Send(HttpListenerContext c, int code, string type, string body) { SendBytes(c, code, type, Encoding.UTF8.GetBytes(body ?? "")); }
+        static void SendBytes(HttpListenerContext c, int code, string type, byte[] b) {
             HttpListenerResponse r = c.Response;
             r.StatusCode = code; r.ContentType = type; r.ContentLength64 = b.Length; r.KeepAlive = false;
             r.Headers["Cache-Control"] = "no-store"; r.Headers["X-Content-Type-Options"] = "nosniff";

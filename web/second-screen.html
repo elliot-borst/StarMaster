@@ -7,6 +7,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#110d13">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <title>StarMaster Live</title>
 <style>
 /* Layout (v107): NO scrolling - the page is exactly one screen. A fixed grid of 12 panel slots fills whatever screen
@@ -18,7 +20,7 @@
   --text: #f6eef7; --dim: #bcaec4; --faint: #918599; --accent: #e47ad0; --accent2: #9b7bff;
   --good: #21cc6b; --warn: #ffb83d; --bad: #ff5c5c; --ink: #1c0f1b;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
-  --ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  --ui: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Inter, sans-serif;
   font-size: clamp(9px, 0.9vmin + 0.45vmax, 18px);
 }
 /* v161: the Left / Right / MFD screens hold fewer cards, so their text can be much bigger (owner: unreadable on the 600-wide tablets) */
@@ -534,7 +536,7 @@ body.scr-center .shgrid > div:not(.ph) em { font-size: .95rem; }
 /* v164 / v185 (owner): no key labels on the buttons at all, not even "no key" */
 .controls button kbd { display: none !important; }
 /* v164 (owner): a minimum text size - small labels never drop below --minfs */
-:root { --minfs: 11px; } html.scr-left, html.scr-right, html.scr-center, html.scr-mfd { --minfs: 13px; }
+:root { --minfs: 12px; } html.scr-left, html.scr-right, html.scr-center, html.scr-mfd { --minfs: 13px; }   /* design guide: nothing below 12 */
 :is(.card h2, .fl span, .fl em, .wstats span, .wtop .chip, .weapons:not(.two) .weapon .st, .controls button em, .controls button kbd, .mnote, .boost em,
   #cLamps .lamp em, .psys em, #shipChips b, .shgrid em, .sgrid em, .note) { font-size: max(.72rem, var(--minfs)) !important; }
 /* Text that would be cut off (fit() marks it, everything else keeps its look): words closer together, then without their second detail; titles

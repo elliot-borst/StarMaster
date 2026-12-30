@@ -11,4 +11,10 @@ Add here only what is special to this project; everything else lives in DesignMa
   picker (Orchid, Ultraviolet, Hot Magenta, Rose Steel, Dusk, Quantum Amber, Polaris, Aurora) instead of the guide's
   single palette. Every theme must still meet the guide's contrast rules: its faint text is at least 4.5:1 on the
   background and on every card colour. Design sweeps keep the themes and apply their rules to each of them.
+- **The second screen is a fitted cockpit display, not a scrolling page** (`web/second-screen.html`). It fills the
+  screen with cards and never scrolls, so the guide's page rules (header and menu, columns, page edges, widths) don't
+  apply: its screen picker is the menu. Its own minimum text size (`--minfs`) is 12 on the all-in-one screen and 13 on
+  the split screens, and its fitting code shortens words before it shrinks figures.
+- **The binding editor is a desktop page** (`web/editor.html`), opened beside the app and used with a mouse: compact
+  14 px rows, no phone layout.
 - Switches, sizes, type and everything else follow the guide.

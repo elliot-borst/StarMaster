@@ -12,7 +12,7 @@
 :root{--bg:#120c14;--card:#1b141d;--card2:#241b27;--line:#3a2f40;--line2:#4d4057;--text:#f6eef7;--dim:#bcaec4;--faint:#918599;--accent:#f08bd8;--accent2:#c96bd0;--ink:#1a0f1c;--inset:#0e0910;--art:var(--text);--good:#5fdc8f;--warn:#ffc857;--bad:#ff6b6b}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
-body{grid-template-columns:minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto 1fr;-webkit-text-size-adjust:100%}
+body{grid-template-columns:minmax(0,1fr);background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;display:grid;grid-template-rows:auto 1fr;-webkit-text-size-adjust:100%}
 button,input,select{font:inherit;color:inherit}
 button{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:6px 12px;cursor:pointer;white-space:nowrap}
 button:hover:not(:disabled){border-color:var(--accent)}
@@ -80,7 +80,7 @@ select,input[type=text],input[type=search]{background:var(--inset);border:1px so
 .arrange .box{cursor:move;border-color:var(--line2);touch-action:none;user-select:none}.arrange .key,.arrange .ctl{pointer-events:none}
 .arrange .dot{visibility:visible;cursor:move;touch-action:none;width:20px;height:20px;margin:-10px 0 0 -10px;background:none!important;border:2px dashed var(--text)!important;opacity:.75}.arrange .dot:hover{opacity:1}
 .box.moving{z-index:4;position:relative;box-shadow:0 8px 24px rgba(0,0,0,.6);border-color:var(--accent)}
-.sides{display:flex;gap:2px}.sides button{min-height:0;padding:0 5px;border:0;background:none;color:var(--faint);font-size:11px;line-height:16px;border-radius:4px}.sides button.on{background:var(--accent);color:var(--ink)}
+.sides{display:flex;gap:2px}.sides button{min-height:0;padding:0 5px;border:0;background:none;color:var(--faint);font-size:12px;line-height:16px;border-radius:4px}.sides button.on{background:var(--accent);color:var(--ink)}
 .art{user-select:none}.lines{pointer-events:none}.lines>g{stroke:var(--art)}.lines [fill="#000"]{fill:var(--card)}.lines [fill="#fff"]{fill:var(--art)}
 .ctl{fill:var(--accent);fill-opacity:.13;stroke:none;cursor:pointer}.ctl.free{fill-opacity:0}.ctl:hover{fill-opacity:.35}
 .ctl.front{stroke:var(--accent);stroke-width:4;stroke-dasharray:9 7}.ctl.front.free{stroke:var(--faint)}.ctl.solid{stroke-dasharray:none}

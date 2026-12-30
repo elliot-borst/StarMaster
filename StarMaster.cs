@@ -1188,9 +1188,8 @@ namespace StarMaster {
             mipsRow.Children.Add(cvMips);
             mipsRow.Children.Add(new TextBlock { Text = cvMipsDef.Label, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) });
             body.Children.Add(mipsRow);
-            StackPanel preRow = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Margin = new Thickness(0, 8, 0, 0), ToolTip = CvTip(cvPreDef) };
-            preRow.Children.Add(Toggle(cvPreload, delegate (bool v) { cvPreload = v; cvDirty = true; }, out setCvPreloadVisual));
-            preRow.Children.Add(new TextBlock { Text = cvPreDef.Label, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) });
+            DockPanel preRow = SwitchRow(cvPreDef.Label, Toggle(cvPreload, delegate (bool v) { cvPreload = v; cvDirty = true; }, out setCvPreloadVisual), 0);   // #219: label left, switch right
+            preRow.Margin = new Thickness(0, 8, 0, 0); preRow.Background = Brushes.Transparent; preRow.ToolTip = CvTip(cvPreDef);
             body.Children.Add(preRow);
             StackPanel applyRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             string[] chans = BackupOps.DetectChannels(scRoot != null ? scRoot.Text.Trim() : ""); if (chans.Length == 0) chans = new string[] { "LIVE", "HOTFIX" };
@@ -1715,11 +1714,11 @@ namespace StarMaster {
             add.MouseLeftButtonUp += delegate { AddKey(); }; body.Children.Add(add);
             body.Children.Add(AutoRunRow());
             // safety switch: covers the timed keys and auto run
-            StackPanel fg = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-            fg.Children.Add(Toggle(focusGuard, delegate (bool v) { focusGuard = v; AutoRun.Always = !v; GuardLine(); }));
-            guardLine = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
+            DockPanel fg = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };   // #219: the line left, its switch at the right edge
+            Border fgSw = Toggle(focusGuard, delegate (bool v) { focusGuard = v; AutoRun.Always = !v; GuardLine(); }); fgSw.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(fgSw, Dock.Right); fg.Children.Add(fgSw);
+            guardLine = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
             StackPanel au = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; })); au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
+            au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }); au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; }));   // #219: label left of its switch
             startBtn = Btn("▶  Start timed keys", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startLbl = (TextBlock)startBtn.Child;
             DockPanel last = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(startBtn, Dock.Right); last.Children.Add(startBtn); DockPanel.SetDock(au, Dock.Left); last.Children.Add(au);
             body.Children.Add(last);

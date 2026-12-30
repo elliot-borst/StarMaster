@@ -525,14 +525,14 @@ namespace StarMaster {
 
         public static readonly Theme[] Themes = {
             //          name             bg         card       card2      line       line2      text       dim        faint      accent     accent2    ink        inset      gradA      gradB
-            new Theme("Orchid",        "#110d13", "#19141c", "#211a25", "#2c2331", "#3d3245", "#efe6f0", "#a597ad", "#6e6377", "#e47ad0", "#f2b3e6", "#1c0f1b", "#140f17", "#ec8ada", "#d268c0").Logo("#ff9fd8", "#9b7bff"),
-            new Theme("Ultraviolet",   "#0e0c17", "#16131f", "#1e1a29", "#2a2440", "#3a3354", "#ece8f6", "#9a93ad", "#645d78", "#a98bff", "#ff8fc7", "#120d22", "#120f1b", "#b69cff", "#9a72ff").Logo("#c9b2ff", "#7f5cff"),
-            new Theme("Hot Magenta",   "#0f0f11", "#17171a", "#1f1f23", "#2a2a30", "#3a3a42", "#f1edf0", "#98939b", "#636068", "#ff3d8b", "#ffc2d9", "#1a0a12", "#121214", "#ff5c9d", "#f02a7c").Logo("#ff8ab8", "#d81f6a"),
-            new Theme("Rose Steel",    "#111215", "#181a1e", "#202227", "#2a2d33", "#3a3d45", "#e9e8ec", "#959399", "#64636a", "#f2779a", "#c9b8d6", "#1c0e13", "#141518", "#f689a8", "#e2668a").Logo("#f9a7bd", "#b79ccf"),
-            new Theme("Dusk",          "#140d14", "#1c131c", "#241926", "#33243a", "#45324a", "#f3e8ef", "#a5929f", "#6f5f6c", "#ff8fb0", "#ffb59c", "#1f0f15", "#170f17", "#ffa0bd", "#ff829f").Logo("#ffb3c8", "#ff9b7a"),
-            new Theme("Quantum Amber", "#0e0f11", "#16181b", "#1d2024", "#2b2f34", "#3b4047", "#ece6da", "#968f82", "#5f5a51", "#ffb547", "#ffd59a", "#1a1206", "#121316", "#ffc463", "#f0a032").Logo("#ffd27a", "#f08a24"),
-            new Theme("Polaris",       "#0a1018", "#111a26", "#172232", "#223146", "#2f4360", "#e4eef7", "#8798ab", "#566679", "#7cc8f0", "#bfe6fa", "#06121c", "#0d1520", "#93d3f4", "#5fb6e6").Logo("#b4e4fa", "#4f9fe0"),
-            new Theme("Aurora",        "#0b0e16", "#141a2b", "#171d33", "#232a45", "#323c5e", "#e6ecfb", "#94a0c2", "#646f93", "#79b0ff", "#a9c8ff", "#0a1228", "#0f1322", "#22d3ee", "#a855f7").Logo("#22d3ee", "#a855f7"),
+            new Theme("Orchid",        "#110d13", "#19141c", "#211a25", "#2c2331", "#3d3245", "#efe6f0", "#a597ad", "#8d8294", "#e47ad0", "#f2b3e6", "#1c0f1b", "#140f17", "#ec8ada", "#d268c0").Logo("#ff9fd8", "#9b7bff"),
+            new Theme("Ultraviolet",   "#0e0c17", "#16131f", "#1e1a29", "#2a2440", "#3a3354", "#ece8f6", "#9a93ad", "#89839a", "#a98bff", "#ff8fc7", "#120d22", "#120f1b", "#b69cff", "#9a72ff").Logo("#c9b2ff", "#7f5cff"),
+            new Theme("Hot Magenta",   "#0f0f11", "#17171a", "#1f1f23", "#2a2a30", "#3a3a42", "#f1edf0", "#98939b", "#8b878e", "#ff3d8b", "#ffc2d9", "#1a0a12", "#121214", "#ff5c9d", "#f02a7c").Logo("#ff8ab8", "#d81f6a"),
+            new Theme("Rose Steel",    "#111215", "#181a1e", "#202227", "#2a2d33", "#3a3d45", "#e9e8ec", "#959399", "#8b8a90", "#f2779a", "#c9b8d6", "#1c0e13", "#141518", "#f689a8", "#e2668a").Logo("#f9a7bd", "#b79ccf"),
+            new Theme("Dusk",          "#140d14", "#1c131c", "#241926", "#33243a", "#45324a", "#f3e8ef", "#a5929f", "#91838e", "#ff8fb0", "#ffb59c", "#1f0f15", "#170f17", "#ffa0bd", "#ff829f").Logo("#ffb3c8", "#ff9b7a"),
+            new Theme("Quantum Amber", "#0e0f11", "#16181b", "#1d2024", "#2b2f34", "#3b4047", "#ece6da", "#968f82", "#8e887e", "#ffb547", "#ffd59a", "#1a1206", "#121316", "#ffc463", "#f0a032").Logo("#ffd27a", "#f08a24"),
+            new Theme("Polaris",       "#0a1018", "#111a26", "#172232", "#223146", "#2f4360", "#e4eef7", "#8798ab", "#7e8c9c", "#7cc8f0", "#bfe6fa", "#06121c", "#0d1520", "#93d3f4", "#5fb6e6").Logo("#b4e4fa", "#4f9fe0"),
+            new Theme("Aurora",        "#0b0e16", "#141a2b", "#171d33", "#232a45", "#323c5e", "#e6ecfb", "#94a0c2", "#7985aa", "#79b0ff", "#a9c8ff", "#0a1228", "#0f1322", "#22d3ee", "#a855f7").Logo("#22d3ee", "#a855f7"),
         };
         public static Theme Current = Themes[0];
         public static Theme FindTheme(string name) { foreach (Theme t in Themes) if (string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) return t; return Themes[0]; }
@@ -970,7 +970,7 @@ namespace StarMaster {
             t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = 12.5 });
             t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             g.Children.Add(t);
-            control.HorizontalAlignment = HorizontalAlignment.Left; control.VerticalAlignment = VerticalAlignment.Center;
+            control.HorizontalAlignment = control.Uid == "switch" ? HorizontalAlignment.Right : HorizontalAlignment.Left; control.VerticalAlignment = VerticalAlignment.Center;   // a switch sits at the right edge
             Grid.SetColumn(control, 1); g.Children.Add(control);
             return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 13, 0, 13), Child = g };
         }
@@ -1073,7 +1073,7 @@ namespace StarMaster {
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♻", "Shader Cache", "cache clear + VFX texture streaming tweaks");
             shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
-            shaderClrBtn = Btn("♻  Clear shader cache", Ui.AccentGrad(), Ui.Ink, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            shaderClrBtn = Btn("♻  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
             shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
             StackPanel clrRow = new StackPanel { Orientation = Orientation.Horizontal }; clrRow.Children.Add(shaderClrBtn);
             shaderSizeTxt.Margin = new Thickness(16, 0, 0, 0); shaderSizeTxt.VerticalAlignment = VerticalAlignment.Center; clrRow.Children.Add(shaderSizeTxt); body.Children.Add(clrRow);
@@ -1256,9 +1256,7 @@ namespace StarMaster {
         FrameworkElement OverlayCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "▦", "Overlay", "live CPU / RAM / GPU / FPS over the game (no injection)");
             // overlay controls (in the body - the narrow column header has no room for them)
-            StackPanel ov = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            ov.Children.Add(Toggle(monOverlayOn, delegate (bool v) { monOverlayOn = v; ApplyOverlay(); }, out setOverlayToggleVisual));
-            ov.Children.Add(new TextBlock { Text = "  Show Overlay", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel ov = SwitchRow("Show Overlay", Toggle(monOverlayOn, delegate (bool v) { monOverlayOn = v; ApplyOverlay(); }, out setOverlayToggleVisual), 8);
             body.Children.Add(ov);
             // global hotkey to show/hide the overlay - toggles it without alt-tabbing out of the game
             StackPanel hk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
@@ -1271,32 +1269,22 @@ namespace StarMaster {
             monHotkeyDrop.OnChange = delegate (string k) { monHotkey = HkKey(k); HotkeyChanged(); };
             hkr.Children.Add(monHotkeyDrop);
             body.Children.Add(hkr);
-            StackPanel lk = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            lk.Children.Add(Toggle(monLocked, delegate (bool v) { monLocked = v; if (monWin != null) monWin.SetLocked(v); }));
-            lk.Children.Add(new TextBlock { Text = "  Lock Position", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel lk = SwitchRow("Lock Position", Toggle(monLocked, delegate (bool v) { monLocked = v; if (monWin != null) monWin.SetLocked(v); }), 8);
             body.Children.Add(lk);
             // only display the overlay while Star Citizen is the foreground window (hidden on the desktop / Alt-Tab / other apps)
-            StackPanel ao = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            ao.Children.Add(Toggle(monActiveOnly, delegate (bool v) { monActiveOnly = v; ApplyOverlay(); }));
-            ao.Children.Add(new TextBlock { Text = "  Only show over Star Citizen", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel ao = SwitchRow("Only show over Star Citizen", Toggle(monActiveOnly, delegate (bool v) { monActiveOnly = v; ApplyOverlay(); }), 8);
             body.Children.Add(ao);
-            StackPanel cl = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            cl.Children.Add(Toggle(monColors, delegate (bool v) { monColors = v; if (monWin != null) monWin.SetColors(v); }));
-            cl.Children.Add(new TextBlock { Text = "  Show Colours", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel cl = SwitchRow("Show Colours", Toggle(monColors, delegate (bool v) { monColors = v; if (monWin != null) monWin.SetColors(v); }), 8);
             body.Children.Add(cl);
             // custom CPU/GPU display names
-            StackPanel no = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            no.Children.Add(Toggle(monNameOvr, delegate (bool v) { monNameOvr = v; if (monCpuNameBox != null) monCpuNameBox.IsEnabled = v; if (monGpuNameBox != null) monGpuNameBox.IsEnabled = v; }));
-            no.Children.Add(new TextBlock { Text = "  Override names (blank = detected)", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel no = SwitchRow("Override names (blank = detected)", Toggle(monNameOvr, delegate (bool v) { monNameOvr = v; if (monCpuNameBox != null) monCpuNameBox.IsEnabled = v; if (monGpuNameBox != null) monGpuNameBox.IsEnabled = v; }), 8);
             body.Children.Add(no);
             monCpuNameBox = TextField(monCpuName); monCpuNameBox.IsEnabled = monNameOvr; monCpuNameBox.TextChanged += delegate { monCpuName = monCpuNameBox.Text; };
             body.Children.Add(NameOverrideRow("CPU name", monCpuNameBox, monCpuNameCol, delegate (string h) { monCpuNameCol = h; }));
             monGpuNameBox = TextField(monGpuName); monGpuNameBox.IsEnabled = monNameOvr; monGpuNameBox.TextChanged += delegate { monGpuName = monGpuNameBox.Text; };
             body.Children.Add(NameOverrideRow("GPU name", monGpuNameBox, monGpuNameCol, delegate (string h) { monGpuNameCol = h; }));
             // FPS via PresentMon (reads frames via ETW). The Show-FPS toggle; PresentMon's health/status lives in its own box at the bottom (mirrors the CPU sensors box).
-            StackPanel fp = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
-            fp.Children.Add(Toggle(monFpsOn, delegate (bool v) { ToggleFps(v); }));
-            fp.Children.Add(new TextBlock { Text = "  Show FPS", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
+            DockPanel fp = SwitchRow("Show FPS", Toggle(monFpsOn, delegate (bool v) { ToggleFps(v); }), 14);
             body.Children.Add(fp);
             // box + text opacity sliders (10% steps)
             body.Children.Add(OpacityRow("Box Opacity", monOvAlpha, delegate (int v) { monOvAlpha = v; SetOverlayStyle(); }));
@@ -2276,27 +2264,28 @@ namespace StarMaster {
         Border Toggle(bool on, Action<bool> changed) { Action<bool> ignore; return Toggle(on, changed, out ignore); }
         // setState lets callers flip the switch's visuals programmatically (without firing `changed`) - used by the overlay show/hide hotkey to keep this switch in sync
         Border Toggle(bool on, Action<bool> changed, out Action<bool> setState) {
-            // v100: a worded switch - "ON"/"OFF" printed in the track opposite the knob, so the state is obvious at a glance
-            Border track = new Border { Width = 56, Height = 22, CornerRadius = new CornerRadius(11), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center };
-            Grid inner = new Grid();
-            TextBlock word = new TextBlock { FontSize = 8.5, FontWeight = FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center };
+            // #219: the design guide's switch - 40x22, gradient when on, no words; the label sits to its left
+            Border track = new Border { Width = 40, Height = 22, CornerRadius = new CornerRadius(11), Cursor = Cursors.Hand, VerticalAlignment = VerticalAlignment.Center, Uid = "switch" };
             Ellipse knob = new Ellipse { Width = 16, Height = 16, Fill = Ui.Knob, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(3, 0, 3, 0) };
-            inner.Children.Add(word); inner.Children.Add(knob); track.Child = inner; bool[] st = { on };
+            track.Child = knob; bool[] st = { on }; track.Tag = st;
             Action<bool> apply = delegate (bool v) {
                 st[0] = v; track.Background = v ? (Brush)Ui.AccentGrad() : Ui.Line2;
                 knob.HorizontalAlignment = v ? HorizontalAlignment.Right : HorizontalAlignment.Left;
-                word.Text = v ? "ON" : "OFF"; word.Foreground = v ? Ui.Ink : Ui.Text;
-                word.HorizontalAlignment = v ? HorizontalAlignment.Left : HorizontalAlignment.Right; word.Margin = v ? new Thickness(9, 0, 0, 0) : new Thickness(0, 0, 8, 0);
             };
             apply(on);
             track.MouseLeftButtonUp += delegate { apply(!st[0]); if (changed != null) changed(st[0]); };
             setState = apply;
             return track;
         }
+        // label on the left, switch at the right edge (design guide)
+        DockPanel SwitchRow(string text, Border sw, double below) {
+            DockPanel d = new DockPanel { Margin = new Thickness(0, 0, 0, below), LastChildFill = true };
+            sw.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(sw, Dock.Right); d.Children.Add(sw);
+            d.Children.Add(new TextBlock { Text = text, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            return d;
+        }
         UIElement Check(string text, bool on, Action<bool> changed) {
-            StackPanel s = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
-            s.Children.Add(Toggle(on, changed)); s.Children.Add(new TextBlock { Text = "  " + text, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) });
-            return s;
+            return SwitchRow(text, Toggle(on, changed), 7);
         }
         TextBox TextField(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(10, 7, 10, 7), FontSize = 10.5, FontFamily = Ui.Mono }; }
         TextBlock Caps(string t) { return new TextBlock { Text = t.ToUpper(), Foreground = Ui.Faint, FontSize = 9.5 }; }

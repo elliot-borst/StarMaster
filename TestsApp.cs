@@ -113,14 +113,13 @@ namespace StarMaster {
             Up(btn != null ? (UIElement)btn : Label(o, text));
         }
         static bool IsToggle(DependencyObject d) {
-            Border b = d as Border; Grid g = b == null || b.Width != 56 ? null : b.Child as Grid; TextBlock t = g == null || g.Children.Count == 0 ? null : g.Children[0] as TextBlock;
-            return t != null && (t.Text == "ON" || t.Text == "OFF");
+            Border b = d as Border; return b != null && b.Uid == "switch" && b.Tag is bool[];
         }
         static Border Switch(DependencyObject o, string label) {   // the switch in the same row as this label
             DependencyObject d = Label(o, label);
             while (true) { Border t = Tree(d).FirstOrDefault(IsToggle) as Border; if (t != null) return t; d = VisualTreeHelper.GetParent(d); if (d == null) throw new Exception("no switch beside " + label); }
         }
-        static bool On(Border toggle) { return ((TextBlock)((Grid)toggle.Child).Children[0]).Text == "ON"; }
+        static bool On(Border toggle) { return ((bool[])toggle.Tag)[0]; }
         static void Choose(Dropdown d, string item) {
             foreach (Border b in F<StackPanel>(d, "list").Children) if (((TextBlock)b.Child).Text == item) { Hover(b); Up(b); return; }
             throw new Exception("no choice '" + item + "'");

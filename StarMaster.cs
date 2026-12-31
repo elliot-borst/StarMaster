@@ -1108,7 +1108,7 @@ namespace StarMaster {
             // #251, design guide: the page behind at black 50 %, the box raised with the menu shadow, radius 15, padding 24, at most 420 wide
             overlayHost = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)), Visibility = Visibility.Collapsed };
             overlayHost.MouseLeftButtonDown += delegate (object s, MouseButtonEventArgs e) { e.Handled = true; };   // modal: swallow background clicks
-            overlayCard = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Padding = new Thickness(24), MaxWidth = DialogMax, Margin = new Thickness(16), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Effect = Ui.MenuShadow() };
+            overlayCard = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Padding = new Thickness(24), MaxWidth = DialogMax, MinWidth = 300, Margin = new Thickness(16), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Effect = Ui.MenuShadow() };
             KeyboardNavigation.SetTabNavigation(overlayCard, KeyboardNavigationMode.Cycle);   // the focus stays inside while it is open
             KeyboardNavigation.SetDirectionalNavigation(overlayCard, KeyboardNavigationMode.Cycle);
             KeyboardNavigation.SetTabNavigation(overlayHost, KeyboardNavigationMode.Cycle);

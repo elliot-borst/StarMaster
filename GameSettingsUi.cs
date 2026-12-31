@@ -38,11 +38,21 @@ namespace StarMaster {
         UIElement ScreenSwitch() {
             Border pill = HeaderPill(); pill.Padding = new Thickness(3); pill.Margin = new Thickness(22, 0, 0, 0);
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
-            foreach (string n in new[] { "Dashboard", "Graphics", "Bindings", "Overlay", "Telemetry", "Voice Alerts" }) {
-                string name = n; Border b = ScreenTab(name, delegate { ShowScreen(name); });
+            int i = 0;
+            foreach (string n in TabOrder) {
+                string name = n; Border b = ScreenTab(name, delegate { ShowScreen(name); }); b.ToolTip = name + "  (Ctrl+" + (++i) + ")";
                 scrTabs[name] = b; s.Children.Add(b);
             }
             pill.Child = s; return pill;
+        }
+        static readonly string[] TabOrder = { "Dashboard", "Graphics", "Bindings", "Overlay", "Telemetry", "Voice Alerts" };
+        // #252, design guide: Ctrl+number for every tab and Ctrl+comma for Settings. WPF only sends keys to the window that has the focus, so the game never sees them.
+        bool Shortcut(Key key, ModifierKeys mods) {
+            if (mods != ModifierKeys.Control || overlayHost == null || overlayHost.Visibility == Visibility.Visible) return false;   // not while a dialog is open
+            if (key == Key.OemComma) { ShowScreen("Settings"); return true; }
+            int n = key >= Key.D1 && key <= Key.D9 ? key - Key.D1 : key >= Key.NumPad1 && key <= Key.NumPad9 ? key - Key.NumPad1 : -1;
+            if (n < 0 || n >= TabOrder.Length) return false;
+            ShowScreen(TabOrder[n]); return true;
         }
         Border ScreenTab(string text, Action onClick) {
             Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
@@ -997,6 +1007,7 @@ namespace StarMaster {
                 gsCur[s.Key] = GameSettings.Num(stored); GsRender();
             });
             sl.VerticalAlignment = VerticalAlignment.Center;
+            sl.KeyStep = Math.Max(1, (int)Math.Ceiling(100 * s.Step / (s.Max - s.Min)));   // #252: an arrow press is one shown step (FOV: 4 % = one degree)
             gsRefresh.Add(delegate {
                 string c = Cur(s.Key);
                 if (c.Length == 0) { sl.SetVal(50); val.Text = "default"; return; }   // not in the file and no known default

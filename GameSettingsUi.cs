@@ -923,7 +923,7 @@ namespace StarMaster {
         // ---------- one setting row ----------
         UIElement SettingRow(GsSetting s) {
             Grid g = new Grid { MinHeight = 40, Margin = new Thickness(0, 0, 0, 4) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(172) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
                 gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -1011,7 +1011,7 @@ namespace StarMaster {
                 MaxWidth = n >= 5 ? n * 96 + 6 : double.PositiveInfinity, HorizontalAlignment = HorizontalAlignment.Left, Child = new SegPanel() };
         }
         Border SegOpt(string text) {
-            Border b = new Border { Padding = new Thickness(5, 5, 5, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0),
+            Border b = new Border { Padding = new Thickness(2, 5, 2, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand,   // #219: room for 13 px names
                 Child = new TextBlock { Text = text, FontSize = Ui.FsDetail, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
             return b;
         }

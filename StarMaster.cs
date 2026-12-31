@@ -736,7 +736,7 @@ namespace StarMaster {
             UseLayoutRounding = true;
             Background = Ui.WinBg;   // themed (v91)
 
-            Grid root = new Grid { Margin = new Thickness(22, 12, 22, 22) };
+            Grid root = new Grid { Margin = new Thickness(24, 12, 24, 24) };   // #219: 24 from the window's edges (design guide)
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.Children.Add(Header());

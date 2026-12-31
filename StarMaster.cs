@@ -1240,7 +1240,8 @@ namespace StarMaster {
             List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
             string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
             pfDrop = new Dropdown(pfItems.ToArray(), PageFileCfg.Label(PageFileCfg.Nearest(pfNow)), 130); pfRow.Children.Add(pfDrop);
-            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 0, 14, 0); pfSetBtn.Height = 28; pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
+            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 0, 14, 0);   // 32, as the drop-down beside it
+            pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
             DockPanel.SetDock(pfRow, Dock.Right); head.Children.Add(pfRow);
             UpdatePageFile();
             return card;

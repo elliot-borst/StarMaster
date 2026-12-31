@@ -82,9 +82,11 @@ namespace StarMaster {
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             main.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-            StackPanel subs = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 14) };
+            StackPanel subs = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (string t in GameSettings.Tabs) subs.Children.Add(SubTab(t));
-            Grid.SetRow(subs, 1); main.Children.Add(subs); gsSubsRow = subs;
+            // #219: the sub-tabs are one rounded bar, like the menu (design guide: pick one of a few)
+            Border subBar = new Border { Height = 38, Padding = new Thickness(3), CornerRadius = new CornerRadius(12), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 14), Child = subs };
+            Grid.SetRow(subBar, 1); main.Children.Add(subBar); gsSubsRow = subBar;
             Grid panels = new Grid(); Grid.SetRow(panels, 2); main.Children.Add(panels); gsPanelsGrid = panels;
             foreach (string t in GameSettings.Tabs) { FrameworkElement p = TabPanel(t); gsPanels[t] = p; panels.Children.Add(p); }
             kbPanel = KeybindsPanel(); Grid.SetRow(kbPanel, 1); Grid.SetRowSpan(kbPanel, 2); kbPanel.Visibility = Visibility.Collapsed; main.Children.Add(kbPanel);
@@ -852,7 +854,7 @@ namespace StarMaster {
             TextBlock badge = new TextBlock { Foreground = Ui.Ink, FontSize = Ui.FsNote, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Border bw = new Border { MinWidth = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.Accent, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(8, 0, 0, 0), Child = badge, Visibility = Visibility.Collapsed };
             r.Children.Add(bw);
-            Border b = new Border { Height = 36, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = r };
+            Border b = new Border { Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 2, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Child = r };
             Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { SelectTab(name); };
             gsSubBtn[name] = b; gsSubBadge[name] = badge;
@@ -862,8 +864,8 @@ namespace StarMaster {
             gsTab = name;
             foreach (KeyValuePair<string, Border> kv in gsSubBtn) {
                 bool on = kv.Key == name; Border b = kv.Value; TextBlock t = (TextBlock)((StackPanel)b.Child).Children[0];
-                b.Background = on ? Ui.Card : Ui.Inset; b.BorderBrush = on ? Ui.Accent : Ui.Line;
-                t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
+                b.Background = on ? (Brush)Ui.AccentGrad() : Brushes.Transparent;   // #219: the gradient marks the tab on show
+                t.Foreground = on ? Ui.Ink : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal;
             }
             foreach (KeyValuePair<string, FrameworkElement> kv in gsPanels) kv.Value.Visibility = kv.Key == name ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -1020,7 +1022,8 @@ namespace StarMaster {
                 Child = new TextBlock { Text = text, FontSize = Ui.FsDetail, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
             return b;
         }
-        void SetSeg(Border b, bool on) { b.Background = on ? Ui.Line2 : Brushes.Transparent; TextBlock t = (TextBlock)b.Child; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
+        void SetSeg(Border b, bool on) { b.Background = on ? (Brush)Ui.AccentGrad() : Brushes.Transparent; TextBlock t = (TextBlock)b.Child; t.Foreground = on ? Ui.Ink : Ui.Dim;   // #219: the choice in the gradient
+            t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
         string Cur(string k) { string v; return gsCur.TryGetValue(k, out v) ? v : ""; }
         string Orig(string k) { string v; return gsOrig.TryGetValue(k, out v) ? v : ""; }
 

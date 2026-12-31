@@ -46,7 +46,7 @@ namespace StarMaster {
         }
         Border ScreenTab(string text, Action onClick) {
             Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
-                Child = new TextBlock { Text = text, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center } };
+                Child = new TextBlock { Text = text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center } };
             Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { onClick(); };
             return b;

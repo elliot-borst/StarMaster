@@ -1082,7 +1082,7 @@ namespace StarMaster {
         void HideOverlay() { overlayHost.Visibility = Visibility.Collapsed; overlayCard.Child = null; overlayCard.MaxWidth = 480; }
         StackPanel DialogShell(string title, double width) {
             StackPanel s = new StackPanel(); if (width > 0) s.Width = width;
-            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
             return s;
         }
         void ShowOverlay(UIElement content) { overlayCard.Child = content; overlayHost.Visibility = Visibility.Visible; }
@@ -1693,7 +1693,7 @@ namespace StarMaster {
             Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Ui.IconBg, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Child = new TextBlock { Text = icon, FontSize = Ui.FsBody, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             StackPanel tt = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            tt.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold });
+            tt.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             tt.Children.Add(new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = Ui.FsNote });
             DockPanel.SetDock(tt, Dock.Left); head.Children.Add(tt);
             s.Children.Add(head); card.Child = s; body = s; return card;
@@ -2232,7 +2232,7 @@ namespace StarMaster {
             ssStatus.Text = text; ssStatus.Foreground = fg; ssDot.Background = dot;
             ssBadgePill.Background = highlight ? (Brush)Ui.AccentGrad() : Brushes.Transparent;
             ssBadgePill.Padding = highlight ? new Thickness(11, 5, 11, 5) : new Thickness(0);
-            ssStatus.FontSize = highlight ? 11.5 : 10.5;
+            ssStatus.FontSize = highlight ? Ui.FsDetail : Ui.FsNote;
             ssStatus.FontWeight = highlight ? FontWeights.Bold : FontWeights.SemiBold;
         }
         void SetSsBtnEnabled(bool on) {

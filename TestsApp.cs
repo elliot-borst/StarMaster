@@ -960,7 +960,7 @@ namespace StarMaster {
                 Check("closing: without a tray icon it really closes", !e.Cancel); Check("closing: saved", File.ReadAllText(w.Cfg).Contains("Auto Accept|0|0|0|[|1|1")); Eq("closing: the hotkey is let go", F(w.W, "hookVk"), 0);
             }
         }
-        static void TestSwitchesInSettings() { using (World w = new World().Open()) { Border b = Switch(F<DependencyObject>(w.W, "setView"), "Start minimised"); Up(b); Eq("settings: start minimised", w.Conf("startminimized"), "1"); Up(b); Eq("settings: and back", w.Conf("startminimized"), "0"); } }
+        static void TestSwitchesInSettings() { using (World w = new World().Open()) { Border b = Switch(F<DependencyObject>(w.W, "setView"), "Start hidden"); Up(b); Eq("settings: start minimised", w.Conf("startminimized"), "1"); Up(b); Eq("settings: and back", w.Conf("startminimized"), "0"); } }
 
         // ---------- layout ----------
         static readonly string[] Screens = { "Dashboard", "Graphics", "Bindings", "Overlay", "Telemetry", "Voice Alerts", "Settings" };
@@ -1008,6 +1008,7 @@ namespace StarMaster {
                 Check("keys: Ctrl+Shift+2 is not it", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control | ModifierKeys.Shift));
                 Call(w.W, "ShowAlert", "Hi", "There."); Check("keys: not while a dialog is open", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control) && on("Dashboard")); Call(w.W, "HideOverlay");
                 Has("keys: the tooltip says so", (string)F<Dictionary<string, Border>>(w.W, "scrTabs")["Graphics"].ToolTip, "Ctrl+2");
+                Lay(w, "header", 1580, 1000); Border set = F<Dictionary<string, Border>>(w.W, "scrTabs")["Settings"]; Check("header: Settings shows its icon and word", set.ActualWidth > 60 && ((TextBlock)set.Child).Text.EndsWith("Settings"));
             }
             int got = -1; MonSlider s = new MonSlider(50, 10, delegate (int v) { got = v; });
             Check("slider: Tab reaches it", s.Focusable && s.FocusVisualStyle != null);
@@ -1090,7 +1091,7 @@ namespace StarMaster {
                     FrameworkElement top = Lay(w, "Voice Alerts", z[0], z[1]); MonSlider[] all = Tree(v).OfType<MonSlider>().Where(s => s != master).ToArray(); Eq("voice sliders: one each", all.Length, VoiceRules.All.Length);
                     double[] wide = all.Select(s => Math.Round(s.ActualWidth)).Distinct().ToArray(); string at = "voice sliders at " + z[0] + ": " + string.Join(" ", wide); if (z[0] > 1340) Eq(at, wide.Length == 1 && wide[0] == 96, true); else Check(at, wide.All(x => x >= 48 && x <= 96));
                     foreach (MonSlider s in all) {
-                        Border knob = F<Border>(s, "knob"), fill = F<Border>(s, "fill"); Check(at + ", half way", Math.Abs(Canvas.GetLeft(knob) + 8 - s.ActualWidth / 2) < 1 && Math.Abs(fill.Width - s.ActualWidth / 2) < 1 && Math.Abs(((FrameworkElement)s.Children[0]).ActualWidth - s.ActualWidth) < 1);
+                        Border knob = F<Border>(s, "knob"), fill = F<Border>(s, "fill"); Check(at + ", half way", Math.Abs(Canvas.GetLeft(knob) + knob.Width / 2 - s.ActualWidth / 2) < 1 && Math.Abs(fill.Width - s.ActualWidth / 2) < 1 && Math.Abs(((FrameworkElement)s.Children[0]).ActualWidth - s.ActualWidth) < 1);
                         Rect r = s.TransformToAncestor(top).TransformBounds(new Rect(s.RenderSize)); TextBlock l = Tree(VisualTreeHelper.GetParent(s)).OfType<TextBlock>().Where(t => Grid.GetRow(t) == Grid.GetRow(s) && Grid.GetColumn(t) == 1).First(); Check(at + ", clear of " + l.Text, l.TransformToAncestor(top).Transform(new Point(l.ActualWidth, 0)).X <= r.Left + 0.5);
                     }
                 }

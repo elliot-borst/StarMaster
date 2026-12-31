@@ -558,7 +558,7 @@ namespace StarMaster {
             Color bg = C(t.Bg), card2 = C(t.Card2), accent = C(t.Accent), dim = C(t.Dim), faint = C(t.Faint), text = C(t.Text);
             Bg.Color = bg; Card.Color = C(t.Card); Card2.Color = card2; Line.Color = C(t.Line); Line2.Color = C(t.Line2);
             Text.Color = text; Dim.Color = dim; Faint.Color = faint; Accent.Color = accent; Accent2.Color = C(t.Accent2); Ink.Color = C(t.Ink); Inset.Color = C(t.Inset);
-            Bone.Color = text; Mauve.Color = Mix(dim, faint, 0.45); Knob.Color = text;
+            Bone.Color = text; Mauve.Color = Mix(dim, faint, 0.45); Knob.Color = Colors.White;   // #254: a white knob, on and off
             if (HighContrastOn()) Knob.Color = bg;   // #219: the off switch track is the text colour, so the knob takes the window colour to stay visible
             TitleBg.Color = Mix(bg, Colors.Black, 0.3); IconBg.Color = Mix(card2, accent, 0.08); Hover.Color = Mix(card2, accent, 0.13); Pressed.Color = Mix(card2, accent, 0.06);   // in Aurora these are the guide's #24304E and #1D263F
             grad.GradientStops[0].Color = C(t.GradA); grad.GradientStops[1].Color = C(t.GradB);
@@ -952,20 +952,20 @@ namespace StarMaster {
         const double TitleBarH = 34;
         Grid frame; Border frameBorder; TextBlock titleText, maxGlyph;
         UIElement TitleBar() {
-            Grid bar = new Grid { Background = Ui.TitleBg };
+            Grid bar = new Grid { Background = Ui.Bg };   // #254: the background colour, a 1 px line below
             bar.ColumnDefinitions.Add(new ColumnDefinition());
             bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
             FrameworkElement tlogo = LogoMark(18); tlogo.VerticalAlignment = VerticalAlignment.Center;
             left.Children.Add(tlogo);
-            titleText = new TextBlock { Text = Title, Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            titleText = new TextBlock { Text = Title, Foreground = Ui.Dim, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             left.Children.Add(titleText);
             bar.Children.Add(left);
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal };
-            btns.Children.Add(CaptionBtn("", false, delegate { SystemCommands.MinimizeWindow(this); }));
+            btns.Children.Add(CaptionBtn("", false, delegate { SystemCommands.MinimizeWindow(this); })); ((Border)btns.Children[0]).ToolTip = "Minimize";
             Border mx = CaptionBtn("", false, delegate { if (WindowState == WindowState.Maximized) SystemCommands.RestoreWindow(this); else SystemCommands.MaximizeWindow(this); });
-            maxGlyph = (TextBlock)mx.Child; btns.Children.Add(mx);
-            btns.Children.Add(CaptionBtn("", true, delegate { SystemCommands.CloseWindow(this); }));   // -> OnClosing -> close-to-tray, as before
+            maxGlyph = (TextBlock)mx.Child; btns.Children.Add(mx); mx.ToolTip = "Maximize";
+            btns.Children.Add(CaptionBtn("", true, delegate { SystemCommands.CloseWindow(this); })); ((Border)btns.Children[2]).ToolTip = "Close";   // -> OnClosing -> close-to-tray, as before
             Grid.SetColumn(btns, 1); bar.Children.Add(btns);
             bar.Children.Add(new Border { Height = 1, Background = Ui.Line, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false });
             Grid.SetColumnSpan(bar.Children[bar.Children.Count - 1], 2);
@@ -989,6 +989,7 @@ namespace StarMaster {
             if (frame == null) return;
             bool maxed = WindowState == WindowState.Maximized;
             if (maxGlyph != null) maxGlyph.Text = maxed ? "" : "";
+            if (maxGlyph != null) ((Border)maxGlyph.Parent).ToolTip = maxed ? "Restore" : "Maximize";   // #254: the tooltip says what the button does now
             Thickness pad = new Thickness(0);
             if (maxed) {
                 try {
@@ -1023,13 +1024,13 @@ namespace StarMaster {
             ttl.Children.Add(new TextBlock { Text = "StarMaster", Foreground = Ui.Accent, FontSize = 18, FontWeight = FontWeights.Bold, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight });
             // v97: the version moved under the name (its pill made room for the screen switch)
             TextBlock ver = new TextBlock { ToolTip = "Released " + VersionDate };
-            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Accent2, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold });
+            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Faint, FontSize = Ui.FsNote });   // #254: "Version 123 · date" at 12, faint
             ver.Inlines.Add(new Run("  ·  " + VersionDate) { Foreground = Ui.Faint, FontSize = Ui.FsNote });
             ttl.Children.Add(ver);
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
             // v214: every screen has its own tab; the app's own settings sit behind the one at the far right
             UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
-            Border st = HeaderPill(); st.Padding = new Thickness(3); scrTabs["Settings"] = ScreenTab("⚙  Settings", delegate { ShowScreen("Settings"); }); scrTabs["Settings"].ToolTip = "Settings  (Ctrl+,)"; st.Child = scrTabs["Settings"];
+            Border st = HeaderPill(); st.Padding = new Thickness(2); scrTabs["Settings"] = ScreenTab("Settings", delegate { ShowScreen("Settings"); }); TextBlock stt = (TextBlock)scrTabs["Settings"].Child; stt.Inlines.Clear(); stt.Inlines.Add(new Run("\uE713") { FontFamily = Ui.Icons }); stt.Inlines.Add(new Run("  Settings")); scrTabs["Settings"].ToolTip = "Settings  (Ctrl+,)"; st.Child = scrTabs["Settings"];   // #254: the gear icon and the word
             DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
             // #219: on the far right, what StarMaster is connected to and its state (design guide: header)
             Border hs = HeaderPill(); StackPanel hsp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -1049,11 +1050,8 @@ namespace StarMaster {
             return d;
         }
         // ---------- Settings (v214): what used to fill the top bar. Built before the other screens, which read scRoot. ----------
+        // #254, design guide (Settings): cards General, Appearance, Updates, then StarMaster's own, each with a heading
         FrameworkElement SettingsScreen() {
-            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(0, 0, 9, 0) };
-            StackPanel s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-
             DockPanel scRow = new DockPanel();   // #219: Browse at the right, the folder takes what is left
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
             scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; };
@@ -1064,16 +1062,10 @@ namespace StarMaster {
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
             browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(browse, Dock.Right); scRow.Children.Add(browse); scRow.Children.Add(scRoot);
-            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow)); scRow.HorizontalAlignment = HorizontalAlignment.Stretch;
-
-            s.Children.Add(SettingRow("Start with Windows", "Opens StarMaster when you sign in.", Toggle(StartWithWindowsOn(), delegate (bool v) { SetStartWithWindows(v); })));
-            s.Children.Add(SettingRow("Start minimised", "Opens in the tray, next to the clock.", Toggle(startMinimized, delegate (bool v) { startMinimized = v; SaveConfig(); })));
-            // #219: the game and the look in a second card beside it, so the page uses the width
-            StackPanel s1 = s; s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "Game and look", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
-            // the same setting as on the Telemetry tab, kept in sync by TelRefresh
-            s.Children.Add(SettingRow("Game telemetry", "Live flight data for second screens and voice alerts. More on the Telemetry tab.", Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet)));
-
+            StackPanel body; DockPanel head;
+            Border general = CardShell(out body, out head, "\uE713", "General", "how StarMaster starts");
+            SettingRows(body, SettingRow("Start with Windows", "Opens StarMaster when you sign in.", Toggle(StartWithWindowsOn(), delegate (bool v) { SetStartWithWindows(v); })),
+                SettingRow("Start hidden", "Opens in the tray, next to the clock.", Toggle(startMinimized, delegate (bool v) { startMinimized = v; SaveConfig(); })));
             // colour theme picker (v91) - switches live, no restart
             StackPanel thr = new StackPanel { Orientation = Orientation.Horizontal };
             thr.Children.Add(new Border { Width = 12, Height = 12, CornerRadius = new CornerRadius(6), Background = Ui.Accent, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
@@ -1081,27 +1073,46 @@ namespace StarMaster {
             Dropdown th = new Dropdown(tn, Ui.Current.Name, 160);
             th.OnChange = delegate (string v) { Ui.ApplyTheme(Ui.FindTheme(v)); RefreshAppIcons(); SaveConfig(); };
             thr.Children.Add(th);
-            s.Children.Add(SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
-
+            Border look = CardShell(out body, out head, "\uE790", "Appearance", "colours");
+            SettingRows(body, SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
             updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
-            s1.Children.Add(SettingRow("Updates", "New versions install by themselves. This checks right now.", updBtn));
-            card.Child = s1;
-            Border card2 = new Border { CornerRadius = card.CornerRadius, Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = card.Padding, Margin = new Thickness(9, 0, 0, 0), Child = s };
+            Border upd = CardShell(out body, out head, "\uE895", "Updates", "new versions");
+            SettingRows(body, SettingRow("Version " + Version, "Released " + VersionDate + ". New versions install by themselves.", updBtn));
+            Border game = CardShell(out body, out head, "\uE7FC", "Star Citizen", "the game");
+            SettingRows(body, SettingRowWide("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow),
+                // the same setting as on the Telemetry tab, kept in sync by TelRefresh
+                SettingRow("Game telemetry", "Live flight data for second screens and voice alerts. More on the Telemetry tab.", Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet)));
+            StackPanel left = new StackPanel { Margin = new Thickness(0, 0, 9, 0) };
+            general.Margin = new Thickness(0, 0, 0, 18); look.Margin = new Thickness(0, 0, 0, 18);
+            left.Children.Add(general); left.Children.Add(look); left.Children.Add(upd);
+            game.Margin = new Thickness(9, 0, 0, 0);
             Grid g = new Grid { Visibility = Visibility.Collapsed };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.Children.Add(card); Grid.SetColumn(card2, 1); g.Children.Add(card2);
+            g.Children.Add(left); Grid.SetColumn(game, 1); g.Children.Add(game);
             return g;
         }
+        // rows with a 1 px line between them, none above the first (design guide)
+        static void SettingRows(StackPanel body, params UIElement[] rows) {
+            for (int i = 0; i < rows.Length; i++) { if (i == 0) ((Border)rows[i]).BorderThickness = new Thickness(0); body.Children.Add(rows[i]); }
+        }
+        // a control that needs the width goes under the label (design guide)
+        UIElement SettingRowWide(string label, string help, FrameworkElement control) {
+            StackPanel t = new StackPanel();
+            t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = Ui.FsBody });
+            t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 8) });
+            t.Children.Add(control);
+            return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 12), Child = t };
+        }
         UIElement SettingRow(string label, string help, FrameworkElement control) {
-            Grid g = new Grid { MinHeight = 34 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            Grid g = new Grid { MinHeight = 34 };   // #254: the label and its note on the left, the control at the right edge
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             StackPanel t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
             t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = Ui.FsBody });
             t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             g.Children.Add(t);
-            control.HorizontalAlignment = control.Uid == "switch" ? HorizontalAlignment.Right : HorizontalAlignment.Left; control.VerticalAlignment = VerticalAlignment.Center;   // a switch sits at the right edge
+            control.HorizontalAlignment = HorizontalAlignment.Right; control.VerticalAlignment = VerticalAlignment.Center;
             Grid.SetColumn(control, 1); g.Children.Add(control);
-            return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 13, 0, 13), Child = g };
+            return new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 12, 0, 12), Child = g };
         }
         Border HeaderPill() { return new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(12), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }; }
         // ---------- in-app modal overlay (replaces every OS popup / MessageBox) ----------
@@ -2457,8 +2468,12 @@ namespace StarMaster {
             trayIcon.Text = "StarMaster"; trayIcon.Visible = true;
             System.Windows.Forms.ContextMenuStrip m = new System.Windows.Forms.ContextMenuStrip();
             m.ShowImageMargin = false; m.Renderer = new TrayRenderer();   // #219: drawn like the app's own menus, in the current theme
+            // #254, design guide: "Open StarMaster", "Settings", then "Exit", with a line between the groups
             m.Items.Add("Open StarMaster", null, delegate { Restore(); });
-            m.Items.Add("Exit StarMaster", null, delegate { exiting = true; Close(); });
+            m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            m.Items.Add("Settings", null, delegate { Restore(); Dispatcher.BeginInvoke(new Action(delegate { ShowScreen("Settings"); })); });
+            m.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+            m.Items.Add("Exit", null, delegate { exiting = true; Close(); });
             m.Opening += delegate { ScaleTrayMenu(m); m.BackColor = TrayRenderer.C(Ui.Card2); m.ForeColor = TrayRenderer.C(Ui.Text); };
             m.Opened += delegate { System.Drawing.Region old = m.Region; m.Region = TrayRenderer.Round(m.Size, trayMenuScale); if (old != null) old.Dispose(); };
             trayIcon.ContextMenuStrip = m;
@@ -2670,12 +2685,13 @@ namespace StarMaster {
         public MonSlider(int initial, int step, Action<int> cb) : this(initial, step, cb, 170) { }
         public MonSlider(int initial, int step, Action<int> cb, double width) {
             w = width; this.step = step; this.cb = cb; Width = w; Height = h; Background = Brushes.Transparent; Cursor = Cursors.Hand;
-            Border track = new Border { Width = w, Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
+            // #254, design guide: a 6 px track in the line colour, the gradient up to a white 20 px knob with a strong line
+            Border track = new Border { Width = w, Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.Line };
             Canvas.SetTop(track, (h - 6) / 2); Canvas.SetLeft(track, 0); Children.Add(track);
-            fill = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.Accent };
+            fill = new Border { Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.AccentGrad() };
             Canvas.SetTop(fill, (h - 6) / 2); Canvas.SetLeft(fill, 0); Children.Add(fill);
-            knob = new Border { Width = 16, Height = 16, CornerRadius = new CornerRadius(8), Background = Ui.Knob, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1) };
-            Canvas.SetTop(knob, (h - 16) / 2); Children.Add(knob);
+            knob = new Border { Width = 20, Height = 20, CornerRadius = new CornerRadius(10), Background = Ui.Knob, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1) };
+            Canvas.SetTop(knob, (h - 20) / 2); Children.Add(knob);
             MouseLeftButtonDown += delegate (object o, MouseButtonEventArgs e) { drag = true; CaptureMouse(); ApplyX(e.GetPosition(this).X); };
             MouseMove += delegate (object o, MouseEventArgs e) { if (drag) ApplyX(e.GetPosition(this).X); };
             MouseLeftButtonUp += delegate (object o, MouseButtonEventArgs e) { drag = false; ReleaseMouseCapture(); };
@@ -2692,7 +2708,7 @@ namespace StarMaster {
             val = (int)System.Math.Round(pct / (double)step) * step;
             double fw = w * val / 100.0;
             fill.Width = fw < 0.5 ? 0.5 : fw;
-            double kx = fw - 8; if (kx < 0) kx = 0; if (kx > w - 16) kx = w - 16; Canvas.SetLeft(knob, kx);
+            double kx = fw - 10; if (kx < 0) kx = 0; if (kx > w - 20) kx = w - 20; Canvas.SetLeft(knob, kx);
             if (fire && cb != null) cb(val);
         }
         public int KeyStep;   // one arrow press, when it isn't the snapping step (Field of View: one degree)
@@ -2931,6 +2947,10 @@ namespace StarMaster {
             using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(C(Ui.Hover))) using (System.Drawing.Drawing2D.GraphicsPath g = Path(r, 5)) e.Graphics.FillPath(b, g);
         }
         protected override void OnRenderItemText(System.Windows.Forms.ToolStripItemTextRenderEventArgs e) { e.TextColor = C(Ui.Text); base.OnRenderItemText(e); }
+        protected override void OnRenderSeparator(System.Windows.Forms.ToolStripSeparatorRenderEventArgs e) {   // a 1 px line in the line colour
+            int y = e.Item.Height / 2;
+            using (System.Drawing.Pen p = new System.Drawing.Pen(C(Ui.Line), 1)) e.Graphics.DrawLine(p, 8, y, e.Item.Width - 8, y);
+        }
     }
     public class App {
         // single-instance plumbing (shared by the installed and portable builds, per-user)

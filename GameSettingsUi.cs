@@ -431,9 +431,9 @@ namespace StarMaster {
             Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
-            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); Wrap420((TextBlock));
-            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); Wrap420((TextBlock));
-            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); Wrap420((TextBlock));
+            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); Wrap420((TextBlock)telCfgLine);
+            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); Wrap420((TextBlock)telEnvLine);
+            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); Wrap420((TextBlock)telPassLine);
             telPassLine.ToolTip = "Star Citizen 5.0 only lets apps read telemetry with this passphrase. StarMaster puts it in user.cfg for you; other apps (such as RSI's Telemetry Viewer) need it too.";
             s.Children.Add(lines);
             telStatus = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);

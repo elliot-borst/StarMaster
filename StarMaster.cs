@@ -523,7 +523,8 @@ namespace StarMaster {
         public static readonly LinearGradientBrush WinBg = new LinearGradientBrush(Colors.Black, Colors.Black, 90);
         public static readonly LinearGradientBrush LogoGrad = new LinearGradientBrush(Colors.White, Colors.White, new Point(0, 0), new Point(1, 1));
         public static LinearGradientBrush AccentGrad() { return grad; }   // shared, so buttons/toggles follow the theme too
-        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Mono = new FontFamily("Consolas");
+        // #255: Segoe Fluent Icons last, so an icon glyph (private-use range) inside a text is drawn from it
+        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets"), Mono = new FontFamily("Consolas, Segoe Fluent Icons, Segoe MDL2 Assets");
         public static readonly FontFamily Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");   // #219: card icons, one colour (design guide)
         // #219: the design guide's type sizes - card title, body (settings, buttons), detail rows and menu tabs, notes
         public const double FsDialog = 20, FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
@@ -598,13 +599,8 @@ namespace StarMaster {
         }
         static readonly Dictionary<double, Style> focusRings = new Dictionary<double, Style>();
         // The focus ring (design guide): 2 px in the accent, 2 outside the control, following its corners.
-        // #255, design guide: icons are Segoe Fluent Icons. A text that starts with one of its glyphs (private-use range) shows it in that font.
-        public static void Say(TextBlock t, string s) {
-            if (string.IsNullOrEmpty(s) || s[0] < '\uE000' || s[0] > '\uF8FF') { t.Text = s; return; }
-            t.Inlines.Clear();
-            t.Inlines.Add(new Run(s.Substring(0, 1)) { FontFamily = Icons, BaselineAlignment = BaselineAlignment.Center });
-            t.Inlines.Add(new Run(s.Substring(1)));
-        }
+        // #255, design guide: icons are Segoe Fluent Icons, written as their glyphs inside the text
+        public static void Say(TextBlock t, string s) { t.Text = s; }   // the glyph comes from Segoe Fluent Icons through the font's fallback (Font, Mono)
         public static Style FocusRing(double radius) {
             Style cached; if (focusRings.TryGetValue(radius, out cached)) return cached;
             FrameworkElementFactory ring = new FrameworkElementFactory(typeof(Border));

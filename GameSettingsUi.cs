@@ -419,7 +419,7 @@ namespace StarMaster {
         }
         FrameworkElement TelemetryPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
-            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  the game has it off unless this is on", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19,
@@ -431,16 +431,16 @@ namespace StarMaster {
             Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
-            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
-            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); ((TextBlock)telEnvLine).MaxWidth = 560;
-            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); ((TextBlock)telPassLine).MaxWidth = 560;
+            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); Wrap420((TextBlock)telCfgLine);
+            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); Wrap420((TextBlock)telEnvLine);
+            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); Wrap420((TextBlock)telPassLine);
             telPassLine.ToolTip = "Star Citizen 5.0 only lets apps read telemetry with this passphrase. StarMaster puts it in user.cfg for you; other apps (such as RSI's Telemetry Viewer) need it too.";
             s.Children.Add(lines);
             telStatus = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
             s.Children.Add(Note("After switching it on or off, fully quit the RSI Launcher (from the tray too) and start it again - the game only picks up the Windows setting from a freshly started launcher. Can't be changed while the game is running."));
 
             // v106: the second screen / iPad page
-            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 22, 0, 18) });
+            StackPanel s1 = s; s = new StackPanel();   // #219: the second screen gets a card of its own beside it
             s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
                 Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or a network you allow). The page fits the screen without scrolling." });
@@ -451,10 +451,10 @@ namespace StarMaster {
             Grid.SetColumn(st, 1);
             sr.Children.Add(st); s.Children.Add(sr);
             StackPanel info = new StackPanel { Margin = new Thickness(150, 12, 0, 0) };
-            info.Children.Add(StatusLine(out scrDot, out scrLine)); scrLine.MaxWidth = 560;
-            info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
-            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(12, 0, 0, 0);
-            scrNetRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+            info.Children.Add(StatusLine(out scrDot, out scrLine)); Wrap420(scrLine);
+            info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); Wrap420(scrGameLine);
+            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(0, 6, 0, 0); allow.HorizontalAlignment = HorizontalAlignment.Left;
+            scrNetRow = new StackPanel { Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };   // #219: the button under the line, so both fit a half-width card
             scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = Ui.FsDetail, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             scrNetRow.Children.Add(scrNetLine); scrNetRow.Children.Add(allow); info.Children.Add(scrNetRow);
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
@@ -469,7 +469,12 @@ namespace StarMaster {
             }
             info.Children.Add(codeRow);
             s.Children.Add(info);
-            card.Child = s; return card;
+            card.Child = s1; card.Margin = new Thickness(0, 0, 9, 0); card.VerticalAlignment = VerticalAlignment.Stretch;
+            Border card2 = new Border { CornerRadius = card.CornerRadius, Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = card.Padding, Margin = new Thickness(9, 0, 0, 0), Child = s };
+            Grid two = new Grid { Margin = new Thickness(0, 14, 0, 0) };   // #219: two cards share the width and reach the bottom
+            two.ColumnDefinitions.Add(new ColumnDefinition()); two.ColumnDefinitions.Add(new ColumnDefinition());
+            two.Children.Add(card); Grid.SetColumn(card2, 1); two.Children.Add(card2);
+            return two;
         }
 
         // ---------- second screen (v106) ----------
@@ -1039,6 +1044,8 @@ namespace StarMaster {
             Border d3; s.Children.Add(StatusLine(out d3, out gsStampLine)); d3.Background = Ui.Faint;
             card.Child = s; return card;
         }
+        // #219: a status line in a half-width card wraps instead of running past its edge
+        static void Wrap420(TextBlock t) { t.MaxWidth = 420; t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; }
         UIElement StatusLine(out Border dot, out TextBlock txt) {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
             dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };

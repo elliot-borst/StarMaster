@@ -737,7 +737,7 @@ namespace StarMaster {
             UseLayoutRounding = true;
             Background = Ui.WinBg;   // themed (v91)
 
-            Grid root = new Grid { Margin = new Thickness(22, 12, 22, 22) };
+            Grid root = new Grid { Margin = new Thickness(24, 12, 24, 24) };   // #219: 24 from the window's edges (design guide)
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             root.Children.Add(Header());
@@ -1025,25 +1025,27 @@ namespace StarMaster {
         }
         // ---------- Settings (v214): what used to fill the top bar. Built before the other screens, which read scRoot. ----------
         FrameworkElement SettingsScreen() {
-            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), Width = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Margin = new Thickness(0, 0, 9, 0) };
             StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
 
-            StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel scRow = new DockPanel();   // #219: Browse at the right, the folder takes what is left
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
             scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; };
             // v83: pick-only - the path comes from the Explorer folder picker, so it's always a real directory
             // v84: plain display text (no box, not clickable) - Browse... is the way to change it
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);
-            scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text; scRoot.MaxWidth = 400;
-            scRow.Children.Add(scRoot);
+            scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text;
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
             browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
-            scRow.Children.Add(browse);
-            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow));
+            DockPanel.SetDock(browse, Dock.Right); scRow.Children.Add(browse); scRow.Children.Add(scRoot);
+            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow)); scRow.HorizontalAlignment = HorizontalAlignment.Stretch;
 
             s.Children.Add(SettingRow("Start with Windows", "Opens StarMaster when you sign in.", Toggle(StartWithWindowsOn(), delegate (bool v) { SetStartWithWindows(v); })));
             s.Children.Add(SettingRow("Start minimised", "Opens in the tray, next to the clock.", Toggle(startMinimized, delegate (bool v) { startMinimized = v; SaveConfig(); })));
+            // #219: the game and the look in a second card beside it, so the page uses the width
+            StackPanel s1 = s; s = new StackPanel();
+            s.Children.Add(new TextBlock { Text = "Game and look", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
             // the same setting as on the Telemetry tab, kept in sync by TelRefresh
             s.Children.Add(SettingRow("Game telemetry", "Live flight data for second screens and voice alerts. More on the Telemetry tab.", Toggle(false, delegate (bool v) { TelWrite(v, true); }, out telHeaderSet)));
 
@@ -1057,12 +1059,17 @@ namespace StarMaster {
             s.Children.Add(SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
 
             updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
-            s.Children.Add(SettingRow("Updates", "New versions install by themselves. This checks right now.", updBtn));
-            card.Child = s; return card;
+            s1.Children.Add(SettingRow("Updates", "New versions install by themselves. This checks right now.", updBtn));
+            card.Child = s1;
+            Border card2 = new Border { CornerRadius = card.CornerRadius, Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = card.Padding, Margin = new Thickness(9, 0, 0, 0), Child = s };
+            Grid g = new Grid { Visibility = Visibility.Collapsed };
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.Children.Add(card); Grid.SetColumn(card2, 1); g.Children.Add(card2);
+            return g;
         }
         UIElement SettingRow(string label, string help, FrameworkElement control) {
             Grid g = new Grid { MinHeight = 34 };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(250) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             StackPanel t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
             t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = Ui.FsBody });
             t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });

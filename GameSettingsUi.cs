@@ -431,9 +431,9 @@ namespace StarMaster {
             Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
             StackPanel lines = new StackPanel { Margin = new Thickness(150, 14, 0, 0) };
-            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); ((TextBlock)telCfgLine).MaxWidth = 560;
-            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); ((TextBlock)telEnvLine).MaxWidth = 560;
-            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); ((TextBlock)telPassLine).MaxWidth = 560;
+            lines.Children.Add(StatusLine(out telCfgDot, out telCfgLine)); Wrap420((TextBlock));
+            lines.Children.Add(StatusLine(out telEnvDot, out telEnvLine)); Wrap420((TextBlock));
+            lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); Wrap420((TextBlock));
             telPassLine.ToolTip = "Star Citizen 5.0 only lets apps read telemetry with this passphrase. StarMaster puts it in user.cfg for you; other apps (such as RSI's Telemetry Viewer) need it too.";
             s.Children.Add(lines);
             telStatus = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
@@ -451,10 +451,10 @@ namespace StarMaster {
             Grid.SetColumn(st, 1);
             sr.Children.Add(st); s.Children.Add(sr);
             StackPanel info = new StackPanel { Margin = new Thickness(150, 12, 0, 0) };
-            info.Children.Add(StatusLine(out scrDot, out scrLine)); scrLine.MaxWidth = 560;
-            info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
-            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(12, 0, 0, 0);
-            scrNetRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
+            info.Children.Add(StatusLine(out scrDot, out scrLine)); Wrap420(scrLine);
+            info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); Wrap420(scrGameLine);
+            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(0, 6, 0, 0); allow.HorizontalAlignment = HorizontalAlignment.Left;
+            scrNetRow = new StackPanel { Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };   // #219: the button under the line, so both fit a half-width card
             scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = Ui.FsDetail, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             scrNetRow.Children.Add(scrNetLine); scrNetRow.Children.Add(allow); info.Children.Add(scrNetRow);
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
@@ -1044,6 +1044,8 @@ namespace StarMaster {
             Border d3; s.Children.Add(StatusLine(out d3, out gsStampLine)); d3.Background = Ui.Faint;
             card.Child = s; return card;
         }
+        // #219: a status line in a half-width card wraps instead of running past its edge
+        static void Wrap420(TextBlock t) { t.MaxWidth = 420; t.TextWrapping = TextWrapping.Wrap; t.TextTrimming = TextTrimming.None; }
         UIElement StatusLine(out Border dot, out TextBlock txt) {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
             dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };

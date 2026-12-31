@@ -611,8 +611,9 @@ namespace StarMaster {
         // Tooltips (design guide): radius 4, the raised colour, the strong line, the menu shadow, text 12.
         public static Style ToolTipStyle() {
             FrameworkElementFactory border = new FrameworkElementFactory(typeof(Border));
-            border.SetValue(Border.BackgroundProperty, Card2);
-            border.SetValue(Border.BorderBrushProperty, Line2);
+            // bound, not set, as in FocusRing: the style would lock these shared brushes and ApplyTheme could no longer recolour them
+            border.SetBinding(Border.BackgroundProperty, new System.Windows.Data.Binding { Source = Card2 });
+            border.SetBinding(Border.BorderBrushProperty, new System.Windows.Data.Binding { Source = Line2 });
             border.SetValue(Border.BorderThicknessProperty, new Thickness(1));
             border.SetValue(Border.CornerRadiusProperty, new CornerRadius(4));
             border.SetValue(Border.PaddingProperty, new Thickness(8, 4, 8, 5));
@@ -620,7 +621,7 @@ namespace StarMaster {
             border.SetValue(UIElement.EffectProperty, MenuShadow());
             border.AppendChild(new FrameworkElementFactory(typeof(ContentPresenter)));
             Style style = new Style(typeof(ToolTip));
-            style.Setters.Add(new Setter(Control.ForegroundProperty, Text));
+            style.Setters.Add(new Setter(Control.ForegroundProperty, new System.Windows.Data.Binding { Source = Text }));
             style.Setters.Add(new Setter(Control.FontSizeProperty, 12.0));
             style.Setters.Add(new Setter(Control.FontFamilyProperty, Font));
             style.Setters.Add(new Setter(ToolTip.HasDropShadowProperty, false));

@@ -103,25 +103,25 @@ namespace StarMaster {
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             StackPanel l = new StackPanel();
-            l.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
+            l.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             Grid sw = new Grid { Margin = new Thickness(0, 14, 0, 0) };
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(130) }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); sw.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            sw.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            sw.Children.Add(new TextBlock { Text = "Voice alerts", Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
             voiceSwitch = Toggle(false, delegate (bool v) { if (telOn) { voiceOn = v; SaveConfig(); } VoiceApply(true); }, out voiceSet); Grid.SetColumn(voiceSwitch, 1); sw.Children.Add(voiceSwitch);
             voiceSwitch.ToolTip = "Turn off the ship computer voice in the game if you don't want to hear both";
-            TextBlock ml = new TextBlock { Text = "Master volume", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(ml, 3); sw.Children.Add(ml);
+            TextBlock ml = new TextBlock { Text = "Master volume", Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) }; Grid.SetColumn(ml, 3); sw.Children.Add(ml);
             voiceMasterSlider = new MonSlider(voiceMaster / 2, 5, delegate (int pct) { voiceMaster = pct * 2; if (VoiceHost.Audio != null) VoiceHost.Audio.Master = voiceMaster / 100.0; voiceMasterPct.Text = voiceMaster + " %"; SaveConfig(); }, 160);
             voiceMasterSlider.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(voiceMasterSlider, 4); sw.Children.Add(voiceMasterSlider);
-            voiceMasterPct = new TextBlock { Text = voiceMaster + " %", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Width = 50, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(voiceMasterPct, 5); sw.Children.Add(voiceMasterPct);
+            voiceMasterPct = new TextBlock { Text = voiceMaster + " %", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Width = 50, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(voiceMasterPct, 5); sw.Children.Add(voiceMasterPct);
             l.Children.Add(sw);
             StackPanel who = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 12, 0, 0) };
-            who.Children.Add(new TextBlock { Text = "Voice", Foreground = Ui.Dim, FontSize = 11.5, Width = 130, VerticalAlignment = VerticalAlignment.Center });
+            who.Children.Add(new TextBlock { Text = "Voice", Foreground = Ui.Dim, FontSize = Ui.FsDetail, Width = 130, VerticalAlignment = VerticalAlignment.Center });
             voicePick = new Dropdown(VoiceAudio.Voices.Select(x => x.Name).ToArray(), VoiceAudio.Voices.First(x => x.Id == voiceName).Name, 170);
             voicePick.OnChange = delegate (string n) { voiceName = VoiceAudio.Voices.First(x => x.Name == n).Id; if (VoiceHost.Audio != null) { VoiceHost.Audio.Voice = voiceName; VoiceSample(); } SaveConfig(); };
             who.Children.Add(voicePick);
-            who.Children.Add(new TextBlock { Text = "Radio effect", Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(28, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
+            who.Children.Add(new TextBlock { Text = "Radio effect", Foreground = Ui.Dim, FontSize = Ui.FsDetail, Margin = new Thickness(28, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
             Border radio = Toggle(voiceRadio, delegate (bool v) { voiceRadio = v; if (VoiceHost.Audio != null) { VoiceHost.Audio.Radio = v; VoiceSample(); } SaveConfig(); }, out voiceRadioSet); radio.ToolTip = "The voice sounds as if it comes over the ship's radio"; who.Children.Add(radio);
             l.Children.Add(who);
             top.Children.Add(l);
@@ -163,7 +163,7 @@ namespace StarMaster {
         }
         UIElement GroupHead(string text, bool gap) {
             StackPanel s = new StackPanel { Margin = new Thickness(0, gap ? 14 : 0, 0, 6) };
-            s.Children.Add(new TextBlock { Text = text.ToUpperInvariant(), Foreground = Ui.Accent, FontSize = 10, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono });
+            s.Children.Add(new TextBlock { Text = text.ToUpperInvariant(), Foreground = Ui.Accent, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono });
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 4, 0, 0) });
             return s;
         }
@@ -177,17 +177,17 @@ namespace StarMaster {
                 voiceRowSync[a.Id](); SaveConfig();
             }, out show);
             sw.LayoutTransform = new ScaleTransform(0.8, 0.8); sw.HorizontalAlignment = HorizontalAlignment.Left;
-            TextBlock label = new TextBlock { Text = a.Label, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0), ToolTip = LineTip(a) };
+            TextBlock label = new TextBlock { Text = a.Label, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 0, 8, 0), ToolTip = LineTip(a) };
             Grid.SetColumn(label, 1);
             int vol; if (!voiceVols.TryGetValue(a.Id, out vol)) vol = 100;
-            TextBlock pct = new TextBlock { Text = vol + "%", Foreground = Ui.Dim, FontSize = 10.5, FontFamily = Ui.Mono, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(pct, 4);
+            TextBlock pct = new TextBlock { Text = vol + "%", Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextAlignment = TextAlignment.Right, VerticalAlignment = VerticalAlignment.Center }; Grid.SetColumn(pct, 4);
             MonSlider sl = new MonSlider(vol / 2, 5, delegate (int p) {
                 int v = p * 2; voiceVols[a.Id] = v; pct.Text = v + "%";
                 if (VoiceHost.Audio != null) VoiceHost.Audio.SetVolume(a.Id, v / 100.0);
                 SaveConfig();
             }, VoiceColumns.Slider);
             sl.Width = double.NaN; sl.VerticalAlignment = VerticalAlignment.Center; Grid.SetColumn(sl, 3);
-            TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = 12, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when it is off)" };
+            TextBlock test = new TextBlock { Text = "", FontFamily = Glyphs, FontSize = Ui.FsNote, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, ToolTip = "Test - plays it now at this volume (even when it is off)" };
             Ui.Keyboard(test);
             test.MouseLeftButtonUp += delegate { if (VoiceHost.Audio != null) VoiceHost.Audio.Test(a); };
             Grid.SetColumn(test, 5);

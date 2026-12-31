@@ -46,7 +46,7 @@ namespace StarMaster {
         }
         Border ScreenTab(string text, Action onClick) {
             Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
-                Child = new TextBlock { Text = text, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } };
+                Child = new TextBlock { Text = text, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center } };
             Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { onClick(); };
             return b;
@@ -137,15 +137,15 @@ namespace StarMaster {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
             StackPanel s = new StackPanel();
             // v217: one list, every row built the same way (BindRow): name + description, switch, key
-            s.Children.Add(new TextBlock { Text = "Bindings", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "The keys StarMaster looks after for you", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 4) });
+            s.Children.Add(new TextBlock { Text = "Bindings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "The keys StarMaster looks after for you", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 4) });
 
             kbKey = new Dropdown(Keybinds.Labels, Keybinds.Label(kbPick), 130);
             kbKey.OnChange = delegate (string l) { int i = Array.IndexOf(Keybinds.Labels, l); if (i >= 0) kbPick = Keybinds.Keys[i]; KbWrite(kbPick); };
             Border kbOn = Toggle(false, delegate (bool v) { KbWrite(v ? kbPick : null); }, out kbSet);
             StackPanel msgs = new StackPanel();
             kbCurrent = new TextBlock { Foreground = Ui.Warn }; kbClash = new TextBlock { Foreground = Ui.Warn }; kbStatus = new TextBlock { Foreground = Ui.Good };
-            foreach (TextBlock m in new[] { kbCurrent, kbClash, kbStatus }) { m.FontSize = 11; m.TextWrapping = TextWrapping.Wrap; m.Margin = new Thickness(0, 6, 0, 0); m.Visibility = Visibility.Collapsed; msgs.Children.Add(m); }
+            foreach (TextBlock m in new[] { kbCurrent, kbClash, kbStatus }) { m.FontSize = Ui.FsDetail; m.TextWrapping = TextWrapping.Wrap; m.Margin = new Thickness(0, 6, 0, 0); m.Visibility = Visibility.Collapsed; msgs.Children.Add(m); }
             FrameworkElement visor = BindRow("Visor HUD", "Shows or hides your visor HUD in the game. The game has this but gives it no key. Change it while the game is closed; your old binds are backed up first.", kbOn, kbKey, msgs);
             visor.ToolTip = "In the game: Keybindings \u203a \u201c[Experimental] VR - Visor Toggle On / Off\u201d (" + Keybinds.VisorAction + "). Saved for the version picked on the right.";
 
@@ -158,7 +158,7 @@ namespace StarMaster {
             // v160: once each time you spawn in (chat and the HUD both start switched on at every launch)
             s.Children.Add(BindRow("Hide chat when you spawn in", "The game always starts with chat on. StarMaster presses your chat key (F12 by default) once, a few seconds after you load in. Needs game telemetry.",
                 Toggle(spawnChatOff, delegate (bool v) { spawnChatOff = v; SpawnChanged(); }), null, null));
-            spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Text = spawnLast, Visibility = spawnLast.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
+            spawnStatus = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Text = spawnLast, Visibility = spawnLast.Length > 0 ? Visibility.Visible : Visibility.Collapsed };
             s.Children.Add(BindRow("Hide visor HUD when you spawn in", "The same for the visor HUD, with the Visor HUD key below. Needs game telemetry.",
                 Toggle(spawnHudOff, delegate (bool v) { spawnHudOff = v; SpawnChanged(); }), null, spawnStatus));
             s.Children.Add(MfdRow());
@@ -168,9 +168,9 @@ namespace StarMaster {
             StackPanel edCol = new StackPanel(); Grid two = new Grid { MaxWidth = 1500, HorizontalAlignment = HorizontalAlignment.Left };
             two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1.15, GridUnitType.Star) }); two.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) }); two.ColumnDefinitions.Add(new ColumnDefinition());
             Grid.SetColumn(edCol, 2); two.Children.Add(s); two.Children.Add(edCol); s = edCol;
-            s.Children.Add(new TextBlock { Text = "Binding editor", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
-            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+            s.Children.Add(new TextBlock { Text = "Binding editor", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "Every bind in the game  ·  served by StarMaster", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19,
                 Text = "The whole control profile, not just the keys on the left: browse every action, see conflicts, rebind, and push it to the game. Save to game puts your binds straight into the game while it is closed, ready for the next start. A backup is kept every time." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { OpenEditor(); });
@@ -183,7 +183,7 @@ namespace StarMaster {
             });
             edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
             s.Children.Add(edRow);
-            kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+            kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(kbEditorStatus);
             KbEditorStatus();
             s.Children.Add(BackupRow());
@@ -197,8 +197,8 @@ namespace StarMaster {
         TextBlock bbPath, bbStatus;
         StackPanel BackupRow() {
             StackPanel s = new StackPanel { Margin = new Thickness(0, 18, 0, 0) };
-            s.Children.Add(new TextBlock { Text = "Backup folder", Foreground = Ui.Text, FontSize = 12.5, FontWeight = FontWeights.SemiBold });
-            bbPath = new TextBlock { Foreground = Ui.Dim, FontSize = 11, FontFamily = Ui.Mono, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) }; s.Children.Add(bbPath);
+            s.Children.Add(new TextBlock { Text = "Backup folder", Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold });
+            bbPath = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) }; s.Children.Add(bbPath);
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Border pick = Btn("Change...", Ui.Card2, Ui.Text, false, delegate { BbPick(); }); pick.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(pick); row.Children.Add(Sp(10));
             Border open = Btn("Open", Ui.Card2, Ui.Text, false, delegate {
@@ -210,7 +210,7 @@ namespace StarMaster {
                 try { OpenLink(BindLog.PathOf()); } catch (Exception ex) { BbSay("Could not open the log: " + ex.Message, false); }
             }); log.ToolTip = "Every bind that changed: when, from what, to what"; log.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(log);
             s.Children.Add(row);
-            bbStatus = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
+            bbStatus = new TextBlock { FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
             BbShow(); return s;
         }
         void BbSay(string t, bool ok) { bbStatus.Text = t; bbStatus.Foreground = ok ? Ui.Good : Ui.Warn; }
@@ -246,8 +246,8 @@ namespace StarMaster {
                 BindBackups.Item it = i;
                 Border r = new Border { Padding = new Thickness(11, 7, 11, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 DockPanel d = new DockPanel();
-                TextBlock when = new TextBlock { Text = i.When.ToString("ddd d MMM yyyy  HH:mm"), Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(when, Dock.Right); d.Children.Add(when);
-                d.Children.Add(new TextBlock { Text = BbName(i), Foreground = Ui.Text, FontSize = 11.5 }); r.Child = d;
+                TextBlock when = new TextBlock { Text = i.When.ToString("ddd d MMM yyyy  HH:mm"), Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(when, Dock.Right); d.Children.Add(when);
+                d.Children.Add(new TextBlock { Text = BbName(i), Foreground = Ui.Text, FontSize = Ui.FsDetail }); r.Child = d;
                 Ui.RowHoverPress(r);
                 r.MouseLeftButtonUp += delegate {
                     ShowConfirm("Restore this backup?", BbName(it) + "\n" + it.When.ToString("dddd d MMMM yyyy, HH:mm:ss") + "\n\nWhat you have now is backed up first." + (it.Kind == BindBackups.Profile ? " Then press Save to game in the editor to use it." : " The game must be closed."), "Restore", delegate {
@@ -275,17 +275,17 @@ namespace StarMaster {
         StackPanel ClaudeSection() {
             string dir = AppDomain.CurrentDomain.BaseDirectory, ext = Path.Combine(dir, "StarMaster.mcpb"), exe = Path.Combine(dir, "StarMasterMcp.exe");
             StackPanel s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "StarMaster MCP", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "An MCP server  \u00b7  lets Claude read and change your Star Citizen binds", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
-            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+            s.Children.Add(new TextBlock { Text = "StarMaster MCP", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "An MCP server  \u00b7  lets Claude read and change your Star Citizen binds", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19,
                 Text = "MCP is how Claude connects to other apps. Add this server once, then just ask: \u201cWhat does button 3 do?\u201d, \u201cDo any of my binds clash?\u201d, \u201cPut landing gear on the pinky button.\u201d Claude shows you every change before it saves, and backs up your old binds first. You only need one of these: the one for the Claude you use." });
             string cmd = "claude mcp add --scope user starmaster -- \"" + exe + "\"";
-            TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+            TextBlock st = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Action<string, bool> say = delegate (string t, bool ok) { st.Text = t; st.Foreground = ok ? Ui.Good : Ui.Warn; };
             Func<string, string, Border, TextBlock, UIElement> way = delegate (string app, string how, Border btn, TextBlock state) {   // the step on the left, its button on the right
-                TextBlock t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 11.5, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center };
+                TextBlock t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.FsDetail, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center };
                 t.Inlines.Add(new Run(app) { Foreground = Ui.Text, FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new Run("  \u00b7  " + how));
-                state.FontSize = 11; state.Margin = new Thickness(0, 4, 0, 0); StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; left.Children.Add(t); left.Children.Add(state);
+                state.FontSize = Ui.FsDetail; state.Margin = new Thickness(0, 4, 0, 0); StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; left.Children.Add(t); left.Children.Add(state);
                 btn.Padding = new Thickness(14, 8, 14, 8); btn.MinWidth = 140; btn.Margin = new Thickness(14, 0, 0, 0); btn.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(btn, Dock.Right);
                 DockPanel d = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; d.Children.Add(btn); d.Children.Add(left); return d;
             };
@@ -303,7 +303,7 @@ namespace StarMaster {
             });
             // the command itself, selectable; wraps instead of scrolling
             Border box = new Border { Margin = new Thickness(0, 10, 0, 0), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Padding = new Thickness(10, 8, 10, 8),
-                Child = new TextBox { Text = cmd, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = 11 } };
+                Child = new TextBox { Text = cmd, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0), Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = Ui.FsDetail } };
             s.Children.Add(way("Claude desktop app", "press Add, then Install in Claude.", file, claudeDesktop = new TextBlock()));
             s.Children.Add(way("Claude Code", "run this command once in a terminal, then restart Claude Code.", copy, claudeCode = new TextBlock())); s.Children.Add(box);
             s.Children.Add(st);
@@ -353,8 +353,8 @@ namespace StarMaster {
             Grid g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) }); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(142) });
             StackPanel l = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            l.Children.Add(new TextBlock { Text = name, Foreground = Ui.Text, FontSize = 12.5, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-            l.Children.Add(new TextBlock { Text = what, Foreground = Ui.Dim, FontSize = 11, LineHeight = 17, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
+            l.Children.Add(new TextBlock { Text = name, Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+            l.Children.Add(new TextBlock { Text = what, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 17, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) });
             if (msgs != null) l.Children.Add(msgs);
             g.Children.Add(l);
             ((FrameworkElement)onOff).HorizontalAlignment = HorizontalAlignment.Right; Grid.SetColumn(onOff, 1); g.Children.Add(onOff);
@@ -420,13 +420,13 @@ namespace StarMaster {
         FrameworkElement TelemetryPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
             StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
-            s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  the game has it off unless this is on", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 3, 0, 12) });
-            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19,
+            s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  the game has it off unless this is on", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 12) });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19,
                 Text = "Lets the game share live flight information (speed, fuel, gear, lights, health and more) with apps on this PC, such as live HUDs and second screens. It doesn't touch the game itself. Turning it on sets two lines in user.cfg for every channel, plus a Windows setting for your account." });
             Grid row = new Grid { Margin = new Thickness(0, 20, 0, 0) };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(new TextBlock { Text = "Telemetry", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = "Telemetry", Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
             Border t = Toggle(false, delegate (bool v) { TelWrite(v, false); }, out telSet); t.HorizontalAlignment = HorizontalAlignment.Right;   // #219: at the card's right edge
             Grid.SetColumn(t, 1);
             row.Children.Add(t); s.Children.Add(row);
@@ -436,17 +436,17 @@ namespace StarMaster {
             lines.Children.Add(StatusLine(out telPassDot, out telPassLine)); ((TextBlock)telPassLine).MaxWidth = 560;
             telPassLine.ToolTip = "Star Citizen 5.0 only lets apps read telemetry with this passphrase. StarMaster puts it in user.cfg for you; other apps (such as RSI's Telemetry Viewer) need it too.";
             s.Children.Add(lines);
-            telStatus = new TextBlock { Foreground = Ui.Good, FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
+            telStatus = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(150, 8, 0, 0) }; s.Children.Add(telStatus);
             s.Children.Add(Note("After switching it on or off, fully quit the RSI Launcher (from the tray too) and start it again - the game only picks up the Windows setting from a freshly started launcher. Can't be changed while the game is running."));
 
             // v106: the second screen / iPad page
             s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 22, 0, 18) });
-            s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold });
-            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = 11.5, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
+            s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
                 Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or a network you allow). The page fits the screen without scrolling." });
             Grid sr = new Grid { Margin = new Thickness(0, 16, 0, 0) };
             sr.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); sr.ColumnDefinitions.Add(new ColumnDefinition());
-            sr.Children.Add(new TextBlock { Text = "Web page", Foreground = Ui.Dim, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
+            sr.Children.Add(new TextBlock { Text = "Web page", Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
             Border st = Toggle(screenOn, delegate (bool v) { screenOn = v; if (v) ScreenNets.AllowCurrent(); ScreenApply(); SaveConfig(); }, out screenSet); st.HorizontalAlignment = HorizontalAlignment.Right;
             Grid.SetColumn(st, 1);
             sr.Children.Add(st); s.Children.Add(sr);
@@ -455,7 +455,7 @@ namespace StarMaster {
             info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); scrGameLine.MaxWidth = 560;
             Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(12, 0, 0, 0);
             scrNetRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
-            scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = 11.5, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+            scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = Ui.FsDetail, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             scrNetRow.Children.Add(scrNetLine); scrNetRow.Children.Add(allow); info.Children.Add(scrNetRow);
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
@@ -595,7 +595,7 @@ namespace StarMaster {
             scrAddr.Children.Clear();
             if (screenOn && SecondScreen.Running)
                 foreach (string a in SecondScreen.Addresses()) {
-                    TextBox tb = new TextBox { Text = a, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = 12, Margin = new Thickness(0, 2, 0, 2) };
+                    TextBox tb = new TextBox { Text = a, IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Foreground = Ui.Text, FontFamily = Ui.Mono, FontSize = Ui.FsNote, Margin = new Thickness(0, 2, 0, 2) };
                     scrAddr.Children.Add(tb);
                 }
         }
@@ -744,9 +744,9 @@ namespace StarMaster {
         // ---------- the second screen's MFD keys: in every version of the game and in the player's profile, so Save to game knows them ----------
         TextBlock mfdState, mfdSaid; Border mfdAdd;
         FrameworkElement MfdRow() {
-            mfdState = new TextBlock { Foreground = Ui.Good, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
+            mfdState = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
             mfdAdd = Btn("Add the keys", Ui.Card2, Ui.Text, false, delegate { MfdAdd(); }); mfdAdd.Padding = new Thickness(14, 8, 14, 8); mfdAdd.HorizontalAlignment = HorizontalAlignment.Right; mfdAdd.VerticalAlignment = VerticalAlignment.Center;
-            mfdSaid = new TextBlock { FontSize = 11, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+            mfdSaid = new TextBlock { FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
             Grid right = new Grid(); right.Children.Add(mfdState); right.Children.Add(mfdAdd); Grid.SetColumnSpan(right, 2);
             return BindRow("Second screen MFD keys", "StarMaster presses these for the Cockpit MFD buttons: Right Ctrl + F5 to F8, and Right Ctrl + Numpad 1 to 8.", right, null, mfdSaid);
         }
@@ -843,8 +843,8 @@ namespace StarMaster {
 
         Border SubTab(string name) {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            r.Children.Add(new TextBlock { Text = name, FontSize = 11.5, VerticalAlignment = VerticalAlignment.Center });
-            TextBlock badge = new TextBlock { Foreground = Ui.Ink, FontSize = 10, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            r.Children.Add(new TextBlock { Text = name, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
+            TextBlock badge = new TextBlock { Foreground = Ui.Ink, FontSize = Ui.FsNote, FontWeight = FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Border bw = new Border { MinWidth = 18, Height = 18, CornerRadius = new CornerRadius(9), Background = Ui.Accent, Padding = new Thickness(5, 0, 5, 0), Margin = new Thickness(8, 0, 0, 0), Child = badge, Visibility = Visibility.Collapsed };
             r.Children.Add(bw);
             Border b = new Border { Height = 36, Padding = new Thickness(16, 0, 16, 0), Margin = new Thickness(0, 0, 8, 0), CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = r };
@@ -875,7 +875,7 @@ namespace StarMaster {
             StackPanel left = new StackPanel(), right = new StackPanel(); Grid.SetColumn(right, 2); if (tab == "Display" || groups.Count == 1) Grid.SetColumnSpan(left, 3);
             for (int gi = 0; gi < groups.Count; gi++) {
                 StackPanel col = gi == 0 || tab == "Display" ? left : right;
-                col.Children.Add(new TextBlock { Text = groups[gi].ToUpper(), Foreground = Ui.Faint, FontSize = 9.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, col.Children.Count > 0 ? 16 : 0, 0, 8) });
+                col.Children.Add(new TextBlock { Text = groups[gi].ToUpper(), Foreground = Ui.Faint, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, col.Children.Count > 0 ? 16 : 0, 0, 8) });
                 foreach (GsSetting s in GameSettings.Catalog()) if (s.Tab == tab && s.Group == groups[gi]) col.Children.Add(SettingRow(s));
             }
             cols.Children.Add(left); cols.Children.Add(right);
@@ -883,12 +883,12 @@ namespace StarMaster {
             card.Child = outer; card.VerticalAlignment = VerticalAlignment.Stretch;
             return card;
         }
-        TextBlock Note(string t) { return new TextBlock { Text = t, Foreground = Ui.Faint, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0) }; }
+        TextBlock Note(string t) { return new TextBlock { Text = t, Foreground = Ui.Faint, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 18, 0, 0) }; }
 
         UIElement PresetRow() {
             Grid g = new Grid { Margin = new Thickness(0, 0, 0, 18) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.Children.Add(new TextBlock { Text = "Preset", Foreground = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            g.Children.Add(new TextBlock { Text = "Preset", Foreground = Ui.Text, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(r, 1);
             List<Border> opts = new List<Border>();
             string[] names = { "Low", "Medium", "High", "Very High", "Ultra", "Custom" };
@@ -915,7 +915,7 @@ namespace StarMaster {
                 for (int i = 0; i < opts.Count; i++) SetSeg(opts[i], match > 0 ? i == match - 1 : i == 5);
             });
             r.Children.Add(seg);
-            r.Children.Add(new TextBlock { Text = "Sets every row below.", Foreground = Ui.Faint, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
+            r.Children.Add(new TextBlock { Text = "Sets every row below.", Foreground = Ui.Faint, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0) });
             g.Children.Add(r);
             return g;
         }
@@ -927,9 +927,9 @@ namespace StarMaster {
             if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
                 gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = 11.5 };
+            TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = Ui.FsDetail };
             lbl.Children.Add(name);
-            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key, Foreground = Ui.Faint, FontSize = 9, FontFamily = Ui.Mono }; lbl.Children.Add(under);
+            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key, Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono }; lbl.Children.Add(under);
             if (s.Key == Renderer.Key) gsRefresh.Add(delegate {   // no file yet for this version of the game: nothing to change
                 bool has = gsRendPath != null; g.IsEnabled = has; g.Opacity = has ? 1 : 0.4; under.Text = has ? s.Key : "Start " + gsChannel.Value + " once to set this";
             });
@@ -981,7 +981,7 @@ namespace StarMaster {
             }
             // slider (and FOV): MonSlider is 0-100; map it onto the SHOWN Min..Max in Step increments
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal };
-            TextBlock val = new TextBlock { Foreground = Ui.Text, FontSize = 11.5, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), MinWidth = 56 };
+            TextBlock val = new TextBlock { Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0, 0, 0), MinWidth = 56 };
             MonSlider sl = null;
             sl = new MonSlider(0, 1, delegate (int pct) {
                 double shown = s.Min + (s.Max - s.Min) * pct / 100.0; shown = Math.Round(shown / s.Step) * s.Step;
@@ -1012,7 +1012,7 @@ namespace StarMaster {
         }
         Border SegOpt(string text) {
             Border b = new Border { Padding = new Thickness(5, 5, 5, 5), CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 1, 0),
-                Child = new TextBlock { Text = text, FontSize = 11, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
+                Child = new TextBlock { Text = text, FontSize = Ui.FsDetail, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis } };
             return b;
         }
         void SetSeg(Border b, bool on) { b.Background = on ? Ui.Line2 : Brushes.Transparent; TextBlock t = (TextBlock)b.Child; t.Foreground = on ? Ui.Text : Ui.Dim; t.FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; }
@@ -1024,7 +1024,7 @@ namespace StarMaster {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(18, 16, 18, 16), Margin = new Thickness(0, 0, 0, 14) };
             StackPanel s = new StackPanel();
             DockPanel top = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 12) };
-            top.Children.Add(new TextBlock { Text = "Profile", Foreground = Ui.Text, FontSize = 13.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            top.Children.Add(new TextBlock { Text = "Profile", Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             string[] chans = BackupOps.DetectChannels(scRoot != null ? scRoot.Text.Trim() : ""); if (chans.Length == 0) chans = new string[] { "LIVE", "HOTFIX" };
             gsChannel = new Dropdown(chans, Pick(chans, "LIVE"), 100);
             gsChannel.OnChange = delegate (string v) {
@@ -1042,7 +1042,7 @@ namespace StarMaster {
         UIElement StatusLine(out Border dot, out TextBlock txt) {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 7) };
             dot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 9, 0) };
-            txt = new TextBlock { Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 };
+            txt = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 270 };
             r.Children.Add(dot); r.Children.Add(txt); return r;
         }
         FrameworkElement WriteCard() {
@@ -1053,9 +1053,9 @@ namespace StarMaster {
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             g.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             TextBlock h = new TextBlock { Margin = new Thickness(0, 0, 0, 12) };
-            h.Inlines.Add(new Run("Will be written") { Foreground = Ui.Text, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
+            h.Inlines.Add(new Run("Will be written") { Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold });
             gsCount = new TextBlock(); h.Inlines.Add(new Run("   ")); h.Inlines.Add(new InlineUIContainer(gsCount));
-            gsCount.Foreground = Ui.Faint; gsCount.FontSize = 10.5;
+            gsCount.Foreground = Ui.Faint; gsCount.FontSize = Ui.FsNote;
             g.Children.Add(h);
             gsDiff = new StackPanel();
             Border box = new Border { Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(10), Padding = new Thickness(12, 10, 12, 10), ClipToBounds = true, Child = gsDiff };
@@ -1066,7 +1066,7 @@ namespace StarMaster {
             gsSave = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { GsSaveClick(); });
             gsSave.Padding = new Thickness(22, 9, 22, 9); btns.Children.Add(gsSave);
             Grid.SetRow(btns, 2); g.Children.Add(btns);
-            gsToast = new TextBlock { Foreground = Ui.Good, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
+            gsToast = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Grid.SetRow(gsToast, 3); g.Children.Add(gsToast);
             card.Child = g; return card;
         }
@@ -1153,11 +1153,11 @@ namespace StarMaster {
             List<string> keys = GsChangedKeys();
             gsCount.Text = keys.Count == 0 ? "no changes" : keys.Count + (keys.Count == 1 ? " setting" : " settings");
             if (keys.Count == 0)
-                gsDiff.Children.Add(new TextBlock { Text = "Change a setting to see exactly what StarMaster will write. Everything else in the file stays as it is.", Foreground = Ui.Faint, FontSize = 11, TextWrapping = TextWrapping.Wrap });
+                gsDiff.Children.Add(new TextBlock { Text = "Change a setting to see exactly what StarMaster will write. Everything else in the file stays as it is.", Foreground = Ui.Faint, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap });
             const int Max = 16;
             for (int i = 0; i < keys.Count && i < Max; i++) {
                 string k = keys[i];
-                TextBlock t = new TextBlock { FontFamily = Ui.Mono, FontSize = 10.5, Margin = new Thickness(0, 0, 0, 5), TextTrimming = TextTrimming.CharacterEllipsis };
+                TextBlock t = new TextBlock { FontFamily = Ui.Mono, FontSize = Ui.FsNote, Margin = new Thickness(0, 0, 0, 5), TextTrimming = TextTrimming.CharacterEllipsis };
                 GsSetting st = GameSettings.Find(k);
                 t.Inlines.Add(new Run((st != null ? st.Label : k) + "  ") { Foreground = Ui.Dim });
                 t.Inlines.Add(new Run(Shown(k, Orig(k))) { Foreground = Ui.Crit, TextDecorations = TextDecorations.Strikethrough });
@@ -1166,7 +1166,7 @@ namespace StarMaster {
                 t.ToolTip = k + ": " + (Orig(k).Length > 0 ? Orig(k) : "(none)") + " -> " + (st != null && st.Default == Cur(k) ? "line removed (game default)" : Cur(k));
                 gsDiff.Children.Add(t);
             }
-            if (keys.Count > Max) gsDiff.Children.Add(new TextBlock { Text = "+ " + (keys.Count - Max) + " more, all saved together", Foreground = Ui.Faint, FontSize = 10.5 });
+            if (keys.Count > Max) gsDiff.Children.Add(new TextBlock { Text = "+ " + (keys.Count - Max) + " more, all saved together", Foreground = Ui.Faint, FontSize = Ui.FsNote });
             GsButtons();
         }
 

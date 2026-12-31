@@ -782,7 +782,7 @@ namespace StarMaster {
                 foreach (string[] p in MfdPlaces()) { places++; int n = Keybinds.Missing(File.ReadAllText(p[1]), Keybinds.MfdBinds).Count; if (n > 0) gone += (gone.Length > 0 ? ", " : "") + n + " in " + (p[0] ?? "your profile"); }
             } catch (Exception ex) { mfdState.Visibility = mfdAdd.Visibility = Visibility.Collapsed; KbSay(mfdSaid, "Can't read the keybinds: " + ex.Message, Ui.Warn); return; }
             mfdAdd.Visibility = gone.Length > 0 ? Visibility.Visible : Visibility.Collapsed; mfdState.Visibility = gone.Length > 0 || places == 0 ? Visibility.Collapsed : Visibility.Visible;
-            mfdState.Text = "\u2713 All set";
+            mfdState.Text = "\uE73E All set";
             KbSay(mfdSaid, places == 0 ? "No keybinds file yet - start the game once." : gone.Length > 0 ? "Missing: " + gone + "." : "", gone.Length > 0 && screenOn ? Ui.Warn : Ui.Faint);
         }
         void MfdAdd() {
@@ -792,7 +792,7 @@ namespace StarMaster {
             MfdRefresh();
             if (why != null) KbSay(mfdSaid, "Couldn't add them all: " + why, Ui.DangerFg);
             else if (left > 0) KbSay(mfdSaid, left + (left == 1 ? " is" : " are") + " still missing: you use " + (left == 1 ? "that key" : "those keys") + " for something else. Give " + (left == 1 ? "it another key" : "them other keys") + " in the editor.", Ui.Warn);
-            else KbSay(mfdSaid, "\u2713 Added. Your old binds are backed up.", Ui.Good);
+            else KbSay(mfdSaid, "\uE73E Added. Your old binds are backed up.", Ui.Good);
         }
         // channel null = the profile. Returns what went wrong; the old file is backed up first
         string MfdPut(string channel, string path, out int left) {
@@ -856,7 +856,7 @@ namespace StarMaster {
                 File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom)); BindLog.Note(gsChannel.Value, BindLog.ByStarMaster);
                 }
                 KbRefresh();
-                KbSay(kbStatus, (key != null ? "\u2713 Set to " + Keybinds.Label(key) : "\u2713 Key removed") + " in " + gsChannel.Value, Ui.Good);
+                KbSay(kbStatus, (key != null ? "\uE73E Set to " + Keybinds.Label(key) : "\uE73E Key removed") + " in " + gsChannel.Value, Ui.Good);
             } catch (Exception ex) { KbRefresh(); KbSay(kbStatus, "Couldn't save: " + ex.Message, Ui.DangerFg); }
         }
 

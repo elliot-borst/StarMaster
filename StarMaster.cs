@@ -2641,7 +2641,7 @@ namespace StarMaster {
         Popup popup; StackPanel list; TextBlock label; public string Value;
         public Action<string> OnChange;   // fired when the user picks an item (optional; most call sites just read Value on demand)
         public Dropdown(string[] items, string initial, double minW) {
-            Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(10); Padding = new Thickness(11, 7, 9, 7);   // #256: radius 10 (design guide) Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;
+            Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(10); Padding = new Thickness(11, 7, 9, 7); Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;   // #256: radius 10 (design guide)
             DockPanel dp = new DockPanel();
             TextBlock arr = new TextBlock { Text = "\uE70D", FontFamily = Ui.Icons, Margin = new Thickness(6, 0, 0, 0), Foreground = Ui.Dim, FontSize = 10, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
             label = new TextBlock { Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);

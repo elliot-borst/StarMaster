@@ -522,7 +522,9 @@ namespace StarMaster {
         public static readonly LinearGradientBrush WinBg = new LinearGradientBrush(Colors.Black, Colors.Black, 90);
         public static readonly LinearGradientBrush LogoGrad = new LinearGradientBrush(Colors.White, Colors.White, new Point(0, 0), new Point(1, 1));
         public static LinearGradientBrush AccentGrad() { return grad; }   // shared, so buttons/toggles follow the theme too
-        public static readonly FontFamily Font = new FontFamily("Segoe UI"), Mono = new FontFamily("Consolas");
+        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Mono = new FontFamily("Consolas");
+        // #219: the design guide's type sizes - card title, body (settings, buttons), detail rows and menu tabs, notes
+        public const double FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
 
         public static readonly Theme[] Themes = {
             //          name             bg         card       card2      line       line2      text       dim        faint      accent     accent2    ink        inset      gradA      gradB
@@ -936,7 +938,7 @@ namespace StarMaster {
             StackPanel left = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(16, 0, 0, 0) };
             FrameworkElement tlogo = LogoMark(18); tlogo.VerticalAlignment = VerticalAlignment.Center;
             left.Children.Add(tlogo);
-            titleText = new TextBlock { Text = Title, Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            titleText = new TextBlock { Text = Title, Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
             left.Children.Add(titleText);
             bar.Children.Add(left);
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal };
@@ -1001,8 +1003,8 @@ namespace StarMaster {
             ttl.Children.Add(new TextBlock { Text = "StarMaster", Foreground = Ui.Accent, FontSize = 18, FontWeight = FontWeights.Bold, LineHeight = 20, LineStackingStrategy = LineStackingStrategy.BlockLineHeight });
             // v97: the version moved under the name (its pill made room for the screen switch)
             TextBlock ver = new TextBlock { ToolTip = "Released " + VersionDate };
-            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Accent2, FontSize = 9.5, FontWeight = FontWeights.SemiBold });
-            ver.Inlines.Add(new Run("  ·  " + VersionDate) { Foreground = Ui.Faint, FontSize = 9.5 });
+            ver.Inlines.Add(new Run("Version " + Version) { Foreground = Ui.Accent2, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold });
+            ver.Inlines.Add(new Run("  ·  " + VersionDate) { Foreground = Ui.Faint, FontSize = Ui.FsNote });
             ttl.Children.Add(ver);
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
             // v214: every screen has its own tab; the app's own settings sit behind the one at the far right
@@ -1012,7 +1014,7 @@ namespace StarMaster {
             // hands-off update status line: only there while an update installs itself, is blocked, or (a loose copy) is available
             updateNotice = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
             updateNotice.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
-            updateNoticeText = new TextBlock { Text = "", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480 };
+            updateNoticeText = new TextBlock { Text = "", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 480 };
             updateNotice.Children.Add(updateNoticeText);
             Ui.Keyboard(updateNotice);
             updateNotice.MouseLeftButtonUp += delegate { if (portableUpdate != null) OpenPage(portableUpdate); };
@@ -1024,7 +1026,7 @@ namespace StarMaster {
         FrameworkElement SettingsScreen() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), Width = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
             StackPanel s = new StackPanel();
-            s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
+            s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
 
             StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal };
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
@@ -1032,7 +1034,7 @@ namespace StarMaster {
             // v83: pick-only - the path comes from the Explorer folder picker, so it's always a real directory
             // v84: plain display text (no box, not clickable) - Browse... is the way to change it
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);
-            scRoot.FontFamily = Ui.Font; scRoot.FontSize = 11.5; scRoot.Foreground = Ui.Text; scRoot.MaxWidth = 400;
+            scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text; scRoot.MaxWidth = 400;
             scRow.Children.Add(scRoot);
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
             browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
@@ -1061,8 +1063,8 @@ namespace StarMaster {
             Grid g = new Grid { MinHeight = 34 };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(330) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             StackPanel t = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 24, 0) };
-            t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = 12.5 });
-            t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = 10.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+            t.Children.Add(new TextBlock { Text = label, Foreground = Ui.Text, FontSize = Ui.FsBody });
+            t.Children.Add(new TextBlock { Text = help, Foreground = Ui.Dim, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
             g.Children.Add(t);
             control.HorizontalAlignment = control.Uid == "switch" ? HorizontalAlignment.Right : HorizontalAlignment.Left; control.VerticalAlignment = VerticalAlignment.Center;   // a switch sits at the right edge
             Grid.SetColumn(control, 1); g.Children.Add(control);
@@ -1080,14 +1082,14 @@ namespace StarMaster {
         void HideOverlay() { overlayHost.Visibility = Visibility.Collapsed; overlayCard.Child = null; overlayCard.MaxWidth = 480; }
         StackPanel DialogShell(string title, double width) {
             StackPanel s = new StackPanel(); if (width > 0) s.Width = width;
-            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
             return s;
         }
         void ShowOverlay(UIElement content) { overlayCard.Child = content; overlayHost.Visibility = Visibility.Visible; }
         // a yes/no confirm, in-app
         void ShowConfirm(string title, string msg, string okText, Action onOk) {
             StackPanel s = DialogShell(title, 0);
-            s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
+            s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
             Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9); btns.Children.Add(cancel); btns.Children.Add(Sp(10));
             Border ok = Btn(okText, Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); if (onOk != null) onOk(); }); ok.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(ok);
@@ -1096,7 +1098,7 @@ namespace StarMaster {
         // an OK-only message, in-app
         void ShowAlert(string title, string msg) {
             StackPanel s = DialogShell(title, 0);
-            s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
+            s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
             Border ok = Btn("OK", Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); }); ok.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(ok);
             s.Children.Add(btns); ShowOverlay(s);
@@ -1111,7 +1113,7 @@ namespace StarMaster {
             s.Children.Add(mods);
             s.Children.Add(FormLbl("Key  (A-Z, 0-9, F1-F12, Space, Enter, Tab, Esc, [ ])")); TextBox key = FormTb(edit != null ? edit.Key : ""); s.Children.Add(key);
             s.Children.Add(FormLbl("Every (seconds)")); TextBox interval = FormTb(edit != null ? edit.Interval.ToString() : "600"); s.Children.Add(interval);
-            TextBlock err = new TextBlock { Foreground = Ui.DangerFg, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+            TextBlock err = new TextBlock { Foreground = Ui.DangerFg, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
             s.Children.Add(err);
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel); btns.Children.Add(Sp(10));
@@ -1127,8 +1129,8 @@ namespace StarMaster {
             btns.Children.Add(save); s.Children.Add(btns);
             ShowOverlay(s);
         }
-        TextBlock FormLbl(string t) { return new TextBlock { Text = t, Foreground = Ui.Dim, FontSize = 10, Margin = new Thickness(0, 8, 0, 4) }; }
-        TextBox FormTb(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(7, 5, 7, 5), FontSize = 11.5 }; }
+        TextBlock FormLbl(string t) { return new TextBlock { Text = t, Foreground = Ui.Dim, FontSize = Ui.FsNote, Margin = new Thickness(0, 8, 0, 4) }; }
+        TextBox FormTb(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(7, 5, 7, 5), FontSize = Ui.FsDetail }; }
         UIElement ModBtn(string t, bool[] state) { Border b = Btn(t, state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2, state[0] ? Ui.Ink : Ui.Text, false, null); b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 7, 14, 7); b.MouseLeftButtonUp += delegate { state[0] = !state[0]; b.Background = state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2; ((TextBlock)b.Child).Foreground = state[0] ? Ui.Ink : Ui.Text; }; return b; }
 
         UIElement Cards() {
@@ -1153,7 +1155,7 @@ namespace StarMaster {
             head.Margin = new Thickness(0);
             // the page file reading is the card subtitle; dropdown + Set sit on the right of the header row
             pageFileTxt = (TextBlock)((StackPanel)head.Children[1]).Children[1];
-            pageFileTxt.FontFamily = Ui.Mono; pageFileTxt.FontSize = 11; pageFileTxt.Margin = new Thickness(0, 2, 0, 0);
+            pageFileTxt.FontFamily = Ui.Mono; pageFileTxt.FontSize = Ui.FsDetail; pageFileTxt.Margin = new Thickness(0, 2, 0, 0);
             pageFileTxt.ToolTip = "Windows page file (virtual memory). Star Citizen uses a lot of memory - a small page file can cause crashes.\nGreen: 32 GB or more. Yellow: 16-32 GB. Red: under 16 GB or none.\nSet changes it (admin); Windows applies it after a restart.";
             StackPanel pfRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
@@ -1167,18 +1169,18 @@ namespace StarMaster {
         // ---------- shader cache card (half-width tile) ----------
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♻", "Shader Cache", "cache clear + VFX texture streaming tweaks");
-            shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
+            shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
             shaderClrBtn = Btn("♻  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
             shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
             StackPanel clrRow = new StackPanel { Orientation = Orientation.Horizontal }; clrRow.Children.Add(shaderClrBtn);
             shaderSizeTxt.Margin = new Thickness(16, 0, 0, 0); shaderSizeTxt.VerticalAlignment = VerticalAlignment.Center; clrRow.Children.Add(shaderSizeTxt); body.Children.Add(clrRow);
-            shaderRunNote = new TextBlock { Text = "Star Citizen is running - close it to clear the cache or apply tweaks.", Foreground = Ui.Warn, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(shaderRunNote);
-            shaderStatus = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; body.Children.Add(shaderStatus);
+            shaderRunNote = new TextBlock { Text = "Star Citizen is running - close it to clear the cache or apply tweaks.", Foreground = Ui.Warn, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(shaderRunNote);
+            shaderStatus = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) }; body.Children.Add(shaderStatus);
             // --- VFX texture streaming (user.cfg CVars from the CVars catalog) ---
             body.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 12, 0, 10) });
             DockPanel capRow = new DockPanel { LastChildFill = false };
             TextBlock cvCap = Caps("VFX streaming - user.cfg"); DockPanel.SetDock(cvCap, Dock.Left); capRow.Children.Add(cvCap);
-            cvCurrent = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = 9.5, FontFamily = Ui.Mono, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            cvCurrent = new TextBlock { Text = "", Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(cvCurrent, Dock.Right); capRow.Children.Add(cvCurrent);
             body.Children.Add(capRow);
             cvMipsDef = CVars.Find("r_texturesStreamingVFXDesiredMips"); cvPreDef = CVars.Find("e_ParticleTexturePreLoading");
@@ -1186,7 +1188,7 @@ namespace StarMaster {
             cvMips = new Dropdown(cvMipChoices, CVars.ValueLabel(cvMipsDef, cvMipsDef.Def), 168); cvMips.OnChange = delegate (string v) { cvDirty = true; };
             StackPanel mipsRow = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent, Margin = new Thickness(0, 8, 0, 0), ToolTip = CvTip(cvMipsDef) };
             mipsRow.Children.Add(cvMips);
-            mipsRow.Children.Add(new TextBlock { Text = cvMipsDef.Label, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) });
+            mipsRow.Children.Add(new TextBlock { Text = cvMipsDef.Label, Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 0, 0, 0) });
             body.Children.Add(mipsRow);
             DockPanel preRow = SwitchRow(cvPreDef.Label, Toggle(cvPreload, delegate (bool v) { cvPreload = v; cvDirty = true; }, out setCvPreloadVisual), 0);   // #219: label left, switch right
             preRow.Margin = new Thickness(0, 8, 0, 0); preRow.Background = Brushes.Transparent; preRow.ToolTip = CvTip(cvPreDef);
@@ -1356,7 +1358,7 @@ namespace StarMaster {
             DockPanel hk = SwitchRow("Toggle overlay with a hotkey", Toggle(monHotkeyOn, delegate (bool v) { monHotkeyOn = v; HotkeyChanged(); }, out hkDashSet), 8);   // v102: shared with the Bindings tab
             body.Children.Add(hk);
             StackPanel hkr = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 4) };
-            hkr.Children.Add(new TextBlock { Text = "Hotkey", Width = 64, Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
+            hkr.Children.Add(new TextBlock { Text = "Hotkey", Width = 64, Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
             monHotkeyDrop = new Dropdown(HotkeyChoices, HkLabel(monHotkey), 130) { IsEnabled = monHotkeyOn, Opacity = monHotkeyOn ? 1.0 : 0.4 };
             monHotkeyDrop.OnChange = delegate (string k) { monHotkey = HkKey(k); HotkeyChanged(); };
             hkr.Children.Add(monHotkeyDrop);
@@ -1384,7 +1386,7 @@ namespace StarMaster {
             // overlay box colour (v88: "Box Colour" to match Box Opacity; wider swatches, each named underneath -
             // the colours are deliberately dark (it's a backdrop), so the names do the distinguishing)
             StackPanel coR = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 16) };
-            coR.Children.Add(new TextBlock { Text = "Box Colour", Width = 96, Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) });
+            coR.Children.Add(new TextBlock { Text = "Box Colour", Width = 96, Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 5, 0, 0) });
             string[] swatches = { "000000", "0a0e18", "10131c", "141a2b", "0a1a14", "1a0e12", "140a1e", "20242e" };
             string[] swNames = { "Black", "Navy", "Charcoal", "Slate", "Forest", "Wine", "Plum", "Graphite" };
             List<Border> swBorders = new List<Border>(); List<TextBlock> swLabels = new List<TextBlock>();
@@ -1392,7 +1394,7 @@ namespace StarMaster {
                 string h = swatches[si]; bool selNow = string.Equals(h, monOvColor, StringComparison.OrdinalIgnoreCase);
                 StackPanel cell = new StackPanel { Margin = new Thickness(0, 0, 8, 0), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 Border sw = new Border { Width = 48, Height = 26, CornerRadius = new CornerRadius(7), Background = Ui.B(h), BorderBrush = selNow ? Ui.Accent : Ui.Line2, BorderThickness = new Thickness(selNow ? 2 : 1) };
-                TextBlock nm = new TextBlock { Text = swNames[si], FontSize = 9, Foreground = selNow ? Ui.Accent : Ui.Faint, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) };
+                TextBlock nm = new TextBlock { Text = swNames[si], FontSize = Ui.FsNote, Foreground = selNow ? Ui.Accent : Ui.Faint, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 3, 0, 0) };
                 cell.Children.Add(sw); cell.Children.Add(nm);
                 swBorders.Add(sw); swLabels.Add(nm);
                 Ui.Keyboard(cell);
@@ -1422,14 +1424,14 @@ namespace StarMaster {
                 StatTile st = new StatTile();
                 StackPanel inner = new StackPanel();
                 DockPanel top = new DockPanel();
-                st.Val = new TextBlock { Text = "—", Foreground = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
+                st.Val = new TextBlock { Text = "—", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
                 DockPanel.SetDock(st.Val, Dock.Right); top.Children.Add(st.Val);
-                top.Children.Add(new TextBlock { Text = StatNames[i], Foreground = Ui.Dim, FontSize = 10, VerticalAlignment = VerticalAlignment.Center });
+                top.Children.Add(new TextBlock { Text = StatNames[i], Foreground = Ui.Dim, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center });
                 inner.Children.Add(top);
                 StackPanel src = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 3, 0, 0) };
                 st.Dot = new Border { Width = 6, Height = 6, CornerRadius = new CornerRadius(3), Background = Ui.Faint, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
                 src.Children.Add(st.Dot);
-                st.Src = new TextBlock { Text = "", Foreground = Ui.Faint, FontSize = 9.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+                st.Src = new TextBlock { Text = "", Foreground = Ui.Faint, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
                 src.Children.Add(st.Src);
                 inner.Children.Add(src);
                 st.Root = new Border { Margin = new Thickness(3), Padding = new Thickness(10, 6, 10, 6), CornerRadius = new CornerRadius(9), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Child = inner };
@@ -1604,8 +1606,8 @@ namespace StarMaster {
         // a labelled opacity slider (0-100, 10% steps) with a live % readout
         UIElement OpacityRow(string label, int initial, Action<int> set) {
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
-            r.Children.Add(new TextBlock { Text = label, Width = 96, Foreground = Ui.Dim, FontSize = 11, VerticalAlignment = VerticalAlignment.Center });
-            TextBlock val = new TextBlock { Text = initial + "%", Width = 44, Foreground = Ui.Text, FontSize = 11, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
+            r.Children.Add(new TextBlock { Text = label, Width = 96, Foreground = Ui.Dim, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center });
+            TextBlock val = new TextBlock { Text = initial + "%", Width = 44, Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, TextAlignment = TextAlignment.Right };
             MonSlider sl = new MonSlider(initial, 10, delegate (int v) { val.Text = v + "%"; set(v); }); sl.VerticalAlignment = VerticalAlignment.Center;
             r.Children.Add(sl); r.Children.Add(Sp(10)); r.Children.Add(val);
             return r;
@@ -1617,7 +1619,7 @@ namespace StarMaster {
         UIElement NameOverrideRow(string k, TextBox box, string curColor, Action<string> setColor) {
             box.Width = 160; box.VerticalAlignment = VerticalAlignment.Center;
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 10) };
-            r.Children.Add(new TextBlock { Text = k, Foreground = Ui.Dim, FontSize = 11, Width = 72, VerticalAlignment = VerticalAlignment.Center });
+            r.Children.Add(new TextBlock { Text = k, Foreground = Ui.Dim, FontSize = Ui.FsDetail, Width = 72, VerticalAlignment = VerticalAlignment.Center });
             r.Children.Add(box);
             Dropdown cd = ColorDropdown(curColor, setColor); cd.Margin = new Thickness(8, 0, 0, 0);
             r.Children.Add(cd);
@@ -1688,18 +1690,18 @@ namespace StarMaster {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(20, 18, 20, 18), VerticalAlignment = VerticalAlignment.Top };
             StackPanel s = new StackPanel();
             head = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 15) };
-            Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Ui.IconBg, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Child = new TextBlock { Text = icon, FontSize = 14, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Ui.IconBg, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Child = new TextBlock { Text = icon, FontSize = Ui.FsBody, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             StackPanel tt = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            tt.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = 13.5, FontWeight = FontWeights.SemiBold });
-            tt.Children.Add(new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = 10 });
+            tt.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
+            tt.Children.Add(new TextBlock { Text = sub, Foreground = Ui.Faint, FontSize = Ui.FsNote });
             DockPanel.SetDock(tt, Dock.Left); head.Children.Add(tt);
             s.Children.Add(head); card.Child = s; body = s; return card;
         }
         StackPanel StatusBadge(out Border dot, out TextBlock txt, string text, Brush color) {
             StackPanel st = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
             dot = new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = color, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 7, 0) };
-            txt = new TextBlock { Text = text, Foreground = color, FontSize = 10.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+            txt = new TextBlock { Text = text, Foreground = color, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
             st.Children.Add(dot); st.Children.Add(txt); return st;
         }
 
@@ -1709,16 +1711,16 @@ namespace StarMaster {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♥", "Macros", "timed keys · auto run");
             StackPanel kaBadge = StatusBadge(out statusDot, out statusText, "Stopped", Ui.Dim); statusDot.Background = Ui.Faint; kaBadge.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(kaBadge, Dock.Right); head.Children.Add(kaBadge);
             cmdPanel = new StackPanel(); body.Children.Add(cmdPanel); RefreshCommands();
-            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
+            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
             Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { AddKey(); }; body.Children.Add(add);
             body.Children.Add(AutoRunRow());
             // safety switch: covers the timed keys and auto run
             DockPanel fg = new DockPanel { Margin = new Thickness(0, 12, 0, 0) };   // #219: the line left, its switch at the right edge
             Border fgSw = Toggle(focusGuard, delegate (bool v) { focusGuard = v; AutoRun.Always = !v; GuardLine(); }); fgSw.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(fgSw, Dock.Right); fg.Children.Add(fgSw);
-            guardLine = new TextBlock { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
+            guardLine = new TextBlock { FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
             StackPanel au = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }); au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; }));   // #219: label left of its switch
+            au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }); au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; }));   // #219: label left of its switch
             startBtn = Btn("▶  Start timed keys", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startLbl = (TextBlock)startBtn.Child;
             DockPanel last = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(startBtn, Dock.Right); last.Children.Add(startBtn); DockPanel.SetDock(au, Dock.Left); last.Children.Add(au);
             body.Children.Add(last);
@@ -1731,8 +1733,8 @@ namespace StarMaster {
         UIElement AutoRunRow() {
             Border row = new Border { Margin = new Thickness(0, 8, 0, 0), Padding = new Thickness(12, 9, 10, 9), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), ToolTip = "StarMaster holds W for you. It doesn't need Start timed keys. In a ship or vehicle W is the throttle, so it works there too." };
             DockPanel d = new DockPanel { LastChildFill = false }; StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            left.Children.Add(new TextBlock { Text = "Auto run", Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold });
-            autoRunLine = new TextBlock { FontSize = 10, FontFamily = Ui.Mono }; left.Children.Add(autoRunLine); DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
+            left.Children.Add(new TextBlock { Text = "Auto run", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold });
+            autoRunLine = new TextBlock { FontSize = Ui.FsNote, FontFamily = Ui.Mono }; left.Children.Add(autoRunLine); DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
             Border tg = Toggle(AutoRun.On, delegate (bool v) { AutoRun.Set(v); row.Opacity = v ? 1.0 : 0.6; ApplyHotkey(); SaveConfig(); }); tg.Margin = new Thickness(0, 0, 32, 0); DockPanel.SetDock(tg, Dock.Right); d.Children.Add(tg);
             row.Opacity = AutoRun.On ? 1.0 : 0.6; row.Child = d; AutoRunLine();
             AutoRun.Changed = delegate { Dispatcher.BeginInvoke(new Action(AutoRunLine)); };
@@ -1753,8 +1755,8 @@ namespace StarMaster {
             if (!c.Enabled) row.Opacity = 0.6;
             DockPanel d = new DockPanel { LastChildFill = false };
             StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand };
-            left.Children.Add(new TextBlock { Text = c.Label, Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold });
-            left.Children.Add(new TextBlock { Text = Combo(c) + " · every " + c.Interval + "s", Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono });
+            left.Children.Add(new TextBlock { Text = c.Label, Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold });
+            left.Children.Add(new TextBlock { Text = Combo(c) + " · every " + c.Interval + "s", Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono });
             Ui.Keyboard(left);
             left.MouseLeftButtonUp += delegate { EditKey(cc); };
             DockPanel.SetDock(left, Dock.Left); d.Children.Add(left);
@@ -1762,9 +1764,9 @@ namespace StarMaster {
             Border tg = Toggle(c.Enabled, delegate (bool v) { cc.Enabled = v; row.Opacity = v ? 1.0 : 0.6; }); tg.Margin = new Thickness(0, 0, 10, 0); right.Children.Add(tg);
             if (c.Locked) {
                 // built-in default: no delete button, just a lock glyph so it's clear why
-                right.Children.Add(new TextBlock { Text = "🔒", Foreground = Ui.Faint, FontSize = 10.5, Width = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Built-in keystroke (can't be removed)" });
+                right.Children.Add(new TextBlock { Text = "🔒", Foreground = Ui.Faint, FontSize = Ui.FsNote, Width = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Built-in keystroke (can't be removed)" });
             } else {
-                Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 Ui.Keyboard(del);
                 del.MouseLeftButtonUp += delegate { commands.Remove(cc); RefreshCommands(); }; right.Children.Add(del);
             }
@@ -1811,9 +1813,9 @@ namespace StarMaster {
             body.Children.Add(r2);
             // button on its own line so it never overflows the (now narrower) card
             Border cp = Btn("Copy / Restore", Ui.Card2, Ui.Text, false, delegate { DoCopy(); }); cp.Padding = new Thickness(15, 8, 15, 8); cp.HorizontalAlignment = HorizontalAlignment.Left; cp.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(cp);
-            bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = 10, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
+            bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
-            Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = 9.5 } };
+            Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = Ui.FsNote } };
             Ui.Keyboard(openFld);
             openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); OpenLink(BackupOps.BackupsRoot); } catch { } };
             DockPanel.SetDock(openFld, Dock.Right); rb.Children.Add(openFld); body.Children.Add(rb);
@@ -1832,8 +1834,8 @@ namespace StarMaster {
             if (cvChannel != null) { cvChannel.SetItems(chans, Pick(chans, cvChannel.Value)); CvRefresh(); }
             bkChips.Children.Clear();
             int shown = 0;
-            foreach (string s in snaps) { if (shown++ >= 4) break; bkChips.Children.Add(new TextBlock { Text = s, Foreground = Ui.Dim, FontSize = 9.5, FontFamily = Ui.Mono, Margin = new Thickness(0, 2, 0, 2) }); }
-            if (snaps.Length == 0) bkChips.Children.Add(new TextBlock { Text = "(none yet)", Foreground = Ui.Faint, FontSize = 9.5 });
+            foreach (string s in snaps) { if (shown++ >= 4) break; bkChips.Children.Add(new TextBlock { Text = s, Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, Margin = new Thickness(0, 2, 0, 2) }); }
+            if (snaps.Length == 0) bkChips.Children.Add(new TextBlock { Text = "(none yet)", Foreground = Ui.Faint, FontSize = Ui.FsNote });
         }
         // v83: choose the SC folder in Explorer. Accepts the root (has LIVE/HOTFIX...), and fixes up the common
         // slip of picking a channel folder (...\StarCitizen\LIVE) to its parent. Anything else asks first.
@@ -1932,7 +1934,7 @@ namespace StarMaster {
             ssLatest.Text = "(check)";
             ctl.Children.Add(ver);
             body.Children.Add(ctl);
-            ssRunNote = new TextBlock { Text = "Star Citizen is running - close it to install/update.", Foreground = Ui.Warn, FontSize = 10, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(ssRunNote);
+            ssRunNote = new TextBlock { Text = "Star Citizen is running - close it to install/update.", Foreground = Ui.Warn, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed }; body.Children.Add(ssRunNote);
 
             // ---- Name overrides: fills the rest of the tile (the card's StackPanel is re-hosted in a Grid so the list gets a star row) ----
             card.Child = null;
@@ -1945,15 +1947,15 @@ namespace StarMaster {
             DockPanel oh = new DockPanel { LastChildFill = false };
             Border ohb = new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(0, 10, 0, 6), Margin = new Thickness(0, 12, 0, 0), Child = oh };
             StackPanel ohl = new StackPanel { Orientation = Orientation.Horizontal };
-            ohl.Children.Add(new TextBlock { Text = "NAME OVERRIDES", Foreground = Ui.Dim, FontSize = 9.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
-            ovrCount = new TextBlock { Foreground = Ui.Faint, FontSize = 9.5, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; ohl.Children.Add(ovrCount);
+            ohl.Children.Add(new TextBlock { Text = "NAME OVERRIDES", Foreground = Ui.Dim, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            ovrCount = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }; ohl.Children.Add(ovrCount);
             DockPanel.SetDock(ohl, Dock.Left); oh.Children.Add(ohl);
-            ovrStatus = new TextBlock { Foreground = Ui.Faint, FontSize = 9.5, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0) };
+            ovrStatus = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0) };
             DockPanel.SetDock(ovrStatus, Dock.Right); oh.Children.Add(ovrStatus);
             Grid.SetRow(ohb, 1); g.Children.Add(ohb);
             ovrPanel = new StackPanel();
             ScrollViewer sv = DarkScroll(ovrPanel); Grid.SetRow(sv, 2); g.Children.Add(sv);
-            Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center } };
+            Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
             Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { ShowOverrideGroups(); };
             Grid.SetRow(add, 3); g.Children.Add(add);
@@ -1963,9 +1965,9 @@ namespace StarMaster {
         }
 
         TextBlock VerCell(Grid g, int row, string cap, Brush fg) {
-            TextBlock c = new TextBlock { Text = cap, Foreground = Ui.Faint, FontSize = 9.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            TextBlock c = new TextBlock { Text = cap, Foreground = Ui.Faint, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
             Grid.SetRow(c, row); g.Children.Add(c);
-            TextBlock v = new TextBlock { Foreground = fg, FontSize = 10, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            TextBlock v = new TextBlock { Foreground = fg, FontSize = Ui.FsNote, FontFamily = Ui.Mono, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             Grid.SetRow(v, row); Grid.SetColumn(v, 1); g.Children.Add(v);
             return v;
         }
@@ -1997,7 +1999,7 @@ namespace StarMaster {
             ovrPanel.Children.Clear();
             ovrCount.Text = overrides.Count > 0 ? "· " + overrides.Count : "";
             if (overrides.Count == 0) {
-                ovrPanel.Children.Add(new TextBlock { Text = "None yet - e.g. shorten long ship names.", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(2, 0, 2, 4), ToolTip = "Your renames are layered on top of StarStrings and re-applied automatically after every StarStrings update." });
+                ovrPanel.Children.Add(new TextBlock { Text = "None yet - e.g. shorten long ship names.", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(2, 0, 2, 4), ToolTip = "Your renames are layered on top of StarStrings and re-applied automatically after every StarStrings update." });
                 return;
             }
             List<LocOverride> sorted = new List<LocOverride>(overrides);
@@ -2008,15 +2010,15 @@ namespace StarMaster {
             LocOverride oo = o;
             Border row = new Border { Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(11, 5, 9, 5), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
             DockPanel d = new DockPanel();
-            Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove - puts the original name back", Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = 9.5, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove - puts the original name back", Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             Ui.Keyboard(del);
             del.MouseLeftButtonUp += delegate { RemoveOverride(oo); };
             DockPanel.SetDock(del, Dock.Right); d.Children.Add(del);
-            Border grp = new Border { CornerRadius = new CornerRadius(6), Background = Ui.Card2, Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(8, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = o.Group, Foreground = Ui.Faint, FontSize = 9.5 } };
+            Border grp = new Border { CornerRadius = new CornerRadius(6), Background = Ui.Card2, Padding = new Thickness(7, 2, 7, 2), Margin = new Thickness(8, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Child = new TextBlock { Text = o.Group, Foreground = Ui.Faint, FontSize = Ui.FsNote } };
             DockPanel.SetDock(grp, Dock.Right); d.Children.Add(grp);
             StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Cursor = Cursors.Hand, Background = Brushes.Transparent, ToolTip = "Click to edit  ·  " + o.Key };
-            left.Children.Add(new TextBlock { Text = o.Name, Foreground = Ui.Text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
-            TextBlock orig = new TextBlock { FontSize = 10, Foreground = Ui.Faint, TextTrimming = TextTrimming.CharacterEllipsis };
+            left.Children.Add(new TextBlock { Text = o.Name, Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis });
+            TextBlock orig = new TextBlock { FontSize = Ui.FsNote, Foreground = Ui.Faint, TextTrimming = TextTrimming.CharacterEllipsis };
             orig.Inlines.Add(new Run("original  ")); orig.Inlines.Add(new Run(o.Original) { Foreground = Ui.Dim });
             left.Children.Add(orig);
             Ui.Keyboard(left);
@@ -2091,22 +2093,22 @@ namespace StarMaster {
         // step 1: pick a group (only Ships today; more groups slot into LocOverrides.Groups)
         void ShowOverrideGroups() {
             StackPanel s = DialogShell("Add override", 420);
-            s.Children.Add(new TextBlock { Text = "What do you want to rename?", Foreground = Ui.Dim, FontSize = 11.5, Margin = new Thickness(0, 0, 0, 10) });
+            s.Children.Add(new TextBlock { Text = "What do you want to rename?", Foreground = Ui.Dim, FontSize = Ui.FsDetail, Margin = new Thickness(0, 0, 0, 10) });
             foreach (string grp in LocOverrides.Groups) {
                 string gg = grp;
                 Border b = new Border { Padding = new Thickness(14, 11, 14, 11), Margin = new Thickness(0, 0, 0, 8), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
                 DockPanel d = new DockPanel();
                 TextBlock arr = new TextBlock { Text = "›", Foreground = Ui.Accent, FontSize = 15.5, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); d.Children.Add(arr);
                 StackPanel t = new StackPanel();
-                t.Children.Add(new TextBlock { Text = gg, Foreground = Ui.Text, FontSize = 12, FontWeight = FontWeights.SemiBold });
-                t.Children.Add(new TextBlock { Text = gg == "Ships" ? "Ship and vehicle names (fleet manager, hangars, HUD)" : "", Foreground = Ui.Faint, FontSize = 10 });
+                t.Children.Add(new TextBlock { Text = gg, Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold });
+                t.Children.Add(new TextBlock { Text = gg == "Ships" ? "Ship and vehicle names (fleet manager, hangars, HUD)" : "", Foreground = Ui.Faint, FontSize = Ui.FsNote });
                 d.Children.Add(t); b.Child = d;
                 b.MouseEnter += delegate { b.BorderBrush = Ui.Accent; }; b.MouseLeave += delegate { b.BorderBrush = Ui.Line2; };
                 Ui.Keyboard(b);
                 b.MouseLeftButtonUp += delegate { ShowGroupList(gg); };
                 s.Children.Add(b);
             }
-            s.Children.Add(new TextBlock { Text = "More groups (weapons, items...) can be added later.", Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 2, 0, 0) });
+            s.Children.Add(new TextBlock { Text = "More groups (weapons, items...) can be added later.", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 2, 0, 0) });
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
             Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel);
             s.Children.Add(btns);
@@ -2118,7 +2120,7 @@ namespace StarMaster {
             string p = LocPath(); string ch = ssChannel.Value;
             if (p == null || !File.Exists(p)) { ShowAlert("StarStrings not installed", "There's no localization file for " + ch + " yet:\n\n" + p + "\n\nInstall StarStrings for this channel first - overrides are layered on top of it."); return; }
             StackPanel wait = DialogShell("Add override - " + group, 560);
-            wait.Children.Add(new TextBlock { Text = "Reading " + ch + " localization...", Foreground = Ui.Dim, FontSize = 11.5 });
+            wait.Children.Add(new TextBlock { Text = "Reading " + ch + " localization...", Foreground = Ui.Dim, FontSize = Ui.FsDetail });
             ShowWide(wait, 620);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 List<LocEntry> items = null; string err = null;
@@ -2132,11 +2134,11 @@ namespace StarMaster {
         }
         void BuildGroupList(string group, List<LocEntry> items) {
             StackPanel s = DialogShell("Add override - " + group, 560);
-            TextBox search = FormTb(""); search.FontSize = 11.5;
-            TextBlock count = new TextBlock { Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 0, 0, 4) };
+            TextBox search = FormTb(""); search.FontSize = Ui.FsDetail;
+            TextBlock count = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 0, 0, 4) };
             DockPanel sh = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
             DockPanel.SetDock(count, Dock.Right); sh.Children.Add(count);
-            sh.Children.Add(new TextBlock { Text = "Search  (name or part of a name)", Foreground = Ui.Dim, FontSize = 10 });
+            sh.Children.Add(new TextBlock { Text = "Search  (name or part of a name)", Foreground = Ui.Dim, FontSize = Ui.FsNote });
             s.Children.Add(sh); s.Children.Add(search);
             StackPanel list = new StackPanel();
             List<KeyValuePair<Border, string>> rows = new List<KeyValuePair<Border, string>>();
@@ -2145,10 +2147,10 @@ namespace StarMaster {
                 string original = ex != null ? ex.Original : e.Value;   // once applied, the file holds our override - show the remembered original
                 Border r = new Border { Padding = new Thickness(11, 7, 11, 7), CornerRadius = new CornerRadius(8), Cursor = Cursors.Hand, Background = Brushes.Transparent };
                 DockPanel d = new DockPanel();
-                if (ex != null) { TextBlock tag = new TextBlock { Text = "→ " + ex.Name, Foreground = Ui.Accent, FontSize = 10.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) }; DockPanel.SetDock(tag, Dock.Right); d.Children.Add(tag); }
+                if (ex != null) { TextBlock tag = new TextBlock { Text = "→ " + ex.Name, Foreground = Ui.Accent, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) }; DockPanel.SetDock(tag, Dock.Right); d.Children.Add(tag); }
                 StackPanel t = new StackPanel();
-                t.Children.Add(new TextBlock { Text = original, Foreground = Ui.Text, FontSize = 11.5 });
-                t.Children.Add(new TextBlock { Text = e.Key, Foreground = Ui.Faint, FontSize = 9.5, FontFamily = Ui.Mono });
+                t.Children.Add(new TextBlock { Text = original, Foreground = Ui.Text, FontSize = Ui.FsDetail });
+                t.Children.Add(new TextBlock { Text = e.Key, Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono });
                 d.Children.Add(t); r.Child = d;
                 Ui.RowHoverPress(r);
                 r.MouseLeftButtonUp += delegate { ShowRenameForm(group, ee.Key, original, FindOverride(ee.Key)); };
@@ -2182,11 +2184,11 @@ namespace StarMaster {
         void ShowRenameForm(string group, string key, string original, LocOverride existing) {
             StackPanel s = DialogShell(existing != null ? "Edit override" : "Rename " + (group == "Ships" ? "ship" : group.ToLowerInvariant()), 520);
             s.Children.Add(FormLbl("Original name"));
-            s.Children.Add(new Border { Padding = new Thickness(8, 6, 8, 6), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Child = new TextBlock { Text = original, Foreground = Ui.Dim, FontSize = 11.5, TextWrapping = TextWrapping.Wrap } });
-            s.Children.Add(new TextBlock { Text = key, Foreground = Ui.Faint, FontSize = 9.5, FontFamily = Ui.Mono, Margin = new Thickness(0, 4, 0, 0) });
+            s.Children.Add(new Border { Padding = new Thickness(8, 6, 8, 6), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Child = new TextBlock { Text = original, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap } });
+            s.Children.Add(new TextBlock { Text = key, Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono, Margin = new Thickness(0, 4, 0, 0) });
             s.Children.Add(FormLbl("Override name"));
             TextBox tb = FormTb(existing != null ? existing.Name : original); s.Children.Add(tb);
-            TextBlock len = new TextBlock { Foreground = Ui.Faint, FontSize = 10, Margin = new Thickness(0, 6, 0, 0) }; s.Children.Add(len);
+            TextBlock len = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 6, 0, 0) }; s.Children.Add(len);
             Action upd = delegate { int n = LocOverrides.Clean(tb.Text).Length; len.Text = n + " characters  ·  original " + original.Length + (n < original.Length ? "  (" + (original.Length - n) + " shorter)" : ""); };
             tb.TextChanged += delegate { upd(); }; upd();
             Action save = delegate {
@@ -2208,7 +2210,7 @@ namespace StarMaster {
         }
         void ShowWide(UIElement content, double maxW) { overlayCard.MaxWidth = maxW; ShowOverlay(content); }
         // a stacked label + wrapping mono value (for the half-width tile)
-        StackPanel BuildRow(string cap, out TextBlock val, string v, Brush fg) { StackPanel s = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(Caps(cap)); val = new TextBlock { Text = v, Foreground = fg, FontSize = 11, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap }; s.Children.Add(val); return s; }
+        StackPanel BuildRow(string cap, out TextBlock val, string v, Brush fg) { StackPanel s = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(Caps(cap)); val = new TextBlock { Text = v, Foreground = fg, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap }; s.Children.Add(val); return s; }
         void SSCheck(bool announce) {
             if (announce) ssLatest.Text = "checking...";
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
@@ -2230,7 +2232,7 @@ namespace StarMaster {
             ssStatus.Text = text; ssStatus.Foreground = fg; ssDot.Background = dot;
             ssBadgePill.Background = highlight ? (Brush)Ui.AccentGrad() : Brushes.Transparent;
             ssBadgePill.Padding = highlight ? new Thickness(11, 5, 11, 5) : new Thickness(0);
-            ssStatus.FontSize = highlight ? 11.5 : 10.5;
+            ssStatus.FontSize = highlight ? Ui.FsDetail : Ui.FsNote;
             ssStatus.FontWeight = highlight ? FontWeights.Bold : FontWeights.SemiBold;
         }
         void SetSsBtnEnabled(bool on) {
@@ -2356,7 +2358,7 @@ namespace StarMaster {
     // ===== shared widgets (static on MainWindow for AddKeyDialog reuse) =====
     public partial class MainWindow {
         public static Border Btn(string text, Brush bg, Brush fg, bool bold, Action onClick) {
-            TextBlock tb = new TextBlock { Text = text, Foreground = fg, FontSize = 11.5, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
+            TextBlock tb = new TextBlock { Text = text, Foreground = fg, FontSize = Ui.FsBody, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
             Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(13, 10, 13, 10), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (bg == Ui.Card2) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
             Ui.Keyboard(b);
@@ -2385,14 +2387,14 @@ namespace StarMaster {
         DockPanel SwitchRow(string text, Border sw, double below) {
             DockPanel d = new DockPanel { Margin = new Thickness(0, 0, 0, below), LastChildFill = true };
             sw.Margin = new Thickness(16, 0, 0, 0); DockPanel.SetDock(sw, Dock.Right); d.Children.Add(sw);
-            d.Children.Add(new TextBlock { Text = text, Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
+            d.Children.Add(new TextBlock { Text = text, Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap });
             return d;
         }
         UIElement Check(string text, bool on, Action<bool> changed) {
             return SwitchRow(text, Toggle(on, changed), 7);
         }
-        TextBox TextField(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(10, 7, 10, 7), FontSize = 10.5, FontFamily = Ui.Mono }; }
-        TextBlock Caps(string t) { return new TextBlock { Text = t.ToUpper(), Foreground = Ui.Faint, FontSize = 9.5 }; }
+        TextBox TextField(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(10, 7, 10, 7), FontSize = Ui.FsNote, FontFamily = Ui.Mono }; }
+        TextBlock Caps(string t) { return new TextBlock { Text = t.ToUpper(), Foreground = Ui.Faint, FontSize = Ui.FsNote }; }
         FrameworkElement Sp(int w) { return new Border { Width = w }; }
 
         // ---------- tray + lifecycle ----------
@@ -2561,8 +2563,8 @@ namespace StarMaster {
         public Dropdown(string[] items, string initial, double minW) {
             Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Padding = new Thickness(11, 7, 9, 7); Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;
             DockPanel dp = new DockPanel();
-            TextBlock arr = new TextBlock { Text = " ▾", Foreground = Ui.Dim, FontSize = 9.5, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
-            label = new TextBlock { Foreground = Ui.Text, FontSize = 11, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);
+            TextBlock arr = new TextBlock { Text = " ▾", Foreground = Ui.Dim, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
+            label = new TextBlock { Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);
             Child = dp;
             list = new StackPanel();
             // #222: the guide's drop-down list - radius 8, raised, strong line, the menu shadow (the margin leaves it room), fades and slides in
@@ -2584,7 +2586,7 @@ namespace StarMaster {
             Value = sel != null ? sel : "";
             foreach (string it in items) {
                 string cur = it;
-                Border row = new Border { Padding = new Thickness(12, 8, 12, 8), Cursor = Cursors.Hand, Child = new TextBlock { Text = cur, Foreground = Ui.Text, FontSize = 11 } };
+                Border row = new Border { Padding = new Thickness(12, 8, 12, 8), Cursor = Cursors.Hand, Child = new TextBlock { Text = cur, Foreground = Ui.Text, FontSize = Ui.FsDetail } };
                 row.Tag = cur;
                 Ui.RowHoverPress(row);
                 row.MouseLeftButtonUp += delegate { bool kb = row.IsKeyboardFocused; Value = cur; label.Text = cur; popup.IsOpen = false; if (kb) Focus(); if (OnChange != null) OnChange(cur); };

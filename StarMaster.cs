@@ -2428,10 +2428,11 @@ namespace StarMaster {
             if (trayIcon.Icon == null) trayIcon.Icon = System.Drawing.SystemIcons.Application;   // a Visible NotifyIcon with no icon never appears -> app would be unreachable
             trayIcon.Text = "StarMaster"; trayIcon.Visible = true;
             System.Windows.Forms.ContextMenuStrip m = new System.Windows.Forms.ContextMenuStrip();
-            m.BackColor = System.Drawing.Color.FromArgb(23, 29, 51); m.ForeColor = System.Drawing.Color.FromArgb(230, 236, 251); m.ShowImageMargin = false;
+            m.ShowImageMargin = false; m.Renderer = new TrayRenderer();   // #219: drawn like the app's own menus, in the current theme
             m.Items.Add("Open StarMaster", null, delegate { Restore(); });
             m.Items.Add("Exit StarMaster", null, delegate { exiting = true; Close(); });
-            m.Opening += delegate { ScaleTrayMenu(m); };
+            m.Opening += delegate { ScaleTrayMenu(m); m.BackColor = TrayRenderer.C(Ui.Card2); m.ForeColor = TrayRenderer.C(Ui.Text); };
+            m.Opened += delegate { m.Region = TrayRenderer.Round(m.Size, trayMenuScale); };
             trayIcon.ContextMenuStrip = m;
             // We usually run elevated (v93), and UIPI then blocks Explorer's "TaskbarCreated" broadcast - so after an
             // Explorer (re)start, NotifyIcon never re-adds itself. Let that one message through, process-wide.
@@ -2809,6 +2810,31 @@ namespace StarMaster {
         }
     }
 
+    // #219: the tray menu as the design guide draws menus: the raised colour, the strong line, radius 8, the hover colour on the item
+    // under the mouse, in the current theme. Windows adds the drop shadow (DropShadowEnabled).
+    sealed class TrayRenderer : System.Windows.Forms.ToolStripProfessionalRenderer {
+        internal static System.Drawing.Color C(Brush b) { Color c = ((SolidColorBrush)b).Color; return System.Drawing.Color.FromArgb(c.R, c.G, c.B); }
+        static System.Drawing.Drawing2D.GraphicsPath Path(System.Drawing.RectangleF r, float rad) {
+            System.Drawing.Drawing2D.GraphicsPath p = new System.Drawing.Drawing2D.GraphicsPath(); float d = rad * 2;
+            p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90); p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90); p.CloseFigure(); return p;
+        }
+        internal static System.Drawing.Region Round(System.Drawing.Size z, double scale) { return new System.Drawing.Region(Path(new System.Drawing.RectangleF(0, 0, z.Width, z.Height), (float)(8 * Math.Max(1, scale)))); }
+        protected override void OnRenderToolStripBackground(System.Windows.Forms.ToolStripRenderEventArgs e) {
+            using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(C(Ui.Card2))) e.Graphics.FillRectangle(b, e.AffectedBounds);
+        }
+        protected override void OnRenderToolStripBorder(System.Windows.Forms.ToolStripRenderEventArgs e) {
+            float rad = 8 * Math.Max(1f, e.ToolStrip.Font.Size / 14f);
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (System.Drawing.Pen p = new System.Drawing.Pen(C(Ui.Line2), 1)) using (System.Drawing.Drawing2D.GraphicsPath g = Path(new System.Drawing.RectangleF(0.5f, 0.5f, e.ToolStrip.Width - 1.5f, e.ToolStrip.Height - 1.5f), rad)) e.Graphics.DrawPath(p, g);
+        }
+        protected override void OnRenderMenuItemBackground(System.Windows.Forms.ToolStripItemRenderEventArgs e) {
+            if (!e.Item.Selected) return;
+            e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            System.Drawing.RectangleF r = new System.Drawing.RectangleF(2, 1, e.Item.Width - 4, e.Item.Height - 2);
+            using (System.Drawing.SolidBrush b = new System.Drawing.SolidBrush(C(Ui.Hover))) using (System.Drawing.Drawing2D.GraphicsPath g = Path(r, 5)) e.Graphics.FillPath(b, g);
+        }
+        protected override void OnRenderItemText(System.Windows.Forms.ToolStripItemTextRenderEventArgs e) { e.TextColor = C(Ui.Text); base.OnRenderItemText(e); }
+    }
     public class App {
         // single-instance plumbing (shared by the installed and portable builds, per-user)
         public const string MutexName = "StarMaster.SingleInstance.v1";

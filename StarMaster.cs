@@ -1029,7 +1029,7 @@ namespace StarMaster {
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
             // v214: every screen has its own tab; the app's own settings sit behind the one at the far right
             UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
-            Border st = HeaderPill(); st.Padding = new Thickness(2); scrTabs["Settings"] = ScreenTab("Settings", delegate { ShowScreen("Settings"); }); ((TextBlock)scrTabs["Settings"].Child).Inlines.InsertBefore(((TextBlock)scrTabs["Settings"].Child).Inlines.FirstInline, new Run("\uE713  ") { FontFamily = Ui.Icons, BaselineAlignment = BaselineAlignment.Center });   // #254: the gear icon and the word scrTabs["Settings"].ToolTip = "Settings  (Ctrl+,)"; st.Child = scrTabs["Settings"];
+            Border st = HeaderPill(); st.Padding = new Thickness(2); scrTabs["Settings"] = ScreenTab("Settings", delegate { ShowScreen("Settings"); }); TextBlock stt = (TextBlock)scrTabs["Settings"].Child; stt.Inlines.Clear(); stt.Inlines.Add(new Run("\uE713") { FontFamily = Ui.Icons }); stt.Inlines.Add(new Run("  Settings"));   // #254: the gear icon and the word scrTabs["Settings"].ToolTip = "Settings  (Ctrl+,)"; st.Child = scrTabs["Settings"];
             DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
             // #219: on the far right, what StarMaster is connected to and its state (design guide: header)
             Border hs = HeaderPill(); StackPanel hsp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };

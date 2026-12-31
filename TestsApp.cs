@@ -1008,6 +1008,7 @@ namespace StarMaster {
                 Check("keys: Ctrl+Shift+2 is not it", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control | ModifierKeys.Shift));
                 Call(w.W, "ShowAlert", "Hi", "There."); Check("keys: not while a dialog is open", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control) && on("Dashboard")); Call(w.W, "HideOverlay");
                 Has("keys: the tooltip says so", (string)F<Dictionary<string, Border>>(w.W, "scrTabs")["Graphics"].ToolTip, "Ctrl+2");
+                Lay(w, "header", 1580, 1000); Border set = F<Dictionary<string, Border>>(w.W, "scrTabs")["Settings"]; Check("header: Settings shows its icon and word", set.ActualWidth > 60 && ((TextBlock)set.Child).Text.EndsWith("Settings"));
             }
             int got = -1; MonSlider s = new MonSlider(50, 10, delegate (int v) { got = v; });
             Check("slider: Tab reaches it", s.Focusable && s.FocusVisualStyle != null);

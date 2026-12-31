@@ -1076,7 +1076,7 @@ namespace StarMaster {
             SettingRows(body, SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
             updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
             Border upd = CardShell(out body, out head, "\uE895", "Updates", "new versions");
-            SettingRows(body, SettingRow("Version " + Version, "Released " + VersionDate + ". New versions install by themselves when Star Citizen isn't running.", updBtn));
+            SettingRows(body, SettingRow("Version " + Version, "Released " + VersionDate + ". New versions install by themselves.", updBtn));
             Border game = CardShell(out body, out head, "\uE7FC", "Star Citizen", "the game");
             SettingRows(body, SettingRowWide("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow),
                 // the same setting as on the Telemetry tab, kept in sync by TelRefresh

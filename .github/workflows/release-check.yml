@@ -1,0 +1,37 @@
+name: Release check
+
+# Installs a draft release's signed setup on a clean Windows machine and runs the checks every installed copy runs on an
+# update. Publish the draft only after this passes. Start it by hand on main with the release's tag.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The draft release's tag, such as v247
+        required: true
+
+permissions:
+  contents: write # reading a draft release needs it; nothing here writes
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the draft's setup
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if ($env:TAG -notmatch '^v\d+$') { throw "Not a release tag: $env:TAG" }
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --pattern StarMaster-Setup.exe --dir draft
+          if ($LASTEXITCODE -ne 0) { throw 'download failed' }
+      - name: Install it and check every signature
+        shell: powershell
+        env:
+          TAG: ${{ inputs.tag }}
+        run: .\tests\release-check.ps1 -Setup draft\StarMaster-Setup.exe -Tag $env:TAG

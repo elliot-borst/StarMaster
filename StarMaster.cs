@@ -523,6 +523,7 @@ namespace StarMaster {
         public static readonly LinearGradientBrush LogoGrad = new LinearGradientBrush(Colors.White, Colors.White, new Point(0, 0), new Point(1, 1));
         public static LinearGradientBrush AccentGrad() { return grad; }   // shared, so buttons/toggles follow the theme too
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Mono = new FontFamily("Consolas");
+        public static readonly FontFamily Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");   // #219: card icons, one colour (design guide)
         // #219: the design guide's type sizes - card title, body (settings, buttons), detail rows and menu tabs, notes
         public const double FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
 
@@ -953,7 +954,7 @@ namespace StarMaster {
             return bar;
         }
         Border CaptionBtn(string glyph, bool close, Action click) {
-            TextBlock g = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock g = new TextBlock { Text = glyph, FontFamily = Ui.Icons, FontSize = 10, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Border b = new Border { Width = 46, Height = TitleBarH, Background = Brushes.Transparent, Child = g };
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(b, true);   // clickable inside the caption area
             Brush hover = close ? Ui.B("#c42b1c") : Ui.Hover, pressed = close ? Ui.B("#a32416") : Ui.Pressed;   // #222: the guide's hover and pressed; Close is solid red
@@ -1159,7 +1160,7 @@ namespace StarMaster {
         }
         // ---------- Windows card (v196): the page file, split out of the Shader Cache card ----------
         FrameworkElement WindowsCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\u229e", "Windows page file", "—");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uEDA2", "Windows page file", "—");
             head.Margin = new Thickness(0);
             // the page file reading is the card subtitle; dropdown + Set sit on the right of the header row
             pageFileTxt = (TextBlock)((StackPanel)head.Children[1]).Children[1];
@@ -1176,7 +1177,7 @@ namespace StarMaster {
         }
         // ---------- shader cache card (half-width tile) ----------
         FrameworkElement ShaderCacheCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♻", "Shader Cache", "cache clear + VFX texture streaming tweaks");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE790", "Shader Cache", "cache clear + VFX texture streaming tweaks");
             shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
             shaderClrBtn = Btn("♻  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
             shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
@@ -1352,13 +1353,13 @@ namespace StarMaster {
             Grid g = new Grid { Visibility = Visibility.Collapsed };
             g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
             FrameworkElement set = OverlayCard(); set.Margin = new Thickness(0, 0, 9, 0); set.VerticalAlignment = VerticalAlignment.Stretch; g.Children.Add(set);
-            StackPanel body; DockPanel head; Border stats = CardShell(out body, out head, "◉", "Live stats", "what the overlay shows, and where each number comes from");
+            StackPanel body; DockPanel head; Border stats = CardShell(out body, out head, "\uE9D9", "Live stats", "what the overlay shows, and where each number comes from");
             body.Children.Add(StatGrid());   // v94: the CPU sensors / PresentMon boxes are gone - their status is in these tiles
             stats.Margin = new Thickness(9, 0, 0, 0); stats.VerticalAlignment = VerticalAlignment.Stretch; Grid.SetColumn(stats, 1); g.Children.Add(stats);
             return g;
         }
         FrameworkElement OverlayCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "▦", "Overlay", "live CPU / RAM / GPU / FPS over the game (no injection)");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE7F4", "Overlay", "live CPU / RAM / GPU / FPS over the game (no injection)");
             // overlay controls (in the body - the narrow column header has no room for them)
             DockPanel ov = SwitchRow("Show Overlay", Toggle(monOverlayOn, delegate (bool v) { monOverlayOn = v; ApplyOverlay(); }, out setOverlayToggleVisual), 8);
             body.Children.Add(ov);
@@ -1698,7 +1699,7 @@ namespace StarMaster {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(20, 18, 20, 18), VerticalAlignment = VerticalAlignment.Top };
             StackPanel s = new StackPanel();
             head = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 0, 0, 15) };
-            Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Ui.IconBg, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Child = new TextBlock { Text = icon, FontSize = Ui.FsBody, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            Border ic = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(10), Background = Ui.IconBg, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Child = new TextBlock { Text = icon, FontFamily = Ui.Icons, FontSize = 16, Foreground = Ui.Accent, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             DockPanel.SetDock(ic, Dock.Left); head.Children.Add(ic);
             StackPanel tt = new StackPanel { Margin = new Thickness(11, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             tt.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
@@ -1716,7 +1717,7 @@ namespace StarMaster {
         // ---------- macros card (called Keep-Alive before v243) ----------
         TextBlock autoRunLine, guardLine;
         FrameworkElement MacrosCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♥", "Macros", "timed keys · auto run");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE765", "Macros", "timed keys · auto run");
             StackPanel kaBadge = StatusBadge(out statusDot, out statusText, "Stopped", Ui.Dim); statusDot.Background = Ui.Faint; kaBadge.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(kaBadge, Dock.Right); head.Children.Add(kaBadge);
             cmdPanel = new StackPanel(); body.Children.Add(cmdPanel); RefreshCommands();
             Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
@@ -1804,7 +1805,7 @@ namespace StarMaster {
 
         // ---------- backup card ----------
         FrameworkElement BackupCard() {
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "▤", "Backup / Restore", "settings · bindings · StarStrings");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE777", "Backup / Restore", "settings · bindings · StarStrings");
             StackPanel checks = new StackPanel { Margin = new Thickness(0, 4, 0, 10) };
             checks.Children.Add(Check("User settings & bindings (user\\)", wUser, delegate (bool v) { wUser = v; }));
             checks.Children.Add(Check("StarStrings text mod (data\\Localization\\)", wLoc, delegate (bool v) { wLoc = v; }));
@@ -1914,7 +1915,7 @@ namespace StarMaster {
         FrameworkElement StarStringsCard() {
             // v77: compacted (installed/latest side by side, controls on one row, one-line credit) so the
             // rest of the tile is free for the Name overrides list, which fills whatever height is left.
-            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "◉", "StarStrings", "");
+            StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE8C1", "StarStrings", "");
             head.Margin = new Thickness(0, 0, 0, 12);
             // subtitle doubles as the credit (v78): "by MrKraken · github.com/MrKraken/StarStrings" - full credit to him, on one line
             TextBlock sub = (TextBlock)((StackPanel)head.Children[1]).Children[1];

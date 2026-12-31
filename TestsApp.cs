@@ -996,6 +996,23 @@ namespace StarMaster {
         static string Round(Rect r) { return (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; }
         static void Whole(World w, string what, double width, double height) { foreach (string s in CutOff(Lay(w, what, width, height))) Check(what + " at " + width + " x " + height + ": " + s, false); passed++; }
         static readonly double[][] Sizes = { new double[] { 1580, 1000 }, new double[] { 1340, 940 }, new double[] { 1920, 1032 } };
+        static void TestDialogs() {   // #251: dialogs as the design guide has them
+            using (World w = new World().Open()) {
+                Grid host = F<Grid>(w.W, "overlayHost"); Border card = F<Border>(w.W, "overlayCard");
+                Eq("dialog: the page behind is black at 50 %", ((SolidColorBrush)host.Background).Color, Color.FromArgb(0x80, 0, 0, 0));
+                Check("dialog: raised, with the menu shadow", card.Background == Ui.Card2 && card.Effect != null); Eq("dialog: radius 15", card.CornerRadius.TopLeft, 15.0); Eq("dialog: padding 24", card.Padding, new Thickness(24)); Eq("dialog: at most 420 wide", card.MaxWidth, 420.0);
+                bool done = false; Call(w.W, "ShowConfirm", "Clear it", "Gone for good.", "Clear", (Action)delegate { done = true; }, true);
+                TextBlock title = Tree(card).OfType<TextBlock>().First(); Eq("dialog: title 20", title.FontSize, 20.0); Eq("dialog: semibold", title.FontWeight, FontWeights.SemiBold);
+                Grid btns = Tree(card).OfType<Grid>().Last(); Border go = (Border)btns.Children[0], cancel = (Border)btns.Children[1];
+                Eq("dialog: the action on the left", ((TextBlock)go.Child).Text, "Clear"); Eq("dialog: Cancel on the right", ((TextBlock)cancel.Child).Text, "Cancel"); Eq("dialog: equally wide", btns.ColumnDefinitions[0].Width, btns.ColumnDefinitions[1].Width);
+                Check("dialog: destroy is solid red", go.Background == Ui.SolidRed && ((TextBlock)go.Child).Foreground == Ui.OnSolidRed);
+                Check("dialog: the tab stays inside", KeyboardNavigation.GetTabNavigation(card) == KeyboardNavigationMode.Cycle);
+                KeyDown(cancel, Key.Escape); Check("dialog: Esc closes it", !w.Dialog); Check("dialog: Esc is Cancel", !done);
+                Call(w.W, "ShowConfirm", "Apply", "Fine.", "Apply", null); go = (Border)Tree(card).OfType<Grid>().Last().Children[0]; Check("dialog: an ordinary action has the gradient", go.Background is LinearGradientBrush);
+                KeyDown(card, Key.Escape); Check("dialog: Esc closes a confirm", !w.Dialog);
+                Call(w.W, "ShowAlert", "Done", "All good."); KeyDown(card, Key.Escape); Check("dialog: Esc closes a message", !w.Dialog);
+            }
+        }
         static void TestPager() {   // #219: long lists show as many rows as fit, then Newer and Older - no scrolling inside a card
             Pager pg = new Pager(); List<UIElement> all = new List<UIElement>();
             for (int i = 0; i < 25; i++) all.Add(new Border { Height = 30, Child = new TextBlock { Text = "row " + i } });

@@ -923,7 +923,7 @@ namespace StarMaster {
         // ---------- one setting row ----------
         UIElement SettingRow(GsSetting s) {
             Grid g = new Grid { MinHeight = 40, Margin = new Thickness(0, 0, 0, 4) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(226) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
                 gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };

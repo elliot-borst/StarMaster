@@ -2043,7 +2043,7 @@ namespace StarMaster {
             List<LocOverride> sorted = new List<LocOverride>(overrides);
             sorted.Sort(delegate (LocOverride a, LocOverride b) { return string.Compare(a.Original, b.Original, StringComparison.OrdinalIgnoreCase); });
             List<UIElement> rows = new List<UIElement>(); foreach (LocOverride o in sorted) rows.Add(OverrideRow(o));
-            ovrPager.Set(rows);
+            ovrPager.Set(rows, true);
         }
         UIElement OverrideRow(LocOverride o) {
             LocOverride oo = o;
@@ -2814,7 +2814,7 @@ namespace StarMaster {
         readonly Border newer, older; readonly TextBlock where = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         List<UIElement> items = new List<UIElement>();
         readonly List<int> starts = new List<int> { 0 };   // the first row of each page seen so far
-        int page, next; double lastH = -1;
+        int page, next; double lastH = -1; bool laidOut;
         public Pager() {
             RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -2824,28 +2824,36 @@ namespace StarMaster {
             DockPanel.SetDock(newer, Dock.Left); DockPanel.SetDock(older, Dock.Right);
             bar.Children.Add(newer); bar.Children.Add(older); bar.Children.Add(where);
             Grid.SetRow(bar, 1); Children.Add(bar);
-            host.SizeChanged += delegate { if (Math.Abs(host.ActualHeight - lastH) > 0.5) Fill(); };
+            host.SizeChanged += delegate { laidOut = true; if (Math.Abs(host.ActualHeight - lastH) > 0.5) Fill(); };
             host.MouseWheel += delegate (object o, MouseWheelEventArgs e) { Go(e.Delta < 0 ? 1 : -1); e.Handled = true; };
         }
         // a fixed height for the rows, where the list sits in something that doesn't give it one (a dialog)
         public double RowsHeight { set { host.Height = value; } }
-        public void Set(IEnumerable<UIElement> list) { items = new List<UIElement>(list); starts.Clear(); starts.Add(0); page = 0; Fill(); }
+        // keepPage: the same list again after a change (a row removed or edited) stays on the page the user is on
+        public void Set(IEnumerable<UIElement> list, bool keepPage = false) {
+            items = new List<UIElement>(list);
+            if (!keepPage) { starts.Clear(); starts.Add(0); page = 0; }
+            while (page > 0 && starts[page] >= items.Count) page--;
+            Fill();
+        }
         public int Count { get { return items.Count; } }
         public List<UIElement> Shown { get { List<UIElement> l = new List<UIElement>(); foreach (UIElement e in rows.Children) l.Add(e); return l; } }
         public bool HasNewer { get { return page > 0; } }
         public bool HasOlder { get { return next < items.Count; } }
         public void Go(int d) {
             if (d > 0 && !HasOlder || d < 0 && !HasNewer) return;
+            bool hadFocus = newer.IsKeyboardFocused || older.IsKeyboardFocused;
             page += d; if (page >= starts.Count) starts.Add(next); Fill();
+            if (hadFocus) { Border b = d > 0 ? (HasOlder ? older : newer) : (HasNewer ? newer : older); if (b.Visibility == Visibility.Visible) b.Focus(); }   // keyboard users keep their place
         }
         void Fill() {
             rows.Children.Clear(); double h = host.ActualHeight, w = host.ActualWidth > 0 ? host.ActualWidth : double.PositiveInfinity; lastH = h;
             int i = starts[page]; double used = 0;
             for (; i < items.Count; i++) {
                 UIElement e = items[i]; rows.Children.Add(e); e.Measure(new Size(w, double.PositiveInfinity));
-                if (h > 0 && used + e.DesiredSize.Height > h && rows.Children.Count > 1) { rows.Children.Remove(e); break; }
+                if (laidOut && used + e.DesiredSize.Height > h && rows.Children.Count > 1) { rows.Children.Remove(e); break; }
                 used += e.DesiredSize.Height;
-                if (h <= 0 && rows.Children.Count >= 10) { i++; break; }   // not laid out yet: a first guess, refilled once it is
+                if (!laidOut && rows.Children.Count >= 10) { i++; break; }   // not laid out yet: a first guess, refilled once it is
             }
             next = i; starts.RemoveRange(page + 1, starts.Count - page - 1);
             newer.Visibility = HasNewer ? Visibility.Visible : Visibility.Hidden; older.Visibility = HasOlder ? Visibility.Visible : Visibility.Hidden;

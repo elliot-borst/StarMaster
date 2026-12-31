@@ -1012,6 +1012,8 @@ namespace StarMaster {
                 for (int i = 0; i < 40; i++) ov.Add(new LocOverride { Group = "Ships", Key = "vehicle_Name" + i, Original = "Ship " + i.ToString("00"), Name = "S" + i });
                 Call(w.W, "RefreshOverrides"); Lay(w, "40 overrides", 1580, 1000); Pump();
                 Pager op = F<Pager>(w.W, "ovrPager"); Eq("pager: all overrides are in it", op.Count, 40); Check("pager: the card shows a page of them", op.Shown.Count > 0 && op.Shown.Count < 40 && op.HasOlder);
+                op.Go(1); ov.RemoveAt(39); Call(w.W, "RefreshOverrides"); Pump();
+                Check("pager: removing one keeps the page", op.HasNewer);
                 ov.Clear(); Call(w.W, "RefreshOverrides");
             }
         }

@@ -1063,7 +1063,7 @@ namespace StarMaster {
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);
             scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text;
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
-            browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
+            browse.Padding = new Thickness(14, 0, 14, 0); browse.Height = 28; browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(browse, Dock.Right); scRow.Children.Add(browse); scRow.Children.Add(scRoot);
             StackPanel body; DockPanel head;
             Border general = CardShell(out body, out head, "\uE713", "General", "how StarMaster starts");
@@ -1078,7 +1078,7 @@ namespace StarMaster {
             thr.Children.Add(th);
             Border look = CardShell(out body, out head, "\uE790", "Appearance", "colours");
             SettingRows(body, SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
-            updBtn = Btn("\uE72C  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
+            updBtn = Btn("\uE72C  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child; updBtn.Height = 28;
             Border upd = CardShell(out body, out head, "\uE895", "Updates", "new versions");
             SettingRows(body, SettingRow("Version " + Version, "Released " + VersionDate + ". New versions install by themselves.", updBtn));
             Border game = CardShell(out body, out head, "\uE7FC", "Star Citizen", "the game");
@@ -1169,9 +1169,9 @@ namespace StarMaster {
         void ShowConfirm(string title, string msg, string okText, Action onOk, bool destroy) {
             StackPanel s = DialogShell(title, 0);
             s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0);
             Action go = delegate { HideOverlay(); if (onOk != null) onOk(); };
-            Border ok = destroy ? DestroyBtn(okText, go) : Btn(okText, Ui.AccentGrad(), Ui.Ink, true, go); ok.Padding = new Thickness(16, 9, 16, 9);
+            Border ok = destroy ? DestroyBtn(okText, go) : Btn(okText, Ui.AccentGrad(), Ui.Ink, true, go); ok.Padding = new Thickness(16, 0, 16, 0);
             s.Children.Add(DialogButtons(ok, cancel));
             if (destroy) overlayFocus = cancel;
             ShowOverlay(s);
@@ -1180,7 +1180,7 @@ namespace StarMaster {
         void ShowAlert(string title, string msg) {
             StackPanel s = DialogShell(title, 0);
             s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
-            Border ok = Btn("OK", Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); }); ok.Padding = new Thickness(16, 9, 16, 9);
+            Border ok = Btn("OK", Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); }); ok.Padding = new Thickness(16, 0, 16, 0);
             s.Children.Add(DialogButtons(ok, null)); ShowOverlay(s);
         }
         // the add/edit-keystroke form, in-app (was a separate AddKeyDialog window)
@@ -1195,8 +1195,8 @@ namespace StarMaster {
             s.Children.Add(FormLbl("Every (seconds)")); TextBox interval = FormTb(edit != null ? edit.Interval.ToString() : "600"); s.Children.Add(interval);
             TextBlock err = new TextBlock { Foreground = Ui.DangerFg, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
             s.Children.Add(err);
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8);
-            Border save = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, null); save.Padding = new Thickness(20, 8, 20, 8);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0);
+            Border save = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, null); save.Padding = new Thickness(20, 0, 20, 0);
             Ui.Keyboard(save);
             save.MouseLeftButtonUp += delegate {
                 string k = key.Text.Trim();
@@ -1210,7 +1210,7 @@ namespace StarMaster {
         }
         TextBlock FormLbl(string t) { return new TextBlock { Text = t, Foreground = Ui.Dim, FontSize = Ui.FsNote, Margin = new Thickness(0, 8, 0, 4) }; }
         TextBox FormTb(string v) { return new TextBox { Text = v, Background = Ui.Bg, Foreground = Ui.Text, CaretBrush = Ui.Accent, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Padding = new Thickness(7, 5, 7, 5), FontSize = Ui.FsDetail }; }
-        UIElement ModBtn(string t, bool[] state) { Border b = Btn(t, state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2, state[0] ? Ui.Ink : Ui.Text, false, null); b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 7, 14, 7); b.MouseLeftButtonUp += delegate { state[0] = !state[0]; b.Background = state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2; ((TextBlock)b.Child).Foreground = state[0] ? Ui.Ink : Ui.Text; }; return b; }
+        UIElement ModBtn(string t, bool[] state) { Border b = Btn(t, state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2, state[0] ? Ui.Ink : Ui.Text, false, null); b.Margin = new Thickness(0, 0, 8, 0); b.Padding = new Thickness(14, 0, 14, 0); b.MouseLeftButtonUp += delegate { state[0] = !state[0]; b.Background = state[0] ? (Brush)Ui.AccentGrad() : Ui.Card2; ((TextBlock)b.Child).Foreground = state[0] ? Ui.Ink : Ui.Text; }; return b; }
 
         UIElement Cards() {
             // 2 x 2 tiles that fill the window (v215: System Monitor moved to the Overlay tab)
@@ -1240,7 +1240,7 @@ namespace StarMaster {
             List<string> pfItems = new List<string>(); pfItems.Add(PageFileCfg.Label(0)); foreach (int g in PageFileCfg.SizesGb) pfItems.Add(PageFileCfg.Label(g));
             string pfDrive; int pfNow = PageFileCfg.Describe(ReadPagingFiles(), out pfDrive);
             pfDrop = new Dropdown(pfItems.ToArray(), PageFileCfg.Label(PageFileCfg.Nearest(pfNow)), 130); pfRow.Children.Add(pfDrop);
-            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 8, 14, 8); pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
+            pfSetBtn = Btn("Set", Ui.Card2, Ui.Text, false, delegate { PageFileSet(); }); pfSetBtn.Padding = new Thickness(14, 0, 14, 0); pfSetBtn.Height = 28; pfSetBtn.Margin = new Thickness(8, 0, 0, 0); pfRow.Children.Add(pfSetBtn);
             DockPanel.SetDock(pfRow, Dock.Right); head.Children.Add(pfRow);
             UpdatePageFile();
             return card;
@@ -1249,7 +1249,7 @@ namespace StarMaster {
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE790", "Shader Cache", "cache clear + VFX texture streaming tweaks");
             shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
-            shaderClrBtn = Btn("\uE74D  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            shaderClrBtn = Btn("\uE74D  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 0, 18, 0); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
             shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
             StackPanel clrRow = new StackPanel { Orientation = Orientation.Horizontal }; clrRow.Children.Add(shaderClrBtn);
             shaderSizeTxt.Margin = new Thickness(16, 0, 0, 0); shaderSizeTxt.VerticalAlignment = VerticalAlignment.Center; clrRow.Children.Add(shaderSizeTxt); body.Children.Add(clrRow);
@@ -1276,7 +1276,7 @@ namespace StarMaster {
             string[] chans = BackupOps.DetectChannels(scRoot != null ? scRoot.Text.Trim() : ""); if (chans.Length == 0) chans = new string[] { "LIVE", "HOTFIX" };
             cvChannel = new Dropdown(chans, Pick(chans, "LIVE"), 92); cvChannel.OnChange = delegate (string v) { cvDirty = false; CvRefresh(); };   // switching channel deliberately loads that channel's state
             applyRow.Children.Add(cvChannel); applyRow.Children.Add(Sp(9));
-            cvApplyBtn = Btn("Apply to user.cfg", Ui.Card2, Ui.Text, false, delegate { if (cvBtnEnabled) CvApply(); }); cvApplyBtn.Padding = new Thickness(14, 8, 14, 8); applyRow.Children.Add(cvApplyBtn);
+            cvApplyBtn = Btn("Apply to user.cfg", Ui.Card2, Ui.Text, false, delegate { if (cvBtnEnabled) CvApply(); }); cvApplyBtn.Padding = new Thickness(14, 0, 14, 0); applyRow.Children.Add(cvApplyBtn);
             body.Children.Add(applyRow);
             CvRefresh();
             return card;
@@ -1892,7 +1892,7 @@ namespace StarMaster {
             body.Children.Add(checks);
             StackPanel r1 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             bkChannel = new Dropdown(new string[] { "LIVE", "HOTFIX" }, "LIVE", 120); r1.Children.Add(bkChannel); r1.Children.Add(Sp(9));
-            Border bk = Btn("Back up now", Ui.AccentGrad(), Ui.Ink, true, delegate { DoBackup(); }); bk.Padding = new Thickness(15, 8, 15, 8); r1.Children.Add(bk);
+            Border bk = Btn("Back up now", Ui.AccentGrad(), Ui.Ink, true, delegate { DoBackup(); }); bk.Padding = new Thickness(15, 0, 15, 0); r1.Children.Add(bk);
             body.Children.Add(r1);
             StackPanel r2 = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
             cpFrom = new Dropdown(new string[] { "LIVE (current)" }, "LIVE (current)", 150); r2.Children.Add(cpFrom);
@@ -1900,7 +1900,7 @@ namespace StarMaster {
             cpTo = new Dropdown(new string[] { "HOTFIX" }, "HOTFIX", 110); r2.Children.Add(cpTo);
             body.Children.Add(r2);
             // button on its own line so it never overflows the (now narrower) card
-            Border cp = Btn("Copy / Restore", Ui.Card2, Ui.Text, false, delegate { DoCopy(); }); cp.Padding = new Thickness(15, 8, 15, 8); cp.HorizontalAlignment = HorizontalAlignment.Left; cp.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(cp);
+            Border cp = Btn("Copy / Restore", Ui.Card2, Ui.Text, false, delegate { DoCopy(); }); cp.Padding = new Thickness(15, 0, 15, 0); cp.HorizontalAlignment = HorizontalAlignment.Left; cp.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(cp);
             bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
             Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = OpenFolderText() };
@@ -2016,8 +2016,8 @@ namespace StarMaster {
             DockPanel ctl = new DockPanel { LastChildFill = true };
             ssChannel = new Dropdown(new string[] { "LIVE", "HOTFIX" }, ssChannelCfg.Length > 0 ? ssChannelCfg : "LIVE", 100); ctl.Children.Add(ssChannel); ctl.Children.Add(Sp(9));
             ssChannel.OnChange = delegate (string v) { RefreshOverrides(); if (overrides.Count > 0) RunOverrides(null); };   // overrides go into the selected channel's global.ini
-            Border ck = Btn("\uE72C Check", Ui.Card2, Ui.Text, false, delegate { SSCheck(true); }); ck.Padding = new Thickness(14, 8, 14, 8); ctl.Children.Add(ck); ctl.Children.Add(Sp(9));
-            ssUpdateBtn = Btn("\uE73E Up to date", Ui.AccentGrad(), Ui.Ink, true, delegate { if (ssBtnEnabled) SSInstall(); }); ssUpdateBtn.Padding = new Thickness(14, 8, 14, 8); ssUpdateLbl = (TextBlock)ssUpdateBtn.Child; ctl.Children.Add(ssUpdateBtn);
+            Border ck = Btn("\uE72C Check", Ui.Card2, Ui.Text, false, delegate { SSCheck(true); }); ck.Padding = new Thickness(14, 0, 14, 0); ctl.Children.Add(ck); ctl.Children.Add(Sp(9));
+            ssUpdateBtn = Btn("\uE73E Up to date", Ui.AccentGrad(), Ui.Ink, true, delegate { if (ssBtnEnabled) SSInstall(); }); ssUpdateBtn.Padding = new Thickness(14, 0, 14, 0); ssUpdateLbl = (TextBlock)ssUpdateBtn.Child; ctl.Children.Add(ssUpdateBtn);
             foreach (UIElement el in ctl.Children) DockPanel.SetDock(el, Dock.Left);
             Grid ver = new Grid { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             ver.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); ver.ColumnDefinitions.Add(new ColumnDefinition());
@@ -2183,7 +2183,7 @@ namespace StarMaster {
             }
             s.Children.Add(new TextBlock { Text = "More groups (weapons, items...) can be added later.", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 2, 0, 0) });
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0); btns.Children.Add(cancel);
             s.Children.Add(btns);
             ShowOverlay(s);
         }
@@ -2244,8 +2244,8 @@ namespace StarMaster {
             search.TextChanged += delegate { filter(); };
             filter();
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, 0, 0) };
-            Border back = Btn("‹ Back", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); ShowOverrideGroups(); }); back.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(back); btns.Children.Add(Sp(10));
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel);
+            Border back = Btn("‹ Back", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); ShowOverrideGroups(); }); back.Padding = new Thickness(16, 0, 16, 0); btns.Children.Add(back); btns.Children.Add(Sp(10));
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0); btns.Children.Add(cancel);
             s.Children.Add(btns);
             ShowWide(s, 620);
             Dispatcher.BeginInvoke(new Action(delegate { search.Focus(); }), DispatcherPriority.Input);
@@ -2272,9 +2272,9 @@ namespace StarMaster {
             };
             tb.KeyDown += delegate (object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; save(); }  };   // Esc closes every dialog (BuildOverlay)
             DockPanel btns = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
-            Border reset = Btn("Reset to original", Ui.Card2, Ui.Text, false, delegate { tb.Text = original; tb.Focus(); tb.SelectAll(); }); reset.Padding = new Thickness(14, 8, 14, 8); DockPanel.SetDock(reset, Dock.Left); btns.Children.Add(reset);
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); cancel.MinWidth = 96; DockPanel.SetDock(cancel, Dock.Right); btns.Children.Add(cancel);
-            Border ok = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { save(); }); ok.Padding = new Thickness(16, 8, 16, 8); ok.MinWidth = 96; ok.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ok, Dock.Right); btns.Children.Add(ok);   // #251: Save, then Cancel, equally wide
+            Border reset = Btn("Reset to original", Ui.Card2, Ui.Text, false, delegate { tb.Text = original; tb.Focus(); tb.SelectAll(); }); reset.Padding = new Thickness(14, 0, 14, 0); DockPanel.SetDock(reset, Dock.Left); btns.Children.Add(reset);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0); cancel.MinWidth = 96; DockPanel.SetDock(cancel, Dock.Right); btns.Children.Add(cancel);
+            Border ok = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { save(); }); ok.Padding = new Thickness(16, 0, 16, 0); ok.MinWidth = 96; ok.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ok, Dock.Right); btns.Children.Add(ok);   // #251: Save, then Cancel, equally wide
             s.Children.Add(btns);
             ShowWide(s, 620);
             Dispatcher.BeginInvoke(new Action(delegate { tb.Focus(); tb.SelectAll(); }), DispatcherPriority.Input);
@@ -2431,7 +2431,9 @@ namespace StarMaster {
         public static Border Btn(string text, Brush bg, Brush fg, bool bold, Action onClick) {
             TextBlock tb = new TextBlock { Foreground = fg, FontSize = Ui.FsBody, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
             Ui.Say(tb, text);
-            Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(13, 10, 13, 10), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
+            // #256, design guide: buttons are 32 high (28 in headings and rows), radius 10; callers set only the side padding
+            tb.VerticalAlignment = VerticalAlignment.Center;
+            Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Height = 32, Padding = new Thickness(13, 0, 13, 0), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (bg == Ui.Card2) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
             Ui.Keyboard(b);
             if (onClick != null) b.MouseLeftButtonUp += delegate { onClick(); };
@@ -2638,7 +2640,7 @@ namespace StarMaster {
         Popup popup; StackPanel list; TextBlock label; public string Value;
         public Action<string> OnChange;   // fired when the user picks an item (optional; most call sites just read Value on demand)
         public Dropdown(string[] items, string initial, double minW) {
-            Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Padding = new Thickness(11, 7, 9, 7); Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;
+            Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(10); Padding = new Thickness(11, 7, 9, 7);   // #256: radius 10 (design guide) Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;
             DockPanel dp = new DockPanel();
             TextBlock arr = new TextBlock { Text = "\uE70D", FontFamily = Ui.Icons, Margin = new Thickness(6, 0, 0, 0), Foreground = Ui.Dim, FontSize = 10, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
             label = new TextBlock { Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);
@@ -2647,7 +2649,8 @@ namespace StarMaster {
             // #222: the guide's drop-down list - radius 8, raised, strong line, the menu shadow (the margin leaves it room), fades and slides in
             Border menu = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(8), Child = list, MinWidth = minW, Margin = new Thickness(16, 4, 16, 24), Effect = Ui.MenuShadow() };
             popup = new Popup { PlacementTarget = this, Placement = PlacementMode.Bottom, HorizontalOffset = -16, StaysOpen = false, AllowsTransparency = true, Child = menu };
-            popup.Opened += delegate { Ui.Appear(menu, true); };
+            popup.Opened += delegate { Ui.Appear(menu, true); BorderBrush = Ui.Accent; };   // #256: the edge turns to the accent while the list is open
+            popup.Closed += delegate { BorderBrush = Ui.Line2; };
             SetItems(items, initial);
             Ui.Keyboard(this);
             MouseLeftButtonUp += delegate { if (list.Children.Count > 0) popup.IsOpen = !popup.IsOpen; };
@@ -2893,7 +2896,7 @@ namespace StarMaster {
             RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             host.Child = rows; Children.Add(host);
             newer = MainWindow.Btn("Newer", Ui.Card2, Ui.Text, false, delegate { Go(-1); }); older = MainWindow.Btn("Older", Ui.Card2, Ui.Text, false, delegate { Go(1); });
-            foreach (Border b in new[] { newer, older }) { b.Padding = new Thickness(14, 5, 14, 5); b.Uid = "pager-" + ((TextBlock)b.Child).Text.ToLowerInvariant(); }
+            foreach (Border b in new[] { newer, older }) { b.Padding = new Thickness(14, 0, 14, 0); b.Height = 28; b.Uid = "pager-" + ((TextBlock)b.Child).Text.ToLowerInvariant(); }
             DockPanel.SetDock(newer, Dock.Left); DockPanel.SetDock(older, Dock.Right);
             bar.Children.Add(newer); bar.Children.Add(older); bar.Children.Add(where);
             Grid.SetRow(bar, 1); Children.Add(bar);

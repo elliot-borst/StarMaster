@@ -1028,18 +1028,17 @@ namespace StarMaster {
             StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
 
-            StackPanel scRow = new StackPanel { Orientation = Orientation.Horizontal };
+            DockPanel scRow = new DockPanel();   // #219: Browse at the right, the folder takes what is left
             scRoot = TextField(ssRootCfg.Length > 0 ? ssRootCfg : DefaultScRoot); scRoot.VerticalAlignment = VerticalAlignment.Center; scRoot.Padding = new Thickness(0);
             scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; scRoot.TextChanged += delegate { scRootNow = scRoot.Text.Trim(); scRoot.ToolTip = scRootNow; };
             // v83: pick-only - the path comes from the Explorer folder picker, so it's always a real directory
             // v84: plain display text (no box, not clickable) - Browse... is the way to change it
             scRoot.IsReadOnly = true; scRoot.IsHitTestVisible = false; scRoot.Focusable = false; scRoot.Background = Brushes.Transparent; scRoot.BorderThickness = new Thickness(0);
-            scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text; scRoot.MaxWidth = 330;
-            scRow.Children.Add(scRoot);
+            scRoot.FontFamily = Ui.Font; scRoot.FontSize = Ui.FsDetail; scRoot.Foreground = Ui.Text;
             Border browse = Btn("Browse...", Ui.Card2, Ui.Text, false, delegate { PickScFolder(); });
             browse.Padding = new Thickness(14, 6, 14, 6); browse.Margin = new Thickness(18, 0, 0, 0); browse.VerticalAlignment = VerticalAlignment.Center;
-            scRow.Children.Add(browse);
-            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow));
+            DockPanel.SetDock(browse, Dock.Right); scRow.Children.Add(browse); scRow.Children.Add(scRoot);
+            s.Children.Add(SettingRow("Star Citizen folder", "The folder that holds LIVE, HOTFIX and so on.", scRow)); scRow.HorizontalAlignment = HorizontalAlignment.Stretch;
 
             s.Children.Add(SettingRow("Start with Windows", "Opens StarMaster when you sign in.", Toggle(StartWithWindowsOn(), delegate (bool v) { SetStartWithWindows(v); })));
             s.Children.Add(SettingRow("Start minimised", "Opens in the tray, next to the clock.", Toggle(startMinimized, delegate (bool v) { startMinimized = v; SaveConfig(); })));

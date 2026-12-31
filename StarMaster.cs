@@ -989,6 +989,7 @@ namespace StarMaster {
             if (frame == null) return;
             bool maxed = WindowState == WindowState.Maximized;
             if (maxGlyph != null) maxGlyph.Text = maxed ? "" : "";
+            if (maxGlyph != null) ((Border)maxGlyph.Parent).ToolTip = maxed ? "Restore" : "Maximize";   // #254: the tooltip says what the button does now
             Thickness pad = new Thickness(0);
             if (maxed) {
                 try {

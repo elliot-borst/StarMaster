@@ -2695,10 +2695,12 @@ namespace StarMaster {
             double kx = fw - 8; if (kx < 0) kx = 0; if (kx > w - 16) kx = w - 16; Canvas.SetLeft(knob, kx);
             if (fire && cb != null) cb(val);
         }
+        public int KeyStep;   // one arrow press, when it isn't the snapping step (Field of View: one degree)
         int Key(System.Windows.Input.Key k) {
+            int d = KeyStep > 0 ? KeyStep : step;
             switch (k) {
-                case System.Windows.Input.Key.Left: case System.Windows.Input.Key.Down: return Math.Max(0, val - step);
-                case System.Windows.Input.Key.Right: case System.Windows.Input.Key.Up: return Math.Min(100, val + step);
+                case System.Windows.Input.Key.Left: case System.Windows.Input.Key.Down: return Math.Max(0, val - d);
+                case System.Windows.Input.Key.Right: case System.Windows.Input.Key.Up: return Math.Min(100, val + d);
                 case System.Windows.Input.Key.Home: return 0;
                 case System.Windows.Input.Key.End: return 100;
                 default: return -1;

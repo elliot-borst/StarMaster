@@ -1007,6 +1007,7 @@ namespace StarMaster {
                 gsCur[s.Key] = GameSettings.Num(stored); GsRender();
             });
             sl.VerticalAlignment = VerticalAlignment.Center;
+            sl.KeyStep = Math.Max(1, (int)Math.Ceiling(100 * s.Step / (s.Max - s.Min)));   // #252: an arrow press is one shown step (FOV: 4 % = one degree)
             gsRefresh.Add(delegate {
                 string c = Cur(s.Key);
                 if (c.Length == 0) { sl.SetVal(50); val.Text = "default"; return; }   // not in the file and no known default

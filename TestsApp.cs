@@ -1014,6 +1014,7 @@ namespace StarMaster {
             KeyDown(s, Key.Right); Eq("slider: right is a step up", got, 60); KeyDown(s, Key.Down); Eq("slider: down is a step down", got, 50);
             KeyDown(s, Key.End); Eq("slider: End", got, 100); got = -1; KeyDown(s, Key.Up); Eq("slider: not past the end", got, -1);
             KeyDown(s, Key.Home); Eq("slider: Home", got, 0); KeyDown(s, Key.Left); Eq("slider: still 0", s.Val, 0);
+            MonSlider fov = new MonSlider(0, 1, delegate (int v) { got = v; }) { KeyStep = 4 }; KeyDown(fov, Key.Right); Eq("slider: its own key step", got, 4);
         }
         static void TestDialogs() {   // #251: dialogs as the design guide has them
             using (World w = new World().Open()) {

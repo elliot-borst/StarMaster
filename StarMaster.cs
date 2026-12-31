@@ -508,7 +508,8 @@ namespace StarMaster {
 
         // fixed (semantic) colours
         public static readonly SolidColorBrush Warn = B("#ffb83d"), HotO = B("#ff7a4d"), Crit = B("#ff5c5c"), White = B("#ffffff");   // overlay load tiers + overlay text
-        public static readonly SolidColorBrush Good = B("#21cc6b"), Danger = B("#2e1519"), DangerFg = B("#ff5c5c");   // the design guide's Good, Attention, Warning and Problem (#220)
+        public static readonly SolidColorBrush Good = B("#21cc6b"), Danger = B("#2e1519"), DangerFg = B("#ff5c5c");
+        public static readonly SolidColorBrush SolidRed = B("#c42b1c"), OnSolidRed = B("#ffffff");   // the destroy button in a dialog (design guide, #251)   // the design guide's Good, Attention, Warning and Problem (#220)
         public static Brush Load(double p) { if (p >= 95) return Crit; if (p >= 90) return HotO; if (p >= 85) return Warn; return White; }   // usage/mem %: white <85 -> yellow 85 -> orange 90 -> red 95
         public static Brush LoadT(double t) { if (t >= 95) return Crit; if (t >= 88) return HotO; if (t >= 80) return Warn; return White; }   // temperature: white <80 -> yellow 80 -> orange 88 -> red 95
 
@@ -525,7 +526,7 @@ namespace StarMaster {
         public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Mono = new FontFamily("Consolas");
         public static readonly FontFamily Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");   // #219: card icons, one colour (design guide)
         // #219: the design guide's type sizes - card title, body (settings, buttons), detail rows and menu tabs, notes
-        public const double FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
+        public const double FsDialog = 20, FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
 
         public static readonly Theme[] Themes = {
             //          name             bg         card       card2      line       line2      text       dim        faint      accent     accent2    ink        inset      gradA      gradB
@@ -1104,35 +1105,68 @@ namespace StarMaster {
         Border HeaderPill() { return new Border { Height = 38, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(12), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), VerticalAlignment = VerticalAlignment.Center }; }
         // ---------- in-app modal overlay (replaces every OS popup / MessageBox) ----------
         UIElement BuildOverlay() {
-            overlayHost = new Grid { Background = new SolidColorBrush(Color.FromArgb(0xCC, 0x06, 0x08, 0x0f)), Visibility = Visibility.Collapsed };
+            // #251, design guide: the page behind at black 50 %, the box raised with the menu shadow, radius 15, padding 24, at most 420 wide
+            overlayHost = new Grid { Background = new SolidColorBrush(Color.FromArgb(0x80, 0, 0, 0)), Visibility = Visibility.Collapsed };
             overlayHost.MouseLeftButtonDown += delegate (object s, MouseButtonEventArgs e) { e.Handled = true; };   // modal: swallow background clicks
-            overlayCard = new Border { Background = Ui.Card, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(22, 20, 22, 20), MaxWidth = 480, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            overlayCard = new Border { Background = Ui.Card2, BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(15), Padding = new Thickness(24), MaxWidth = DialogMax, Margin = new Thickness(16), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Effect = Ui.MenuShadow() };
+            KeyboardNavigation.SetTabNavigation(overlayCard, KeyboardNavigationMode.Cycle);   // the focus stays inside while it is open
+            KeyboardNavigation.SetDirectionalNavigation(overlayCard, KeyboardNavigationMode.Cycle);
+            KeyboardNavigation.SetTabNavigation(overlayHost, KeyboardNavigationMode.Cycle);
+            overlayHost.KeyDown += delegate (object s, KeyEventArgs e) { if (e.Key == Key.Escape && overlayHost.Visibility == Visibility.Visible) { e.Handled = true; HideOverlay(); } };   // Esc closes every dialog
             overlayHost.Children.Add(overlayCard);
             return overlayHost;
         }
-        void HideOverlay() { overlayHost.Visibility = Visibility.Collapsed; overlayCard.Child = null; overlayCard.MaxWidth = 480; }
+        const double DialogMax = 420;
+        IInputElement overlayBack; UIElement overlayFocus;   // what had the focus before the dialog; what gets it first (Cancel for a destroy)
+        void HideOverlay() {
+            bool was = overlayHost.Visibility == Visibility.Visible;
+            overlayHost.Visibility = Visibility.Collapsed; overlayCard.Child = null; overlayCard.MaxWidth = DialogMax;
+            UIElement back = overlayBack as UIElement; overlayBack = null;
+            if (was && back != null && back.IsVisible) back.Focus();   // the focus goes back to what opened it
+        }
         StackPanel DialogShell(string title, double width) {
             StackPanel s = new StackPanel(); if (width > 0) s.Width = width;
-            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            s.Children.Add(new TextBlock { Text = title, Foreground = Ui.Text, FontSize = Ui.FsDialog, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 12) });
             return s;
         }
-        void ShowOverlay(UIElement content) { overlayCard.Child = content; overlayHost.Visibility = Visibility.Visible; }
+        void ShowOverlay(UIElement content) {
+            if (overlayHost.Visibility != Visibility.Visible) overlayBack = Keyboard.FocusedElement;
+            UIElement first = overlayFocus; overlayFocus = null;
+            overlayCard.Child = content; overlayHost.Visibility = Visibility.Visible;
+            Dispatcher.BeginInvoke(new Action(delegate {   // the focus moves into the dialog (a form may then put it in its own field)
+                if (overlayCard.Child != content || overlayCard.IsKeyboardFocusWithin) return;
+                if (first != null) first.Focus(); else overlayCard.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            }), DispatcherPriority.Input);
+        }
+        // the action on the left and Cancel on the right, equally wide (design guide)
+        static Grid DialogButtons(Border action, Border cancel) {
+            Grid g = new Grid { Margin = new Thickness(0, 20, 0, 0) };
+            g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition());
+            action.Margin = new Thickness(0, 0, 5, 0); g.Children.Add(action);
+            if (cancel != null) { cancel.Margin = new Thickness(5, 0, 0, 0); Grid.SetColumn(cancel, 1); g.Children.Add(cancel); }
+            return g;
+        }
+        // an action that destroys something: solid red with white text (design guide)
+        static Border DestroyBtn(string text, Action onClick) { Border b = Btn(text, Ui.SolidRed, Ui.OnSolidRed, true, onClick); b.BorderBrush = Ui.SolidRed; b.BorderThickness = new Thickness(1); return b; }
         // a yes/no confirm, in-app
-        void ShowConfirm(string title, string msg, string okText, Action onOk) {
+        void ShowConfirm(string title, string msg, string okText, Action onOk) { ShowConfirm(title, msg, okText, onOk, false); }
+        // destroy: the action deletes or overwrites something - solid red, and the focus starts on Cancel
+        void ShowConfirm(string title, string msg, string okText, Action onOk, bool destroy) {
             StackPanel s = DialogShell(title, 0);
             s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
-            StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9); btns.Children.Add(cancel); btns.Children.Add(Sp(10));
-            Border ok = Btn(okText, Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); if (onOk != null) onOk(); }); ok.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(ok);
-            s.Children.Add(btns); ShowOverlay(s);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9);
+            Action go = delegate { HideOverlay(); if (onOk != null) onOk(); };
+            Border ok = destroy ? DestroyBtn(okText, go) : Btn(okText, Ui.AccentGrad(), Ui.Ink, true, go); ok.Padding = new Thickness(16, 9, 16, 9);
+            s.Children.Add(DialogButtons(ok, cancel));
+            if (destroy) overlayFocus = cancel;
+            ShowOverlay(s);
         }
         // an OK-only message, in-app
         void ShowAlert(string title, string msg) {
             StackPanel s = DialogShell(title, 0);
             s.Children.Add(new TextBlock { Text = msg, Foreground = Ui.Dim, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, LineHeight = 19 });
-            StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, 0, 0) };
-            Border ok = Btn("OK", Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); }); ok.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(ok);
-            s.Children.Add(btns); ShowOverlay(s);
+            Border ok = Btn("OK", Ui.AccentGrad(), Ui.Ink, true, delegate { HideOverlay(); }); ok.Padding = new Thickness(16, 9, 16, 9);
+            s.Children.Add(DialogButtons(ok, null)); ShowOverlay(s);
         }
         // the add/edit-keystroke form, in-app (was a separate AddKeyDialog window)
         void ShowKeyForm(Cmd edit, Action<Cmd> onSave) {
@@ -1146,8 +1180,7 @@ namespace StarMaster {
             s.Children.Add(FormLbl("Every (seconds)")); TextBox interval = FormTb(edit != null ? edit.Interval.ToString() : "600"); s.Children.Add(interval);
             TextBlock err = new TextBlock { Foreground = Ui.DangerFg, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
             s.Children.Add(err);
-            StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); btns.Children.Add(cancel); btns.Children.Add(Sp(10));
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8);
             Border save = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, null); save.Padding = new Thickness(20, 8, 20, 8);
             Ui.Keyboard(save);
             save.MouseLeftButtonUp += delegate {
@@ -1157,7 +1190,7 @@ namespace StarMaster {
                 Cmd r = new Cmd { Label = label.Text.Trim().Length > 0 ? label.Text.Trim() : "Command", Shift = sh[0], Ctrl = ct[0], Alt = al[0], Key = k, Interval = iv, Enabled = true };
                 HideOverlay(); if (onSave != null) onSave(r);
             };
-            btns.Children.Add(save); s.Children.Add(btns);
+            s.Children.Add(DialogButtons(save, cancel));
             ShowOverlay(s);
         }
         TextBlock FormLbl(string t) { return new TextBlock { Text = t, Foreground = Ui.Dim, FontSize = Ui.FsNote, Margin = new Thickness(0, 8, 0, 4) }; }
@@ -1916,7 +1949,7 @@ namespace StarMaster {
             ShowConfirm("Confirm copy / restore", "Copy the ticked items\n\nFROM:  " + from + "\nTO:      " + to + " channel\n\nExisting files are overwritten (nothing deleted). Close Star Citizen first.", "Copy / Restore", delegate {
                 BkSay("copying " + from + " → " + to + " ...", false);
                 RunBg(delegate { return BackupOps.Restore(srcBase, dstBase, wUser, wLoc, wCfg, BkLog); }, delegate { RefreshChannels(); });   // a restore can overwrite user.cfg - refresh so the VFX readout stays truthful
-            });
+            }, true);   // overwrites files: the destroy look
         }
         // delete the SC shader cache (%LOCALAPPDATA%\Star Citizen) - it regenerates on next launch; fixes most graphical glitches
         void ClearShaderCache() {
@@ -1931,7 +1964,7 @@ namespace StarMaster {
                     catch (Exception ex) { res = "could not fully clear (files in use? close Star Citizen and retry): " + ex.Message; fg = Ui.DangerFg; }
                     Dispatcher.BeginInvoke(new Action(delegate { shaderStatus.Text = res; shaderStatus.Foreground = fg; RefreshShaderSize(); }));
                 });
-            });
+            }, true);   // deletes the cache: the destroy look
         }
         void BkSay(string m, bool warn) { bkStatus.Text = m; bkStatus.Foreground = warn ? Ui.Warn : Ui.Dim; }
         void BkLog(string m) { Dispatcher.BeginInvoke(new Action(delegate { BkSay(m, false); })); }
@@ -2112,7 +2145,7 @@ namespace StarMaster {
 
         // step 1: pick a group (only Ships today; more groups slot into LocOverrides.Groups)
         void ShowOverrideGroups() {
-            StackPanel s = DialogShell("Add override", 420);
+            StackPanel s = DialogShell("Add override", 372);
             s.Children.Add(new TextBlock { Text = "What do you want to rename?", Foreground = Ui.Dim, FontSize = Ui.FsDetail, Margin = new Thickness(0, 0, 0, 10) });
             foreach (string grp in LocOverrides.Groups) {
                 string gg = grp;
@@ -2217,11 +2250,11 @@ namespace StarMaster {
                 if (o == null) { o = new LocOverride { Group = group, Key = key, Original = original }; overrides.Add(o); }
                 o.Name = name; SaveConfig(); RefreshOverrides(); RunOverrides(null);
             };
-            tb.KeyDown += delegate (object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; save(); } else if (e.Key == Key.Escape) { e.Handled = true; HideOverlay(); } };
+            tb.KeyDown += delegate (object sender, KeyEventArgs e) { if (e.Key == Key.Enter) { e.Handled = true; save(); }  };   // Esc closes every dialog (BuildOverlay)
             DockPanel btns = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 16, 0, 0) };
             Border reset = Btn("Reset to original", Ui.Card2, Ui.Text, false, delegate { tb.Text = original; tb.Focus(); tb.SelectAll(); }); reset.Padding = new Thickness(14, 8, 14, 8); DockPanel.SetDock(reset, Dock.Left); btns.Children.Add(reset);
-            Border ok = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { save(); }); ok.Padding = new Thickness(20, 8, 20, 8); DockPanel.SetDock(ok, Dock.Right); btns.Children.Add(ok);
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); cancel.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(cancel, Dock.Right); btns.Children.Add(cancel);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 8, 16, 8); cancel.MinWidth = 96; DockPanel.SetDock(cancel, Dock.Right); btns.Children.Add(cancel);
+            Border ok = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { save(); }); ok.Padding = new Thickness(16, 8, 16, 8); ok.MinWidth = 96; ok.Margin = new Thickness(0, 0, 10, 0); DockPanel.SetDock(ok, Dock.Right); btns.Children.Add(ok);   // #251: Save, then Cancel, equally wide
             s.Children.Add(btns);
             ShowWide(s, 620);
             Dispatcher.BeginInvoke(new Action(delegate { tb.Focus(); tb.SelectAll(); }), DispatcherPriority.Input);

@@ -1013,6 +1013,12 @@ namespace StarMaster {
             UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
             Border st = HeaderPill(); st.Padding = new Thickness(3); scrTabs["Settings"] = ScreenTab("⚙  Settings", delegate { ShowScreen("Settings"); }); st.Child = scrTabs["Settings"];
             DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
+            // #219: on the far right, what StarMaster is connected to and its state (design guide: header)
+            Border hs = HeaderPill(); StackPanel hsp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            hdrDot = new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
+            hdrText = new TextBlock { FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center };
+            hsp.Children.Add(hdrDot); hsp.Children.Add(hdrText); hs.Child = hsp; hs.Margin = new Thickness(0, 0, 10, 0);
+            DockPanel.SetDock(hs, Dock.Right); d.Children.Add(hs); HeaderState();
             // hands-off update status line: only there while an update installs itself, is blocked, or (a loose copy) is available
             updateNotice = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 16, 0), Background = Brushes.Transparent, Visibility = Visibility.Collapsed };
             updateNotice.Children.Add(new Border { Width = 9, Height = 9, CornerRadius = new CornerRadius(5), Background = Ui.Good, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 10, 0) });
@@ -1668,7 +1674,16 @@ namespace StarMaster {
         // re-run the tiles from the last sample right away (a status change between 1 s ticks)
         SysMon.Sample lastSmp; int lastLhmW = -1;
         void RefreshStats() { if (lastSmp != null) UpdateStats(lastSmp, lastLhmW); }
+        Border hdrDot; TextBlock hdrText; int hdrTicks;
+        // the header's state: the game closed, running, or running and sending live data (telemetry)
+        void HeaderState() {
+            if (hdrText == null) return;
+            bool run = ScRunning(), live = run && LiveState.Connected;
+            hdrText.Text = !run ? "Star Citizen closed" : live ? "Star Citizen \u00b7 live data" : "Star Citizen running";
+            hdrDot.Background = run ? Ui.Good : Ui.Faint; hdrText.Foreground = run ? Ui.Text : Ui.Dim;
+        }
         void MonTick(object s, EventArgs e) {
+            if (++hdrTicks % 2 == 0) HeaderState();   // #219: every 2 s
             try { DressEditor(); } catch { }
             SpawnTick();   // v160: hide chat / visor HUD once after spawning in
             ApplyOverlay();   // keep the overlay's visibility in sync (active-only foreground tracking + the tray "only while the game runs" rule)

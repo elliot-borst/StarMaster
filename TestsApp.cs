@@ -996,6 +996,14 @@ namespace StarMaster {
         static string Round(Rect r) { return (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; }
         static void Whole(World w, string what, double width, double height) { foreach (string s in CutOff(Lay(w, what, width, height))) Check(what + " at " + width + " x " + height + ": " + s, false); passed++; }
         static readonly double[][] Sizes = { new double[] { 1580, 1000 }, new double[] { 1340, 940 }, new double[] { 1920, 1032 } };
+        static void TestHeaderState() {   // #219: the header says what StarMaster is connected to
+            using (World w = new World().Open()) {
+                Call(w.W, "HeaderState"); Eq("header: game closed", F<TextBlock>(w.W, "hdrText").Text, "Star Citizen closed");
+                Seam.GameRunning = true; Call(w.W, "HeaderState"); Eq("header: game running", F<TextBlock>(w.W, "hdrText").Text, "Star Citizen running");
+                LiveState.Connected = true; Call(w.W, "HeaderState"); Eq("header: live data", F<TextBlock>(w.W, "hdrText").Text, "Star Citizen \u00b7 live data");
+                Seam.GameRunning = false; Call(w.W, "HeaderState"); Eq("header: closed again, whatever the stream says", F<TextBlock>(w.W, "hdrText").Text, "Star Citizen closed");
+            }
+        }
         static void TestLayout() {
             using (World w = new World().Open()) {
                 foreach (string s in Screens) {

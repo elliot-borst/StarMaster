@@ -1090,7 +1090,7 @@ namespace StarMaster {
                     FrameworkElement top = Lay(w, "Voice Alerts", z[0], z[1]); MonSlider[] all = Tree(v).OfType<MonSlider>().Where(s => s != master).ToArray(); Eq("voice sliders: one each", all.Length, VoiceRules.All.Length);
                     double[] wide = all.Select(s => Math.Round(s.ActualWidth)).Distinct().ToArray(); string at = "voice sliders at " + z[0] + ": " + string.Join(" ", wide); if (z[0] > 1340) Eq(at, wide.Length == 1 && wide[0] == 96, true); else Check(at, wide.All(x => x >= 48 && x <= 96));
                     foreach (MonSlider s in all) {
-                        Border knob = F<Border>(s, "knob"), fill = F<Border>(s, "fill"); Check(at + ", half way", Math.Abs(Canvas.GetLeft(knob) + 8 - s.ActualWidth / 2) < 1 && Math.Abs(fill.Width - s.ActualWidth / 2) < 1 && Math.Abs(((FrameworkElement)s.Children[0]).ActualWidth - s.ActualWidth) < 1);
+                        Border knob = F<Border>(s, "knob"), fill = F<Border>(s, "fill"); Check(at + ", half way", Math.Abs(Canvas.GetLeft(knob) + knob.Width / 2 - s.ActualWidth / 2) < 1 && Math.Abs(fill.Width - s.ActualWidth / 2) < 1 && Math.Abs(((FrameworkElement)s.Children[0]).ActualWidth - s.ActualWidth) < 1);
                         Rect r = s.TransformToAncestor(top).TransformBounds(new Rect(s.RenderSize)); TextBlock l = Tree(VisualTreeHelper.GetParent(s)).OfType<TextBlock>().Where(t => Grid.GetRow(t) == Grid.GetRow(s) && Grid.GetColumn(t) == 1).First(); Check(at + ", clear of " + l.Text, l.TransformToAncestor(top).Transform(new Point(l.ActualWidth, 0)).X <= r.Left + 0.5);
                     }
                 }

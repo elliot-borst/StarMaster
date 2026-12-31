@@ -259,7 +259,8 @@ namespace StarMaster {
                 };
                 list.Children.Add(r);
             }
-            ScrollViewer sv = DarkScroll(list); sv.MaxHeight = Math.Max(240, Math.Min(460, ActualHeight - 330)); s.Children.Add(sv);
+            Pager pg = new Pager { Uid = "restore-list" }; List<UIElement> rows = new List<UIElement>(); foreach (UIElement e in list.Children) rows.Add(e); list.Children.Clear(); pg.Set(rows);
+            pg.RowsHeight = Math.Min(Math.Max(240, Math.Min(460, ActualHeight - 330)) - 40, all.Count * 36); s.Children.Add(pg);   // #219: Newer / Older, not a scrolling list
             Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9); cancel.HorizontalAlignment = HorizontalAlignment.Right; cancel.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(cancel);
             ShowWide(s, 620);
         }

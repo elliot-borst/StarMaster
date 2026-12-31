@@ -523,7 +523,8 @@ namespace StarMaster {
         public static readonly LinearGradientBrush WinBg = new LinearGradientBrush(Colors.Black, Colors.Black, 90);
         public static readonly LinearGradientBrush LogoGrad = new LinearGradientBrush(Colors.White, Colors.White, new Point(0, 0), new Point(1, 1));
         public static LinearGradientBrush AccentGrad() { return grad; }   // shared, so buttons/toggles follow the theme too
-        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI"), Mono = new FontFamily("Consolas");
+        // #255: Segoe Fluent Icons last, so an icon glyph (private-use range) inside a text is drawn from it
+        public static readonly FontFamily Font = new FontFamily("Segoe UI Variable Text, Segoe UI, Segoe Fluent Icons, Segoe MDL2 Assets"), Mono = new FontFamily("Consolas, Segoe Fluent Icons, Segoe MDL2 Assets");
         public static readonly FontFamily Icons = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");   // #219: card icons, one colour (design guide)
         // #219: the design guide's type sizes - card title, body (settings, buttons), detail rows and menu tabs, notes
         public const double FsDialog = 20, FsTitle = 15.5, FsBody = 14, FsDetail = 13, FsNote = 12;
@@ -598,6 +599,8 @@ namespace StarMaster {
         }
         static readonly Dictionary<double, Style> focusRings = new Dictionary<double, Style>();
         // The focus ring (design guide): 2 px in the accent, 2 outside the control, following its corners.
+        // #255, design guide: icons are Segoe Fluent Icons, written as their glyphs inside the text
+        public static void Say(TextBlock t, string s) { t.Text = s; }   // the glyph comes from Segoe Fluent Icons through the font's fallback (Font, Mono)
         public static Style FocusRing(double radius) {
             Style cached; if (focusRings.TryGetValue(radius, out cached)) return cached;
             FrameworkElementFactory ring = new FrameworkElementFactory(typeof(Border));
@@ -1075,7 +1078,7 @@ namespace StarMaster {
             thr.Children.Add(th);
             Border look = CardShell(out body, out head, "\uE790", "Appearance", "colours");
             SettingRows(body, SettingRow("Theme", "Colours of StarMaster and the binding editor.", thr));
-            updBtn = Btn("↻  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
+            updBtn = Btn("\uE72C  Check for updates", Ui.Card2, Ui.Text, false, delegate { if (portableUpdate != null) OpenPage(portableUpdate); else CheckUpdate(false); }); updBtnLbl = (TextBlock)updBtn.Child;
             Border upd = CardShell(out body, out head, "\uE895", "Updates", "new versions");
             SettingRows(body, SettingRow("Version " + Version, "Released " + VersionDate + ". New versions install by themselves.", updBtn));
             Border game = CardShell(out body, out head, "\uE7FC", "Star Citizen", "the game");
@@ -1246,7 +1249,7 @@ namespace StarMaster {
         FrameworkElement ShaderCacheCard() {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "\uE790", "Shader Cache", "cache clear + VFX texture streaming tweaks");
             shaderSizeTxt = new TextBlock { Text = "Cache size: checking...", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 0, 28, 0) };
-            shaderClrBtn = Btn("♻  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
+            shaderClrBtn = Btn("\uE74D  Clear shader cache", Ui.Danger, Ui.DangerFg, true, delegate { if (shaderBtnEnabled) ClearShaderCache(); }); shaderClrBtn.Padding = new Thickness(18, 10, 18, 10); shaderClrBtn.HorizontalAlignment = HorizontalAlignment.Left;
             shaderClrBtn.ToolTip = "Deletes the shader cache at %LOCALAPPDATA%\\Star Citizen - safe, the game rebuilds it on next launch. Close Star Citizen first.";
             StackPanel clrRow = new StackPanel { Orientation = Orientation.Horizontal }; clrRow.Children.Add(shaderClrBtn);
             shaderSizeTxt.Margin = new Thickness(16, 0, 0, 0); shaderSizeTxt.VerticalAlignment = VerticalAlignment.Center; clrRow.Children.Add(shaderSizeTxt); body.Children.Add(clrRow);
@@ -1295,9 +1298,9 @@ namespace StarMaster {
                 cvPreload = CVars.Clamp(cvPreDef, hasPre ? pre : cvPreDef.Def) == 1;
                 if (setCvPreloadVisual != null) setCvPreloadVisual(cvPreload);
             }
-            cvCurrent.Text = (justApplied ? "✓ " : "") + (hasMips || hasPre
+            Ui.Say(cvCurrent, (justApplied ? "\uE73E " : "") + (hasMips || hasPre
                 ? "mips " + (hasMips ? mips.ToString() : "unset") + " · pre " + (hasPre ? (pre != 0 ? "on" : "off") : "unset")
-                : "not set (game defaults)");
+                : "not set (game defaults)"));
             cvCurrent.Foreground = justApplied ? Ui.Good : Ui.Dim;
         }
         void CvApply() {
@@ -1806,7 +1809,7 @@ namespace StarMaster {
             guardLine = new TextBlock { FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }; GuardLine(); fg.Children.Add(guardLine); body.Children.Add(fg);
             StackPanel au = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
             au.Children.Add(new TextBlock { Text = "Start timed keys on launch", Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) }); au.Children.Add(Toggle(autostart, delegate (bool v) { autostart = v; }));   // #219: label left of its switch
-            startBtn = Btn("▶  Start timed keys", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startLbl = (TextBlock)startBtn.Child;
+            startBtn = Btn("\uE768  Start timed keys", Ui.AccentGrad(), Ui.Ink, true, delegate { ToggleRun(); }); startLbl = (TextBlock)startBtn.Child;
             DockPanel last = new DockPanel { LastChildFill = false, Margin = new Thickness(0, 10, 0, 0) }; DockPanel.SetDock(startBtn, Dock.Right); last.Children.Add(startBtn); DockPanel.SetDock(au, Dock.Left); last.Children.Add(au);
             body.Children.Add(last);
             return card;
@@ -1851,7 +1854,7 @@ namespace StarMaster {
                 // built-in default: no delete button, just a lock glyph so it's clear why
                 right.Children.Add(new TextBlock { Text = "🔒", Foreground = Ui.Faint, FontSize = Ui.FsNote, Width = 22, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Built-in keystroke (can't be removed)" });
             } else {
-                Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+                Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, Child = new TextBlock { Text = "\uE711", FontFamily = Ui.Icons, Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
                 Ui.Keyboard(del);
                 del.MouseLeftButtonUp += delegate { commands.Remove(cc); RefreshCommands(); }; right.Children.Add(del);
             }
@@ -1864,8 +1867,8 @@ namespace StarMaster {
 
         void ToggleRun() {
             running = !running;
-            if (running) { foreach (Cmd c in commands) c.LastFire = DateTime.Now; timer.Start(); startLbl.Text = "■  Stop timed keys"; startBtn.Background = Ui.Danger; startLbl.Foreground = Ui.DangerFg; statusText.Text = "Running"; statusText.Foreground = Ui.Good; statusDot.Background = Ui.Good; }
-            else { timer.Stop(); startLbl.Text = "▶  Start timed keys"; startBtn.Background = Ui.AccentGrad(); startLbl.Foreground = Ui.Ink; statusText.Text = "Stopped"; statusText.Foreground = Ui.Dim; statusDot.Background = Ui.Faint; }
+            if (running) { foreach (Cmd c in commands) c.LastFire = DateTime.Now; timer.Start(); Ui.Say(startLbl, "\uE71A  Stop timed keys"); startBtn.Background = Ui.Danger; startLbl.Foreground = Ui.DangerFg; statusText.Text = "Running"; statusText.Foreground = Ui.Good; statusDot.Background = Ui.Good; }
+            else { timer.Stop(); Ui.Say(startLbl, "\uE768  Start timed keys"); startBtn.Background = Ui.AccentGrad(); startLbl.Foreground = Ui.Ink; statusText.Text = "Stopped"; statusText.Foreground = Ui.Dim; statusDot.Background = Ui.Faint; }
         }
         void Tick(object s, EventArgs e) {
             foreach (Cmd c in commands) {
@@ -1900,7 +1903,7 @@ namespace StarMaster {
             Border cp = Btn("Copy / Restore", Ui.Card2, Ui.Text, false, delegate { DoCopy(); }); cp.Padding = new Thickness(15, 8, 15, 8); cp.HorizontalAlignment = HorizontalAlignment.Left; cp.Margin = new Thickness(0, 0, 0, 12); body.Children.Add(cp);
             bkStatus = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }; body.Children.Add(bkStatus);
             DockPanel rb = new DockPanel { LastChildFill = false }; TextBlock rc = Caps("Recent backups"); DockPanel.SetDock(rc, Dock.Left); rb.Children.Add(rc);
-            Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = new TextBlock { Text = "Open folder ↗", Foreground = Ui.Accent2, FontSize = Ui.FsNote } };
+            Border openFld = new Border { Cursor = Cursors.Hand, HorizontalAlignment = HorizontalAlignment.Right, Child = OpenFolderText() };
             Ui.Keyboard(openFld);
             openFld.MouseLeftButtonUp += delegate { try { Directory.CreateDirectory(BackupOps.BackupsRoot); OpenLink(BackupOps.BackupsRoot); } catch { } };
             DockPanel.SetDock(openFld, Dock.Right); rb.Children.Add(openFld); body.Children.Add(rb);
@@ -1978,6 +1981,11 @@ namespace StarMaster {
                 });
             }, true);   // deletes the cache: the destroy look
         }
+        static TextBlock OpenFolderText() {   // #255: the "opens elsewhere" mark is a Segoe Fluent Icons glyph
+            TextBlock t = new TextBlock { Foreground = Ui.Accent2, FontSize = Ui.FsNote };
+            t.Inlines.Add(new Run("Open folder  ")); t.Inlines.Add(new Run("\uE8A7") { FontFamily = Ui.Icons, FontSize = 10, BaselineAlignment = BaselineAlignment.Center });
+            return t;
+        }
         void BkSay(string m, bool warn) { bkStatus.Text = m; bkStatus.Foreground = warn ? Ui.Warn : Ui.Dim; }
         void BkLog(string m) { Dispatcher.BeginInvoke(new Action(delegate { BkSay(m, false); })); }
         void RunBg(Func<CopyResult> work, Action then) {
@@ -2008,8 +2016,8 @@ namespace StarMaster {
             DockPanel ctl = new DockPanel { LastChildFill = true };
             ssChannel = new Dropdown(new string[] { "LIVE", "HOTFIX" }, ssChannelCfg.Length > 0 ? ssChannelCfg : "LIVE", 100); ctl.Children.Add(ssChannel); ctl.Children.Add(Sp(9));
             ssChannel.OnChange = delegate (string v) { RefreshOverrides(); if (overrides.Count > 0) RunOverrides(null); };   // overrides go into the selected channel's global.ini
-            Border ck = Btn("↻ Check", Ui.Card2, Ui.Text, false, delegate { SSCheck(true); }); ck.Padding = new Thickness(14, 8, 14, 8); ctl.Children.Add(ck); ctl.Children.Add(Sp(9));
-            ssUpdateBtn = Btn("✓ Up to date", Ui.AccentGrad(), Ui.Ink, true, delegate { if (ssBtnEnabled) SSInstall(); }); ssUpdateBtn.Padding = new Thickness(14, 8, 14, 8); ssUpdateLbl = (TextBlock)ssUpdateBtn.Child; ctl.Children.Add(ssUpdateBtn);
+            Border ck = Btn("\uE72C Check", Ui.Card2, Ui.Text, false, delegate { SSCheck(true); }); ck.Padding = new Thickness(14, 8, 14, 8); ctl.Children.Add(ck); ctl.Children.Add(Sp(9));
+            ssUpdateBtn = Btn("\uE73E Up to date", Ui.AccentGrad(), Ui.Ink, true, delegate { if (ssBtnEnabled) SSInstall(); }); ssUpdateBtn.Padding = new Thickness(14, 8, 14, 8); ssUpdateLbl = (TextBlock)ssUpdateBtn.Child; ctl.Children.Add(ssUpdateBtn);
             foreach (UIElement el in ctl.Children) DockPanel.SetDock(el, Dock.Left);
             Grid ver = new Grid { Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             ver.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); ver.ColumnDefinitions.Add(new ColumnDefinition());
@@ -2076,7 +2084,7 @@ namespace StarMaster {
             bom = b.Length >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF;
             int o = bom ? 3 : 0; return new UTF8Encoding(false).GetString(b, o, b.Length - o);
         }
-        void SetOvrStatus(string t, Brush fg) { if (ovrStatus != null) { ovrStatus.Text = t; ovrStatus.Foreground = fg; ovrStatus.ToolTip = t; } }
+        void SetOvrStatus(string t, Brush fg) { if (ovrStatus != null) { Ui.Say(ovrStatus, t); ovrStatus.Foreground = fg; ovrStatus.ToolTip = t; } }
 
         void RefreshOverrides() {
             if (ovrPager == null) return;
@@ -2094,7 +2102,7 @@ namespace StarMaster {
             LocOverride oo = o;
             Border row = new Border { Margin = new Thickness(0, 0, 0, 5), Padding = new Thickness(11, 5, 9, 5), CornerRadius = new CornerRadius(11), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
             DockPanel d = new DockPanel();
-            Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove - puts the original name back", Child = new TextBlock { Text = "✕", Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
+            Border del = new Border { Width = 22, Height = 22, CornerRadius = new CornerRadius(6), Cursor = Cursors.Hand, Background = Ui.Card2, VerticalAlignment = VerticalAlignment.Center, ToolTip = "Remove - puts the original name back", Child = new TextBlock { Text = "\uE711", FontFamily = Ui.Icons, Foreground = Ui.Dim, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center } };
             Ui.Keyboard(del);
             del.MouseLeftButtonUp += delegate { RemoveOverride(oo); };
             DockPanel.SetDock(del, Dock.Right); d.Children.Add(del);
@@ -2137,7 +2145,7 @@ namespace StarMaster {
                     int n; string outText = LocOverrides.Apply(text, all, out n);
                     if (n > 0) File.WriteAllText(p, outText, new UTF8Encoding(bom));
                     wrote = true;   // the file now holds every Name
-                    res = n > 0 ? "✓ applied to " + ch + " - restart Star Citizen to see it" : (work.Count > 0 ? "✓ all applied (" + ch + ")" : "✓ original restored (" + ch + ")");
+                    res = n > 0 ? "\uE73E applied to " + ch + " - restart Star Citizen to see it" : (work.Count > 0 ? "\uE73E all applied (" + ch + ")" : "\uE73E original restored (" + ch + ")");
                     if (missing > 0) { res = missing + " name(s) not found in " + ch; fg = Ui.Warn; }
                 } catch (Exception ex) { res = "couldn't write global.ini: " + ex.Message; fg = Ui.DangerFg; }
                 Dispatcher.BeginInvoke(new Action(delegate {
@@ -2283,9 +2291,9 @@ namespace StarMaster {
                     if (info == null) { ssLatest.Text = "(offline)"; SetSsBadge("offline", Ui.Dim, Ui.Faint, false); return; }
                     SetBuildText(ssLatest, info.Build);
                     bool cur = ssInstalledBuild.Length > 0 && ssInstalledBuild == info.Build;
-                    if (ssInstalledBuild.Length == 0) { ssUpdateLbl.Text = "↓ Install"; SetSsBadge("Not installed", Ui.Ink, Ui.Ink, true); }
-                    else if (cur) { ssUpdateLbl.Text = "✓ Re-install"; SetSsBadge("Up to date", Ui.Good, Ui.Good, false); }
-                    else { ssUpdateLbl.Text = "↓ Update"; SetSsBadge("Update available", Ui.Ink, Ui.Ink, true); }
+                    if (ssInstalledBuild.Length == 0) { Ui.Say(ssUpdateLbl, "\uE896 Install"); SetSsBadge("Not installed", Ui.Ink, Ui.Ink, true); }
+                    else if (cur) { Ui.Say(ssUpdateLbl, "\uE73E Re-install"); SetSsBadge("Up to date", Ui.Good, Ui.Good, false); }
+                    else { Ui.Say(ssUpdateLbl, "\uE896 Update"); SetSsBadge("Update available", Ui.Ink, Ui.Ink, true); }
                 }));
             });
         }
@@ -2313,7 +2321,7 @@ namespace StarMaster {
                 System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                     string msg; bool ok = StarStrings.Install(zip, channelRoot, out msg);
                     Dispatcher.BeginInvoke(new Action(delegate {
-                        if (ok) { ssInstalledBuild = build; SetBuildText(ssInstalled, build); SetSsBadge("Installed - restart SC", Ui.Good, Ui.Good, false); ssUpdateLbl.Text = "✓ Re-install"; SaveConfig(); if (overrides.Count > 0) RunOverrides(null); }   // the install just overwrote global.ini - put the user's renames back on top
+                        if (ok) { ssInstalledBuild = build; SetBuildText(ssInstalled, build); SetSsBadge("Installed - restart SC", Ui.Good, Ui.Good, false); Ui.Say(ssUpdateLbl, "\uE73E Re-install"); SaveConfig(); if (overrides.Count > 0) RunOverrides(null); }   // the install just overwrote global.ini - put the user's renames back on top
                         else { SetSsBadge("failed: " + msg, Ui.DangerFg, Ui.Crit, false); }
                     }));
                 });
@@ -2321,12 +2329,12 @@ namespace StarMaster {
         }
 
         // ---------- self-update ----------
-        void SetUpdBtn(string text, Brush fg) { if (updBtnLbl != null) { updBtnLbl.Text = text; updBtnLbl.Foreground = fg; } }
+        void SetUpdBtn(string text, Brush fg) { if (updBtnLbl != null) { Ui.Say(updBtnLbl, text); updBtnLbl.Foreground = fg; } }
         // after a successful "up to date" check, revert the label to the default prompt after 30 s
         void RevertUpdBtnAfter(int seconds) {
             if (updRevertTimer != null) updRevertTimer.Stop();
             updRevertTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(seconds) };
-            updRevertTimer.Tick += delegate { updRevertTimer.Stop(); SetUpdBtn("↻  Check for updates", Ui.Text); };
+            updRevertTimer.Tick += delegate { updRevertTimer.Stop(); SetUpdBtn("\uE72C  Check for updates", Ui.Text); };
             updRevertTimer.Start();
         }
         void CheckUpdate(bool auto) {
@@ -2334,14 +2342,14 @@ namespace StarMaster {
             double since = (DateTime.Now - lastUpdateCheck).TotalMinutes; if (auto && since >= 0 && since < 5) return;   // below 0: the PC's clock was ahead then, so that check doesn't count
             if (updating) return;
             if (updRevertTimer != null) updRevertTimer.Stop();
-            SetUpdBtn("↻  Checking...", Ui.Dim);
+            SetUpdBtn("\uE72C  Checking...", Ui.Dim);
             System.Threading.ThreadPool.QueueUserWorkItem(delegate {
                 Updater.Info info = Updater.CheckLatest();
                 lastUpdateCheck = DateTime.Now;
                 Dispatcher.BeginInvoke(new Action(delegate {
-                    if (info == null) SetUpdBtn("⚠  " + (Updater.LastError.Length > 0 ? Updater.LastError : "Check failed"), Ui.DangerFg);
+                    if (info == null) SetUpdBtn("\uE7BA  " + (Updater.LastError.Length > 0 ? Updater.LastError : "Check failed"), Ui.DangerFg);
                     else if (WholeVersion.Compare(info.Version, CurrentVer) > 0) StartAutoUpdate(info);
-                    else { SetUpdBtn("✓  Up to date", Ui.Good); RevertUpdBtnAfter(30); }
+                    else { SetUpdBtn("\uE73E  Up to date", Ui.Good); RevertUpdBtnAfter(30); }
                     SaveConfig();   // persist lastUpdateCheck so rapid relaunches stay throttled too
                 }));
             });
@@ -2358,7 +2366,7 @@ namespace StarMaster {
                 // install would replace the INSTALLED copy and leave THIS exe stale, re-triggering every
                 // launch. Point the header and the Check button at the Releases page instead.
                 portableUpdate = info;
-                SetUpdBtn("↑  " + info.Tag + " available - open Releases", Ui.Accent);
+                SetUpdBtn("\uE74A  " + info.Tag + " available - open Releases", Ui.Accent);
                 ShowUpdateStatus(info.Tag + " available - open Releases"); updateNotice.Cursor = Cursors.Hand;
                 return;
             }
@@ -2391,7 +2399,7 @@ namespace StarMaster {
         void ShowUpdateStatus(string text) {
             if (updateNotice == null || updateNoticeText == null) return;
             updateNoticeText.Text = text; updateNoticeText.ToolTip = text;
-            if (portableUpdate == null) SetUpdBtn("↻  Check for updates", Ui.Text);   // the check itself is done
+            if (portableUpdate == null) SetUpdBtn("\uE72C  Check for updates", Ui.Text);   // the check itself is done
             updateNotice.Visibility = Visibility.Visible;
         }
         static string DataDir() { return Seam.Headless ? Seam.Dir : AppDomain.CurrentDomain.BaseDirectory; }
@@ -2421,7 +2429,8 @@ namespace StarMaster {
     // ===== shared widgets (static on MainWindow for AddKeyDialog reuse) =====
     public partial class MainWindow {
         public static Border Btn(string text, Brush bg, Brush fg, bool bold, Action onClick) {
-            TextBlock tb = new TextBlock { Text = text, Foreground = fg, FontSize = Ui.FsBody, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
+            TextBlock tb = new TextBlock { Foreground = fg, FontSize = Ui.FsBody, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal, HorizontalAlignment = HorizontalAlignment.Center };
+            Ui.Say(tb, text);
             Border b = new Border { Background = bg, CornerRadius = new CornerRadius(10), Padding = new Thickness(13, 10, 13, 10), Cursor = Cursors.Hand, Child = tb, HorizontalAlignment = HorizontalAlignment.Stretch };
             if (bg == Ui.Card2) { b.BorderBrush = Ui.Line2; b.BorderThickness = new Thickness(1); }
             Ui.Keyboard(b);
@@ -2631,7 +2640,7 @@ namespace StarMaster {
         public Dropdown(string[] items, string initial, double minW) {
             Background = Ui.Bg; BorderBrush = Ui.Line2; BorderThickness = new Thickness(1); CornerRadius = new CornerRadius(8); Padding = new Thickness(11, 7, 9, 7); Cursor = Cursors.Hand; MinWidth = minW; VerticalAlignment = VerticalAlignment.Center;
             DockPanel dp = new DockPanel();
-            TextBlock arr = new TextBlock { Text = " ▾", Foreground = Ui.Dim, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
+            TextBlock arr = new TextBlock { Text = "\uE70D", FontFamily = Ui.Icons, Margin = new Thickness(6, 0, 0, 0), Foreground = Ui.Dim, FontSize = 10, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); dp.Children.Add(arr);
             label = new TextBlock { Foreground = Ui.Text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center }; dp.Children.Add(label);
             Child = dp;
             list = new StackPanel();

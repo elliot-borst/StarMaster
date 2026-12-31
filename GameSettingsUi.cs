@@ -677,7 +677,7 @@ namespace StarMaster {
             try { if (Seam.Headless) Seam.TelemetryEnv = on; else Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
             TelRefresh();
             if (err != null) { telStatus.Foreground = Ui.DangerFg; telStatus.Text = "Couldn't change everything - " + err; }
-            else telStatus.Text = "✓ Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.";
+            else Ui.Say(telStatus, "\uE73E Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.");
             if (fromHeader) ShowAlert("Game telemetry " + (on ? "on" : "off"), err != null ? "Couldn't change everything - " + err
                 : "Done for " + n + (n == 1 ? " channel" : " channels") + ". Fully quit the RSI Launcher (from the tray too) and start it again so the game picks it up.");
         }
@@ -782,7 +782,7 @@ namespace StarMaster {
                 foreach (string[] p in MfdPlaces()) { places++; int n = Keybinds.Missing(File.ReadAllText(p[1]), Keybinds.MfdBinds).Count; if (n > 0) gone += (gone.Length > 0 ? ", " : "") + n + " in " + (p[0] ?? "your profile"); }
             } catch (Exception ex) { mfdState.Visibility = mfdAdd.Visibility = Visibility.Collapsed; KbSay(mfdSaid, "Can't read the keybinds: " + ex.Message, Ui.Warn); return; }
             mfdAdd.Visibility = gone.Length > 0 ? Visibility.Visible : Visibility.Collapsed; mfdState.Visibility = gone.Length > 0 || places == 0 ? Visibility.Collapsed : Visibility.Visible;
-            mfdState.Text = "\u2713 All set";
+            mfdState.Text = "\uE73E All set";
             KbSay(mfdSaid, places == 0 ? "No keybinds file yet - start the game once." : gone.Length > 0 ? "Missing: " + gone + "." : "", gone.Length > 0 && screenOn ? Ui.Warn : Ui.Faint);
         }
         void MfdAdd() {
@@ -792,7 +792,7 @@ namespace StarMaster {
             MfdRefresh();
             if (why != null) KbSay(mfdSaid, "Couldn't add them all: " + why, Ui.DangerFg);
             else if (left > 0) KbSay(mfdSaid, left + (left == 1 ? " is" : " are") + " still missing: you use " + (left == 1 ? "that key" : "those keys") + " for something else. Give " + (left == 1 ? "it another key" : "them other keys") + " in the editor.", Ui.Warn);
-            else KbSay(mfdSaid, "\u2713 Added. Your old binds are backed up.", Ui.Good);
+            else KbSay(mfdSaid, "\uE73E Added. Your old binds are backed up.", Ui.Good);
         }
         // channel null = the profile. Returns what went wrong; the old file is backed up first
         string MfdPut(string channel, string path, out int left) {
@@ -856,7 +856,7 @@ namespace StarMaster {
                 File.WriteAllText(p, Keybinds.SetKb(text, Keybinds.VisorMap, Keybinds.VisorAction, key), new UTF8Encoding(bom)); BindLog.Note(gsChannel.Value, BindLog.ByStarMaster);
                 }
                 KbRefresh();
-                KbSay(kbStatus, (key != null ? "\u2713 Set to " + Keybinds.Label(key) : "\u2713 Key removed") + " in " + gsChannel.Value, Ui.Good);
+                KbSay(kbStatus, (key != null ? "\uE73E Set to " + Keybinds.Label(key) : "\uE73E Key removed") + " in " + gsChannel.Value, Ui.Good);
             } catch (Exception ex) { KbRefresh(); KbSay(kbStatus, "Couldn't save: " + ex.Message, Ui.DangerFg); }
         }
 
@@ -1227,7 +1227,7 @@ namespace StarMaster {
                 int count = keys.Count + (rend != null && failed == null ? 1 : 0); string saved = "Saved " + count + (count == 1 ? " setting" : " settings") + " to " + chan;
                 if (failed != null) { gsCur[Renderer.Key] = rend; GsRender(); gsToast.Foreground = Ui.DangerFg; gsToast.Text = saved + ", but not the renderer: " + failed; return; }
                 gsToast.Foreground = Ui.Good;
-                gsToast.Text = "✓ " + saved + ". " + (bak != null && rbak != null ? "Backups: " + Path.GetFileName(bak) + ", " + Path.GetFileName(rbak) : "Backup: " + Path.GetFileName(bak ?? rbak));
+                Ui.Say(gsToast, "\uE73E " + saved + ". " + (bak != null && rbak != null ? "Backups: " + Path.GetFileName(bak) + ", " + Path.GetFileName(rbak) : "Backup: " + Path.GetFileName(bak ?? rbak)));
             } catch (Exception ex) {
                 gsToast.Foreground = Ui.DangerFg; gsToast.Text = "Couldn't save: " + ex.Message;
             }

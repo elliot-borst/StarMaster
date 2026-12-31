@@ -996,6 +996,27 @@ namespace StarMaster {
         static string Round(Rect r) { return (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; }
         static void Whole(World w, string what, double width, double height) { foreach (string s in CutOff(Lay(w, what, width, height))) Check(what + " at " + width + " x " + height + ": " + s, false); passed++; }
         static readonly double[][] Sizes = { new double[] { 1580, 1000 }, new double[] { 1340, 940 }, new double[] { 1920, 1032 } };
+        static void TestPager() {   // #219: long lists show as many rows as fit, then Newer and Older - no scrolling inside a card
+            Pager pg = new Pager(); List<UIElement> all = new List<UIElement>();
+            for (int i = 0; i < 25; i++) all.Add(new Border { Height = 30, Child = new TextBlock { Text = "row " + i } });
+            pg.Set(all); Size sz = new Size(300, 200); pg.Measure(sz); pg.Arrange(new Rect(sz)); pg.UpdateLayout(); Pump();
+            int first = pg.Shown.Count; Check("pager: only what fits", first > 0 && first <= 6); Check("pager: Older on the first page", pg.HasOlder && !pg.HasNewer);
+            List<List<UIElement>> pages = new List<List<UIElement>> { pg.Shown };
+            for (int guard = 0; pg.HasOlder && guard < 30; guard++) { pg.Go(1); pg.UpdateLayout(); pages.Add(pg.Shown); }
+            List<UIElement> seen = pages.SelectMany(x => x).ToList();
+            Check("pager: every row once, in order", seen.SequenceEqual(all)); Check("pager: Newer on the last page", pages.Count > 1 && pg.HasNewer && !pg.HasOlder);
+            pg.Go(-1); Check("pager: Newer goes back a page", pg.Shown.SequenceEqual(pages[pages.Count - 2]));
+            pg.Set(all.GetRange(0, 3)); pg.UpdateLayout(); Eq("pager: a short list shows all", pg.Shown.Count, 3); Check("pager: and no buttons", !pg.HasOlder && !pg.HasNewer);
+            using (World w = new World().Open()) {   // the name overrides on the StarStrings card page too
+                List<LocOverride> ov = F<List<LocOverride>>(w.W, "overrides");
+                for (int i = 0; i < 40; i++) ov.Add(new LocOverride { Group = "Ships", Key = "vehicle_Name" + i, Original = "Ship " + i.ToString("00"), Name = "S" + i });
+                Call(w.W, "RefreshOverrides"); Lay(w, "40 overrides", 1580, 1000); Pump();
+                Pager op = F<Pager>(w.W, "ovrPager"); Eq("pager: all overrides are in it", op.Count, 40); Check("pager: the card shows a page of them", op.Shown.Count > 0 && op.Shown.Count < 40 && op.HasOlder);
+                op.Go(1); ov.RemoveAt(39); Call(w.W, "RefreshOverrides"); Pump();
+                Check("pager: removing one keeps the page", op.HasNewer);
+                ov.Clear(); Call(w.W, "RefreshOverrides");
+            }
+        }
         static void TestHighContrast() {   // #219: Windows' high contrast colours replace the theme, the chosen theme is kept
             using (World w = new World("theme=Dusk\r\n").Open()) {
                 Eq("high contrast: off, the theme", Ui.Text.Color, Ui.C(Ui.FindTheme("Dusk").Text));

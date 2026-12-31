@@ -11,6 +11,8 @@ Add here only what is special to this project; everything else lives in DesignMa
   picker (Orchid, Ultraviolet, Hot Magenta, Rose Steel, Dusk, Quantum Amber, Polaris, Aurora) instead of the guide's
   single palette. Every theme must still meet the guide's contrast rules: its faint text is at least 4.5:1 on the
   background and on every card colour. Design sweeps keep the themes and apply their rules to each of them.
+- **No light look** (owner decision 2026-12-31, StarMaster #219). StarMaster has no light theme, and none is added next
+  to the eight dark ones. Under Windows high contrast, Windows' own colours replace the theme.
 - **The second screen is a fitted cockpit display, not a scrolling page** (`web/second-screen.html`). It fills the
   screen with cards and never scrolls, so the guide's page rules (header and menu, columns, page edges, widths) don't
   apply: its screen picker is the menu. Its own minimum text size (`--minfs`) is 12 on the all-in-one screen and 13 on

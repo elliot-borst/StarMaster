@@ -1993,8 +1993,7 @@ namespace StarMaster {
             ovrStatus = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(12, 0, 0, 0) };
             DockPanel.SetDock(ovrStatus, Dock.Right); oh.Children.Add(ovrStatus);
             Grid.SetRow(ohb, 1); g.Children.Add(ohb);
-            ovrPanel = new StackPanel();
-            ScrollViewer sv = DarkScroll(ovrPanel); Grid.SetRow(sv, 2); g.Children.Add(sv);
+            ovrPager = new Pager(); Grid.SetRow(ovrPager, 2); g.Children.Add(ovrPager);
             Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
             Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { ShowOverrideGroups(); };
@@ -2021,7 +2020,7 @@ namespace StarMaster {
 
         // ---------- name overrides (v77): user renames layered on top of StarStrings' global.ini ----------
         List<LocOverride> overrides = new List<LocOverride>();
-        StackPanel ovrPanel; TextBlock ovrStatus, ovrCount; bool ovrBusy = false;
+        Pager ovrPager; TextBlock ovrStatus, ovrCount; bool ovrBusy = false;
 
         string LocPath() {
             try { return Path.Combine(scRoot.Text.Trim(), ssChannel.Value, "data", "Localization", "english", "global.ini"); } catch { return null; }
@@ -2035,16 +2034,16 @@ namespace StarMaster {
         void SetOvrStatus(string t, Brush fg) { if (ovrStatus != null) { ovrStatus.Text = t; ovrStatus.Foreground = fg; ovrStatus.ToolTip = t; } }
 
         void RefreshOverrides() {
-            if (ovrPanel == null) return;
-            ovrPanel.Children.Clear();
+            if (ovrPager == null) return;
             ovrCount.Text = overrides.Count > 0 ? "· " + overrides.Count : "";
             if (overrides.Count == 0) {
-                ovrPanel.Children.Add(new TextBlock { Text = "None yet - e.g. shorten long ship names.", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(2, 0, 2, 4), ToolTip = "Your renames are layered on top of StarStrings and re-applied automatically after every StarStrings update." });
+                ovrPager.Set(new UIElement[] { new TextBlock { Text = "None yet - e.g. shorten long ship names.", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(2, 0, 2, 4), ToolTip = "Your renames are layered on top of StarStrings and re-applied automatically after every StarStrings update." } });
                 return;
             }
             List<LocOverride> sorted = new List<LocOverride>(overrides);
             sorted.Sort(delegate (LocOverride a, LocOverride b) { return string.Compare(a.Original, b.Original, StringComparison.OrdinalIgnoreCase); });
-            foreach (LocOverride o in sorted) ovrPanel.Children.Add(OverrideRow(o));
+            List<UIElement> rows = new List<UIElement>(); foreach (LocOverride o in sorted) rows.Add(OverrideRow(o));
+            ovrPager.Set(rows, true);
         }
         UIElement OverrideRow(LocOverride o) {
             LocOverride oo = o;
@@ -2110,25 +2109,6 @@ namespace StarMaster {
             });
         }
 
-        // a thin dark scrollbar (WPF's default is a light-grey Win32-looking bar)
-        static Style darkScrollStyle;
-        ScrollViewer DarkScroll(UIElement content) {
-            ScrollViewer sv = new ScrollViewer { Content = content, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Focusable = false };
-            if (darkScrollStyle == null) {
-                try {
-                    darkScrollStyle = (Style)System.Windows.Markup.XamlReader.Parse(
-                        "<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ScrollBar'>" +
-                        "<Setter Property='Width' Value='8'/><Setter Property='MinWidth' Value='8'/><Setter Property='Margin' Value='6,0,0,0'/>" +
-                        "<Setter Property='Template'><Setter.Value><ControlTemplate TargetType='ScrollBar'>" +
-                        "<Track x:Name='PART_Track' IsDirectionReversed='True'><Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType='Thumb'>" +
-                        "<Border Background='{DynamicResource SmThumb}' CornerRadius='4'/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb></Track>" +
-                        "</ControlTemplate></Setter.Value></Setter></Style>");
-                } catch { }
-            }
-            if (darkScrollStyle != null) sv.Resources.Add(typeof(ScrollBar), darkScrollStyle);
-            sv.Resources["SmThumb"] = Ui.Line2;   // themed thumb (v91)
-            return sv;
-        }
 
         // step 1: pick a group (only Ships today; more groups slot into LocOverrides.Groups)
         void ShowOverrideGroups() {
@@ -2180,7 +2160,6 @@ namespace StarMaster {
             DockPanel.SetDock(count, Dock.Right); sh.Children.Add(count);
             sh.Children.Add(new TextBlock { Text = "Search  (name or part of a name)", Foreground = Ui.Dim, FontSize = Ui.FsNote });
             s.Children.Add(sh); s.Children.Add(search);
-            StackPanel list = new StackPanel();
             List<KeyValuePair<Border, string>> rows = new List<KeyValuePair<Border, string>>();
             foreach (LocEntry e in items) {
                 LocEntry ee = e; LocOverride ex = FindOverride(e.Key);
@@ -2194,21 +2173,20 @@ namespace StarMaster {
                 d.Children.Add(t); r.Child = d;
                 Ui.RowHoverPress(r);
                 r.MouseLeftButtonUp += delegate { ShowRenameForm(group, ee.Key, original, FindOverride(ee.Key)); };
-                list.Children.Add(r);
                 rows.Add(new KeyValuePair<Border, string>(r, (original + " " + e.Key).ToLowerInvariant()));
             }
             Border box = new Border { Margin = new Thickness(0, 10, 0, 0), Padding = new Thickness(4), CornerRadius = new CornerRadius(10), Background = Ui.Inset, BorderBrush = Ui.Line, BorderThickness = new Thickness(1) };
-            ScrollViewer sv = DarkScroll(list); sv.Height = Math.Max(240, Math.Min(460, ActualHeight - 330));
-            box.Child = sv; s.Children.Add(box);
+            Pager pg = new Pager { RowsHeight = Math.Max(240, Math.Min(460, ActualHeight - 330)) - 40, Uid = "rename-list" };
+            box.Child = pg; s.Children.Add(box);
             Action filter = delegate {
                 string[] toks = search.Text.Trim().ToLowerInvariant().Split(new char[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-                int shown = 0;
+                int shown = 0; List<UIElement> list = new List<UIElement>();
                 foreach (KeyValuePair<Border, string> kv in rows) {
                     bool ok = true; foreach (string tk in toks) if (kv.Value.IndexOf(tk, StringComparison.Ordinal) < 0) { ok = false; break; }
-                    kv.Key.Visibility = ok ? Visibility.Visible : Visibility.Collapsed; if (ok) shown++;
+                    if (ok) { shown++; list.Add(kv.Key); }
                 }
+                pg.Set(list);
                 count.Text = shown == rows.Count ? rows.Count + " " + group.ToLowerInvariant() : shown + " of " + rows.Count;
-                sv.ScrollToTop();
             };
             search.TextChanged += delegate { filter(); };
             filter();
@@ -2828,6 +2806,61 @@ namespace StarMaster {
 
     // #219: the tray menu as the design guide draws menus: the raised colour, the strong line, radius 8, the hover colour on the item
     // under the mouse, in the current theme. Windows adds the drop shadow (DropShadowEnabled).
+    // #219: the design guide's long list - as many rows as fit, then "Newer" and "Older" (no scrolling inside a card)
+    sealed class Pager : Grid {
+        readonly Border host = new Border { ClipToBounds = true };
+        readonly StackPanel rows = new StackPanel();
+        readonly DockPanel bar = new DockPanel { Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
+        readonly Border newer, older; readonly TextBlock where = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsNote, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        List<UIElement> items = new List<UIElement>();
+        readonly List<int> starts = new List<int> { 0 };   // the first row of each page seen so far
+        int page, next; double lastH = -1; bool laidOut;
+        public Pager() {
+            RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            host.Child = rows; Children.Add(host);
+            newer = MainWindow.Btn("Newer", Ui.Card2, Ui.Text, false, delegate { Go(-1); }); older = MainWindow.Btn("Older", Ui.Card2, Ui.Text, false, delegate { Go(1); });
+            foreach (Border b in new[] { newer, older }) { b.Padding = new Thickness(14, 5, 14, 5); b.Uid = "pager-" + ((TextBlock)b.Child).Text.ToLowerInvariant(); }
+            DockPanel.SetDock(newer, Dock.Left); DockPanel.SetDock(older, Dock.Right);
+            bar.Children.Add(newer); bar.Children.Add(older); bar.Children.Add(where);
+            Grid.SetRow(bar, 1); Children.Add(bar);
+            host.SizeChanged += delegate { laidOut = true; if (Math.Abs(host.ActualHeight - lastH) > 0.5) Fill(); };
+            host.MouseWheel += delegate (object o, MouseWheelEventArgs e) { Go(e.Delta < 0 ? 1 : -1); e.Handled = true; };
+        }
+        // a fixed height for the rows, where the list sits in something that doesn't give it one (a dialog)
+        public double RowsHeight { set { host.Height = value; } }
+        // keepPage: the same list again after a change (a row removed or edited) stays on the page the user is on
+        public void Set(IEnumerable<UIElement> list, bool keepPage = false) {
+            items = new List<UIElement>(list);
+            if (!keepPage) { starts.Clear(); starts.Add(0); page = 0; }
+            while (page > 0 && starts[page] >= items.Count) page--;
+            Fill();
+        }
+        public int Count { get { return items.Count; } }
+        public List<UIElement> Shown { get { List<UIElement> l = new List<UIElement>(); foreach (UIElement e in rows.Children) l.Add(e); return l; } }
+        public bool HasNewer { get { return page > 0; } }
+        public bool HasOlder { get { return next < items.Count; } }
+        public void Go(int d) {
+            if (d > 0 && !HasOlder || d < 0 && !HasNewer) return;
+            bool hadFocus = newer.IsKeyboardFocused || older.IsKeyboardFocused;
+            page += d; if (page >= starts.Count) starts.Add(next); Fill();
+            if (hadFocus) { Border b = d > 0 ? (HasOlder ? older : newer) : (HasNewer ? newer : older); if (b.Visibility == Visibility.Visible) b.Focus(); }   // keyboard users keep their place
+        }
+        void Fill() {
+            rows.Children.Clear(); double h = host.ActualHeight, w = host.ActualWidth > 0 ? host.ActualWidth : double.PositiveInfinity; lastH = h;
+            int i = starts[page]; double used = 0;
+            for (; i < items.Count; i++) {
+                UIElement e = items[i]; rows.Children.Add(e); e.Measure(new Size(w, double.PositiveInfinity));
+                if (laidOut && used + e.DesiredSize.Height > h && rows.Children.Count > 1) { rows.Children.Remove(e); break; }
+                used += e.DesiredSize.Height;
+                if (!laidOut && rows.Children.Count >= 10) { i++; break; }   // not laid out yet: a first guess, refilled once it is
+            }
+            next = i; starts.RemoveRange(page + 1, starts.Count - page - 1);
+            newer.Visibility = HasNewer ? Visibility.Visible : Visibility.Hidden; older.Visibility = HasOlder ? Visibility.Visible : Visibility.Hidden;
+            where.Text = items.Count == 0 ? "" : (starts[page] + 1) + "\u2013" + next + " of " + items.Count;
+            bar.Visibility = HasNewer || HasOlder ? Visibility.Visible : Visibility.Collapsed;
+        }
+    }
     sealed class TrayRenderer : System.Windows.Forms.ToolStripProfessionalRenderer {
         internal static System.Drawing.Color C(Brush b) { Color c = ((SolidColorBrush)b).Color; return System.Drawing.Color.FromArgb(c.R, c.G, c.B); }
         static System.Drawing.Drawing2D.GraphicsPath Path(System.Drawing.RectangleF r, float rad) {

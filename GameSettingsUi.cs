@@ -291,7 +291,7 @@ namespace StarMaster {
                 btn.Padding = new Thickness(14, 8, 14, 8); btn.MinWidth = 140; btn.Margin = new Thickness(14, 0, 0, 0); btn.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(btn, Dock.Right);
                 DockPanel d = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; d.Children.Add(btn); d.Children.Add(left); return d;
             };
-            Border file = Btn("Add to Claude", Ui.AccentGrad(), Ui.Ink, true, delegate {
+            Border file = Btn("Add to Claude", Ui.Card2, Ui.Text, false, delegate {   // #219: one gradient button per card (Open the editor)
                 if (!File.Exists(ext)) { say("StarMaster.mcpb is missing from " + dir + ". Install StarMaster again.", false); return; }
                 try {
                     string app = ClaudeLink.DesktopExe();

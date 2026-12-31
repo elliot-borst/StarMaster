@@ -923,13 +923,13 @@ namespace StarMaster {
         // ---------- one setting row ----------
         UIElement SettingRow(GsSetting s) {
             Grid g = new Grid { MinHeight = 40, Margin = new Thickness(0, 0, 0, 4) };
-            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(200) }); g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(172) }); g.ColumnDefinitions.Add(new ColumnDefinition());
             if (s.OnlyIfKey != null)   // e.g. the DLSS model only exists while DLSS is the technique (the game hides it too)
                 gsRefresh.Add(delegate { g.Visibility = Cur(s.OnlyIfKey) == s.OnlyIfValue ? Visibility.Visible : Visibility.Collapsed; });
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = Ui.FsDetail };
             lbl.Children.Add(name);
-            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key, Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono }; lbl.Children.Add(under);
+            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key.Replace("_", "_\u200B"), Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };   // #219: a long key breaks after its _ lbl.Children.Add(under);
             if (s.Key == Renderer.Key) gsRefresh.Add(delegate {   // no file yet for this version of the game: nothing to change
                 bool has = gsRendPath != null; g.IsEnabled = has; g.Opacity = has ? 1 : 0.4; under.Text = has ? s.Key : "Start " + gsChannel.Value + " once to set this";
             });

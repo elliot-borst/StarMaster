@@ -888,7 +888,7 @@ namespace StarMaster {
         UIElement PresetRow() {
             Grid g = new Grid { Margin = new Thickness(0, 0, 0, 18) };
             g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(150) }); g.ColumnDefinitions.Add(new ColumnDefinition());
-            g.Children.Add(new TextBlock { Text = "Preset", Foreground = Ui.Text, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+            g.Children.Add(new TextBlock { Text = "Preset", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal }; Grid.SetColumn(r, 1);
             List<Border> opts = new List<Border>();
             string[] names = { "Low", "Medium", "High", "Very High", "Ultra", "Custom" };
@@ -929,9 +929,9 @@ namespace StarMaster {
             StackPanel lbl = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             TextBlock name = new TextBlock { Text = s.Label, Foreground = Ui.Dim, FontSize = Ui.FsDetail };
             lbl.Children.Add(name);
-            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key.Replace("_", "_\u200B"), Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap };   // #219: a long key breaks after its _ lbl.Children.Add(under);
+            TextBlock under = new TextBlock { Text = s.Kind == GsKind.Resolution ? "Width × Height" : s.Key.Replace("_", "_\u200B"), Foreground = Ui.Faint, FontSize = Ui.FsNote, FontFamily = Ui.Mono, TextWrapping = TextWrapping.Wrap }; lbl.Children.Add(under);   // #219: a long key breaks after its _
             if (s.Key == Renderer.Key) gsRefresh.Add(delegate {   // no file yet for this version of the game: nothing to change
-                bool has = gsRendPath != null; g.IsEnabled = has; g.Opacity = has ? 1 : 0.4; under.Text = has ? s.Key : "Start " + gsChannel.Value + " once to set this";
+                bool has = gsRendPath != null; g.IsEnabled = has; g.Opacity = has ? 1 : 0.4; under.Text = has ? s.Key.Replace("_", "_\u200B") : "Start " + gsChannel.Value + " once to set this";
             });
             gsLabels[s.Key] = name;
             g.Children.Add(lbl);

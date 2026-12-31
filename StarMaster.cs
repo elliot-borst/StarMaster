@@ -952,7 +952,7 @@ namespace StarMaster {
             return bar;
         }
         Border CaptionBtn(string glyph, bool close, Action click) {
-            TextBlock g = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = Ui.FsNote, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            TextBlock g = new TextBlock { Text = glyph, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10, Foreground = Ui.Dim, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             Border b = new Border { Width = 46, Height = TitleBarH, Background = Brushes.Transparent, Child = g };
             System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(b, true);   // clickable inside the caption area
             Brush hover = close ? Ui.B("#c42b1c") : Ui.Hover, pressed = close ? Ui.B("#a32416") : Ui.Pressed;   // #222: the guide's hover and pressed; Close is solid red
@@ -1424,7 +1424,7 @@ namespace StarMaster {
                 StatTile st = new StatTile();
                 StackPanel inner = new StackPanel();
                 DockPanel top = new DockPanel();
-                st.Val = new TextBlock { Text = "—", Foreground = Ui.Text, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
+                st.Val = new TextBlock { Text = "—", Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold, FontFamily = Ui.Mono };
                 DockPanel.SetDock(st.Val, Dock.Right); top.Children.Add(st.Val);
                 top.Children.Add(new TextBlock { Text = StatNames[i], Foreground = Ui.Dim, FontSize = Ui.FsNote, VerticalAlignment = VerticalAlignment.Center });
                 inner.Children.Add(top);
@@ -1711,7 +1711,7 @@ namespace StarMaster {
             StackPanel body; DockPanel head; Border card = CardShell(out body, out head, "♥", "Macros", "timed keys · auto run");
             StackPanel kaBadge = StatusBadge(out statusDot, out statusText, "Stopped", Ui.Dim); statusDot.Background = Ui.Faint; kaBadge.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(kaBadge, Dock.Right); head.Children.Add(kaBadge);
             cmdPanel = new StackPanel(); body.Children.Add(cmdPanel); RefreshCommands();
-            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = Ui.FsDetail, HorizontalAlignment = HorizontalAlignment.Center } };
+            Border add = new Border { Margin = new Thickness(0, 2, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Child = new TextBlock { Text = "+  Add timed key", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
             Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { AddKey(); }; body.Children.Add(add);
             body.Children.Add(AutoRunRow());
@@ -1955,7 +1955,7 @@ namespace StarMaster {
             Grid.SetRow(ohb, 1); g.Children.Add(ohb);
             ovrPanel = new StackPanel();
             ScrollViewer sv = DarkScroll(ovrPanel); Grid.SetRow(sv, 2); g.Children.Add(sv);
-            Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = Ui.FsDetail, HorizontalAlignment = HorizontalAlignment.Center } };
+            Border add = new Border { Margin = new Thickness(0, 6, 0, 0), Padding = new Thickness(10), CornerRadius = new CornerRadius(11), BorderBrush = Ui.Line2, BorderThickness = new Thickness(1), Cursor = Cursors.Hand, Background = Brushes.Transparent, Child = new TextBlock { Text = "+  Add override", Foreground = Ui.Dim, FontSize = Ui.FsBody, HorizontalAlignment = HorizontalAlignment.Center } };
             Ui.Keyboard(add);
             add.MouseLeftButtonUp += delegate { ShowOverrideGroups(); };
             Grid.SetRow(add, 3); g.Children.Add(add);
@@ -2100,7 +2100,7 @@ namespace StarMaster {
                 DockPanel d = new DockPanel();
                 TextBlock arr = new TextBlock { Text = "›", Foreground = Ui.Accent, FontSize = 15.5, VerticalAlignment = VerticalAlignment.Center }; DockPanel.SetDock(arr, Dock.Right); d.Children.Add(arr);
                 StackPanel t = new StackPanel();
-                t.Children.Add(new TextBlock { Text = gg, Foreground = Ui.Text, FontSize = Ui.FsNote, FontWeight = FontWeights.SemiBold });
+                t.Children.Add(new TextBlock { Text = gg, Foreground = Ui.Text, FontSize = Ui.FsDetail, FontWeight = FontWeights.SemiBold });
                 t.Children.Add(new TextBlock { Text = gg == "Ships" ? "Ship and vehicle names (fleet manager, hangars, HUD)" : "", Foreground = Ui.Faint, FontSize = Ui.FsNote });
                 d.Children.Add(t); b.Child = d;
                 b.MouseEnter += delegate { b.BorderBrush = Ui.Accent; }; b.MouseLeave += delegate { b.BorderBrush = Ui.Line2; };

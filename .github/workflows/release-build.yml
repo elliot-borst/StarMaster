@@ -1,0 +1,44 @@
+name: Release build
+
+# Builds and tests the programs of a release on a clean Windows machine, unsigned. A signing machine then signs them and
+# packs the installer from the same commit. It takes only a run started by hand on main; a pull request's run is a test.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release-build.yml
+      - build-installer.ps1
+      - tests/build-service.ps1
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and test
+        shell: powershell
+        run: .\build-installer.ps1 -NoInstaller
+      - name: Collect the programs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force dist\unsigned | Out-Null
+          Copy-Item StarMaster.exe, dist\StarMasterService.exe, dist\StarMasterMcp.exe, dist\StarMaster.mcpb dist\unsigned
+          Get-ChildItem dist\unsigned | Get-FileHash | ForEach-Object { "$($_.Hash.ToLowerInvariant())  $(Split-Path $_.Path -Leaf)" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: dist/unsigned/
+          if-no-files-found: error
+          retention-days: 14

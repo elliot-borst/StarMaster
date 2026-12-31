@@ -13,7 +13,10 @@
 # so SimplySign Desktop must be running and logged in (phone code) - the build fails otherwise.
 # -Unsigned builds without signing (local testing only; never release an unsigned build). Its one-time setup refuses
 # to install the sensor service: the service runs with full rights, so an unsigned one is never accepted.
-param([switch]$Unsigned)
+# -NoInstaller builds and tests everything, unsigned, and stops before the installer: .github\workflows\release-build.yml
+# runs it on GitHub's Windows machine, and the programs are then signed and packed on another machine.
+param([switch]$Unsigned, [switch]$NoInstaller)
+if ($NoInstaller) { $Unsigned = $true }
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot   # csc/ISCC args below are repo-relative
 
@@ -105,6 +108,8 @@ $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { throw 'node not found - the web page tests (tests\pages\run.js) need Node.js 22' }
 & $node.Source (Join-Path $PSScriptRoot 'tests\pages\run.js')
 if ($LASTEXITCODE -ne 0) { throw 'web page tests failed' }
+
+if ($NoInstaller) { Write-Host "Built and tested StarMaster v$version, unsigned, no installer"; exit 0 }
 
 # ---- installer ----
 $iscc = @(

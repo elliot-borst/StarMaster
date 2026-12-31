@@ -419,7 +419,7 @@ namespace StarMaster {
         }
         FrameworkElement TelemetryPanel() {
             Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(22, 20, 22, 20), Margin = new Thickness(0, 14, 0, 0), VerticalAlignment = VerticalAlignment.Stretch };
-            StackPanel s = new StackPanel { MaxWidth = 760, HorizontalAlignment = HorizontalAlignment.Left };
+            StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Game telemetry", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { Text = "Star Citizen's local telemetry service  ·  the game has it off unless this is on", Foreground = Ui.Faint, FontSize = Ui.FsNote, Margin = new Thickness(0, 3, 0, 12) });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19,
@@ -440,7 +440,7 @@ namespace StarMaster {
             s.Children.Add(Note("After switching it on or off, fully quit the RSI Launcher (from the tray too) and start it again - the game only picks up the Windows setting from a freshly started launcher. Can't be changed while the game is running."));
 
             // v106: the second screen / iPad page
-            s.Children.Add(new Border { Height = 1, Background = Ui.Line, Margin = new Thickness(0, 22, 0, 18) });
+            StackPanel s1 = s; s = new StackPanel();   // #219: the second screen gets a card of its own beside it
             s.Children.Add(new TextBlock { Text = "Second screen", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold });
             s.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Ui.Dim, FontSize = Ui.FsDetail, LineHeight = 19, Margin = new Thickness(0, 6, 0, 0),
                 Text = "Shows the game's live flight data and StarMaster's performance stats in a web page on an iPad, phone or another screen. Open one of the addresses below in its browser (over Tailscale or a network you allow). The page fits the screen without scrolling." });
@@ -469,7 +469,12 @@ namespace StarMaster {
             }
             info.Children.Add(codeRow);
             s.Children.Add(info);
-            card.Child = s; return card;
+            card.Child = s1; card.Margin = new Thickness(0, 0, 9, 0); card.VerticalAlignment = VerticalAlignment.Stretch;
+            Border card2 = new Border { CornerRadius = card.CornerRadius, Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = card.Padding, Margin = new Thickness(9, 0, 0, 0), Child = s };
+            Grid two = new Grid { Margin = new Thickness(0, 14, 0, 0) };   // #219: two cards share the width and reach the bottom
+            two.ColumnDefinitions.Add(new ColumnDefinition()); two.ColumnDefinitions.Add(new ColumnDefinition());
+            two.Children.Add(card); Grid.SetColumn(card2, 1); two.Children.Add(card2);
+            return two;
         }
 
         // ---------- second screen (v106) ----------

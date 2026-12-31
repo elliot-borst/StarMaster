@@ -1024,7 +1024,7 @@ namespace StarMaster {
         }
         // ---------- Settings (v214): what used to fill the top bar. Built before the other screens, which read scRoot. ----------
         FrameworkElement SettingsScreen() {
-            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), Width = 900, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed };
+            Border card = new Border { CornerRadius = new CornerRadius(15), Background = Ui.Card, BorderBrush = Ui.Line, BorderThickness = new Thickness(1), Padding = new Thickness(26, 22, 26, 10), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch, Visibility = Visibility.Collapsed };
             StackPanel s = new StackPanel();
             s.Children.Add(new TextBlock { Text = "Settings", Foreground = Ui.Text, FontSize = Ui.FsTitle, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 8) });
 

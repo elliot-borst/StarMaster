@@ -52,6 +52,13 @@ namespace StarMaster {
             Environment.Exit(failed == 0 ? 0 : 1); return 0;
         }
 
+        // Windows locks a style's colours the first time it is used, and ApplyTheme recolours the shared ones in place
+        static void TestStylesLeaveThemeColoursFree() {
+            Ui.ToolTipStyle().Seal(); Ui.FocusRing(4);
+            foreach (Theme t in Ui.Themes) { string err = null; try { Ui.ApplyTheme(t); } catch (Exception e) { err = e.Message; } Eq("theme " + t.Name + " still applies after a tooltip", err, null); }
+            Ui.ApplyTheme(Ui.Themes[0]);
+        }
+
         // ---------- helpers ----------
         static void Check(string what, bool ok) { if (ok) passed++; else { failed++; Console.WriteLine("FAIL  " + what); } }
         static void Eq(string what, object got, object want) { if (Equals(got, want)) passed++; else { failed++; Console.WriteLine("FAIL  " + what + ": got <" + got + ">, want <" + want + ">"); } }

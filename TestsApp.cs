@@ -996,6 +996,18 @@ namespace StarMaster {
         static string Round(Rect r) { return (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; }
         static void Whole(World w, string what, double width, double height) { foreach (string s in CutOff(Lay(w, what, width, height))) Check(what + " at " + width + " x " + height + ": " + s, false); passed++; }
         static readonly double[][] Sizes = { new double[] { 1580, 1000 }, new double[] { 1340, 940 }, new double[] { 1920, 1032 } };
+        static void TestHighContrast() {   // #219: Windows' high contrast colours replace the theme, the chosen theme is kept
+            using (World w = new World("theme=Dusk\r\n").Open()) {
+                Eq("high contrast: off, the theme", Ui.Text.Color, Ui.C(Ui.FindTheme("Dusk").Text));
+                Ui.HighContrastOn = delegate { return true; };
+                try {
+                    Ui.ApplyTheme(Ui.Current);
+                    Eq("high contrast: the system's text", Ui.Text.Color, SystemColors.WindowTextColor); Eq("high contrast: the system's window", Ui.Bg.Color, SystemColors.WindowColor);
+                    Eq("high contrast: the gradient is the highlight", Ui.AccentGrad().GradientStops[0].Color, SystemColors.HighlightColor); Eq("high contrast: text on it", Ui.Ink.Color, SystemColors.HighlightTextColor);
+                    Eq("high contrast: the chosen theme is kept", Ui.Current.Name, "Dusk"); Call(w.W, "SaveConfig"); Eq("high contrast: and saved", w.Conf("theme"), "Dusk");
+                } finally { Ui.HighContrastOn = delegate { return SystemParameters.HighContrast; }; Ui.ApplyTheme(Ui.Themes[0]); }
+            }
+        }
         static void TestHeaderState() {   // #219: the header says what StarMaster is connected to
             using (World w = new World().Open()) {
                 Call(w.W, "HeaderState"); Eq("header: game closed", F<TextBlock>(w.W, "hdrText").Text, "Star Citizen closed");

@@ -541,8 +541,19 @@ namespace StarMaster {
         public static Theme Current = Themes[0];
         public static Theme FindTheme(string name) { foreach (Theme t in Themes) if (string.Equals(t.Name, name, StringComparison.OrdinalIgnoreCase)) return t; return Themes[0]; }
         static Ui() { ApplyTheme(Themes[0]); }
+        // #219: under Windows' high contrast the system's own colours replace the theme (design guide). Current stays the theme
+        // the player chose: it is what config.txt, the theme picker and the web pages use; high contrast only changes the paint.
+        internal static Func<bool> HighContrastOn = delegate { return SystemParameters.HighContrast; };
+        static string H(Color c) { return "#" + c.R.ToString("x2") + c.G.ToString("x2") + c.B.ToString("x2"); }
+        public static Theme HighContrastTheme() {
+            string win = H(SystemColors.WindowColor), text = H(SystemColors.WindowTextColor), face = H(SystemColors.ControlColor), gray = H(SystemColors.GrayTextColor),
+                hi = H(SystemColors.HighlightColor), hiText = H(SystemColors.HighlightTextColor), link = H(SystemColors.HotTrackColor);
+            //               name             bg   card card2 line  line2 text  dim   faint accent accent2 ink     inset gradA gradB
+            return new Theme("High contrast", win, win, face, text, text, text, text, gray, link,  hi,     hiText, win,  hi,   hi).Logo(hi, hi);
+        }
         public static void ApplyTheme(Theme t) {
             Current = t;
+            if (HighContrastOn()) t = HighContrastTheme();
             Color bg = C(t.Bg), card2 = C(t.Card2), accent = C(t.Accent), dim = C(t.Dim), faint = C(t.Faint), text = C(t.Text);
             Bg.Color = bg; Card.Color = C(t.Card); Card2.Color = card2; Line.Color = C(t.Line); Line2.Color = C(t.Line2);
             Text.Color = text; Dim.Color = dim; Faint.Color = faint; Accent.Color = accent; Accent2.Color = C(t.Accent2); Ink.Color = C(t.Ink); Inset.Color = C(t.Inset);
@@ -804,6 +815,10 @@ namespace StarMaster {
             } catch { }
             if (!Seam.Headless) BuildTray();
             RefreshAppIcons();   // themed taskbar + tray icons (v91)
+            // #219: follow Windows' high contrast as it is switched on or off
+            SystemParameters.StaticPropertyChanged += delegate (object o, System.ComponentModel.PropertyChangedEventArgs e) {
+                if (e.PropertyName == "HighContrast") Dispatcher.BeginInvoke(new Action(delegate { Ui.ApplyTheme(Ui.Current); RefreshAppIcons(); }));
+            };
             Closing += OnClosing;
             Loaded += delegate { CheckUpdate(true); SSCheck(false); if (overrides.Count > 0) RunOverrides(null); };   // re-assert name overrides (no write if the file already has them)
             // launch straight to the tray: the user setting, or the installer's --minimized relaunch after a

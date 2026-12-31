@@ -1132,7 +1132,7 @@ namespace StarMaster {
         void ShowOverlay(UIElement content) {
             if (overlayHost.Visibility != Visibility.Visible) overlayBack = Keyboard.FocusedElement;
             UIElement first = overlayFocus; overlayFocus = null;
-            overlayCard.Child = content; overlayHost.Visibility = Visibility.Visible;
+            overlayCard.Child = content; overlayCard.MaxWidth = DialogMax; overlayHost.Visibility = Visibility.Visible;   // a message over a wide list is 420 again
             Dispatcher.BeginInvoke(new Action(delegate {   // the focus moves into the dialog (a form may then put it in its own field)
                 if (overlayCard.Child != content || overlayCard.IsKeyboardFocusWithin) return;
                 if (first != null) first.Focus(); else overlayCard.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
@@ -2145,7 +2145,7 @@ namespace StarMaster {
 
         // step 1: pick a group (only Ships today; more groups slot into LocOverrides.Groups)
         void ShowOverrideGroups() {
-            StackPanel s = DialogShell("Add override", 372);
+            StackPanel s = DialogShell("Add override", 0);
             s.Children.Add(new TextBlock { Text = "What do you want to rename?", Foreground = Ui.Dim, FontSize = Ui.FsDetail, Margin = new Thickness(0, 0, 0, 10) });
             foreach (string grp in LocOverrides.Groups) {
                 string gg = grp;
@@ -2259,7 +2259,7 @@ namespace StarMaster {
             ShowWide(s, 620);
             Dispatcher.BeginInvoke(new Action(delegate { tb.Focus(); tb.SelectAll(); }), DispatcherPriority.Input);
         }
-        void ShowWide(UIElement content, double maxW) { overlayCard.MaxWidth = maxW; ShowOverlay(content); }
+        void ShowWide(UIElement content, double maxW) { ShowOverlay(content); overlayCard.MaxWidth = maxW; }
         // a stacked label + wrapping mono value (for the half-width tile)
         StackPanel BuildRow(string cap, out TextBlock val, string v, Brush fg) { StackPanel s = new StackPanel { Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(Caps(cap)); val = new TextBlock { Text = v, Foreground = fg, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, Margin = new Thickness(0, 3, 0, 0), TextWrapping = TextWrapping.Wrap }; s.Children.Add(val); return s; }
         void SSCheck(bool announce) {

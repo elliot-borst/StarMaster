@@ -2432,7 +2432,7 @@ namespace StarMaster {
             m.Items.Add("Open StarMaster", null, delegate { Restore(); });
             m.Items.Add("Exit StarMaster", null, delegate { exiting = true; Close(); });
             m.Opening += delegate { ScaleTrayMenu(m); m.BackColor = TrayRenderer.C(Ui.Card2); m.ForeColor = TrayRenderer.C(Ui.Text); };
-            m.Opened += delegate { m.Region = TrayRenderer.Round(m.Size, trayMenuScale); };
+            m.Opened += delegate { System.Drawing.Region old = m.Region; m.Region = TrayRenderer.Round(m.Size, trayMenuScale); if (old != null) old.Dispose(); };
             trayIcon.ContextMenuStrip = m;
             // We usually run elevated (v93), and UIPI then blocks Explorer's "TaskbarCreated" broadcast - so after an
             // Explorer (re)start, NotifyIcon never re-adds itself. Let that one message through, process-wide.

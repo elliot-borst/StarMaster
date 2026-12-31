@@ -677,7 +677,7 @@ namespace StarMaster {
             try { if (Seam.Headless) Seam.TelemetryEnv = on; else Telemetry.SetEnv(on); } catch (Exception ex) { err = "Windows setting: " + ex.Message; }
             TelRefresh();
             if (err != null) { telStatus.Foreground = Ui.DangerFg; telStatus.Text = "Couldn't change everything - " + err; }
-            else telStatus.Text = "✓ Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.";
+            else Ui.Say(telStatus, "\uE73E Telemetry " + (on ? "on" : "off") + " for " + n + (n == 1 ? " channel" : " channels") + ". Now fully quit and restart the RSI Launcher.");
             if (fromHeader) ShowAlert("Game telemetry " + (on ? "on" : "off"), err != null ? "Couldn't change everything - " + err
                 : "Done for " + n + (n == 1 ? " channel" : " channels") + ". Fully quit the RSI Launcher (from the tray too) and start it again so the game picks it up.");
         }
@@ -1227,7 +1227,7 @@ namespace StarMaster {
                 int count = keys.Count + (rend != null && failed == null ? 1 : 0); string saved = "Saved " + count + (count == 1 ? " setting" : " settings") + " to " + chan;
                 if (failed != null) { gsCur[Renderer.Key] = rend; GsRender(); gsToast.Foreground = Ui.DangerFg; gsToast.Text = saved + ", but not the renderer: " + failed; return; }
                 gsToast.Foreground = Ui.Good;
-                gsToast.Text = "✓ " + saved + ". " + (bak != null && rbak != null ? "Backups: " + Path.GetFileName(bak) + ", " + Path.GetFileName(rbak) : "Backup: " + Path.GetFileName(bak ?? rbak));
+                Ui.Say(gsToast, "\uE73E " + saved + ". " + (bak != null && rbak != null ? "Backups: " + Path.GetFileName(bak) + ", " + Path.GetFileName(rbak) : "Backup: " + Path.GetFileName(bak ?? rbak)));
             } catch (Exception ex) {
                 gsToast.Foreground = Ui.DangerFg; gsToast.Text = "Couldn't save: " + ex.Message;
             }

@@ -127,10 +127,10 @@ namespace StarMaster {
             top.Children.Add(l);
             StackPanel r = new StackPanel { Margin = new Thickness(24, 4, 0, 0) };
             StackPanel tel = (StackPanel)StatusLine(out voiceTelDot, out voiceTelLine); voiceTelLine.MaxWidth = 460; r.Children.Add(tel);
-            voiceTelBtn = Btn("Switch it on", Ui.AccentGrad(), Ui.Ink, true, delegate { TelWrite(true, true); }); voiceTelBtn.Padding = new Thickness(12, 4, 12, 4); voiceTelBtn.Margin = new Thickness(12, 0, 0, 0); tel.Children.Add(voiceTelBtn);
+            voiceTelBtn = Btn("Switch it on", Ui.AccentGrad(), Ui.Ink, true, delegate { TelWrite(true, true); }); voiceTelBtn.Padding = new Thickness(12, 0, 12, 0); voiceTelBtn.Height = 28; voiceTelBtn.Margin = new Thickness(12, 0, 0, 0); tel.Children.Add(voiceTelBtn);
             r.Children.Add(StatusLine(out voiceDot, out voiceLine)); voiceLine.MaxWidth = 620;
             r.Children.Add(StatusLine(out voiceDot2, out voiceLine2)); voiceLine2.MaxWidth = 620;
-            Border reset = Btn("Reset audio", Ui.Card2, Ui.Text, false, VoiceReset); reset.Padding = new Thickness(12, 5, 12, 5); reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(17, 4, 0, 0);
+            Border reset = Btn("Reset audio", Ui.Card2, Ui.Text, false, VoiceReset); reset.Padding = new Thickness(12, 0, 12, 0); reset.Height = 28; reset.HorizontalAlignment = HorizontalAlignment.Left; reset.Margin = new Thickness(17, 4, 0, 0);
             reset.ToolTip = "Every callout back to 100 %, nothing muted, master volume 100 %";
             r.Children.Add(reset);
             Grid.SetColumn(r, 1); top.Children.Add(r);

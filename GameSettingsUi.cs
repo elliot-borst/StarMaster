@@ -187,14 +187,14 @@ namespace StarMaster {
                 Text = "The whole control profile, not just the keys on the left: browse every action, see conflicts, rebind, and push it to the game. Save to game puts your binds straight into the game while it is closed, ready for the next start. A backup is kept every time." });
             StackPanel edRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
             Border edOpen = Btn("Open the editor", Ui.AccentGrad(), Ui.Ink, true, delegate { OpenEditor(); });
-            edOpen.Padding = new Thickness(18, 8, 18, 8); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
+            edOpen.Padding = new Thickness(18, 0, 18, 0); edRow.Children.Add(edOpen); edRow.Children.Add(Sp(10));
             Border edDir = Btn("Open the folder", Ui.Card2, Ui.Text, false, delegate {
                 string home = BindsServer.Home();
                 if (string.IsNullOrEmpty(home)) return;
                 try { Directory.CreateDirectory(home); OpenLink(home); }   // first use: make it, so there is somewhere to put the files
                 catch (Exception ex) { kbEditorStatus.Text = "Could not open the bindings folder: " + ex.Message; kbEditorStatus.Foreground = Ui.Warn; }
             });
-            edDir.Padding = new Thickness(14, 8, 14, 8); edRow.Children.Add(edDir);
+            edDir.Padding = new Thickness(14, 0, 14, 0); edRow.Children.Add(edDir);
             s.Children.Add(edRow);
             kbEditorStatus = new TextBlock { Foreground = Ui.Faint, FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             s.Children.Add(kbEditorStatus);
@@ -213,15 +213,15 @@ namespace StarMaster {
             s.Children.Add(new TextBlock { Text = "Backup folder", Foreground = Ui.Text, FontSize = Ui.FsBody, FontWeight = FontWeights.SemiBold });
             bbPath = new TextBlock { Foreground = Ui.Dim, FontSize = Ui.FsDetail, FontFamily = Ui.Mono, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 5, 0, 0) }; s.Children.Add(bbPath);
             StackPanel row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
-            Border pick = Btn("Change...", Ui.Card2, Ui.Text, false, delegate { BbPick(); }); pick.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(pick); row.Children.Add(Sp(10));
+            Border pick = Btn("Change...", Ui.Card2, Ui.Text, false, delegate { BbPick(); }); pick.Padding = new Thickness(14, 0, 14, 0); row.Children.Add(pick); row.Children.Add(Sp(10));
             Border open = Btn("Open", Ui.Card2, Ui.Text, false, delegate {
                 try { Directory.CreateDirectory(BindBackups.Dir()); OpenLink(BindBackups.Dir()); } catch (Exception ex) { BbSay("Could not open the folder: " + ex.Message, false); }
-            }); open.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(open); row.Children.Add(Sp(10));
-            Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(back); row.Children.Add(Sp(10));
+            }); open.Padding = new Thickness(14, 0, 14, 0); row.Children.Add(open); row.Children.Add(Sp(10));
+            Border back = Btn("Restore...", Ui.Card2, Ui.Text, false, delegate { BbRestoreList(); }); back.Padding = new Thickness(14, 0, 14, 0); row.Children.Add(back); row.Children.Add(Sp(10));
             Border log = Btn("Change log", Ui.Card2, Ui.Text, false, delegate {
                 if (!File.Exists(BindLog.PathOf())) { BbSay("Nothing is logged yet. The log starts with the next bind that changes.", true); return; }
                 try { OpenLink(BindLog.PathOf()); } catch (Exception ex) { BbSay("Could not open the log: " + ex.Message, false); }
-            }); log.ToolTip = "Every bind that changed: when, from what, to what"; log.Padding = new Thickness(14, 8, 14, 8); row.Children.Add(log);
+            }); log.ToolTip = "Every bind that changed: when, from what, to what"; log.Padding = new Thickness(14, 0, 14, 0); row.Children.Add(log);
             s.Children.Add(row);
             bbStatus = new TextBlock { FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 8, 0, 0) }; s.Children.Add(bbStatus);
             BbShow(); return s;
@@ -272,7 +272,7 @@ namespace StarMaster {
             }
             Pager pg = new Pager { Uid = "restore-list" }; List<UIElement> rows = new List<UIElement>(); foreach (UIElement e in list.Children) rows.Add(e); list.Children.Clear(); pg.Set(rows);
             pg.RowsHeight = Math.Min(Math.Max(240, Math.Min(460, ActualHeight - 330)) - 40, all.Count * 36); s.Children.Add(pg);   // #219: Newer / Older, not a scrolling list
-            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 9, 16, 9); cancel.HorizontalAlignment = HorizontalAlignment.Right; cancel.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(cancel);
+            Border cancel = Btn("Cancel", Ui.Card2, Ui.Text, false, delegate { HideOverlay(); }); cancel.Padding = new Thickness(16, 0, 16, 0); cancel.HorizontalAlignment = HorizontalAlignment.Right; cancel.Margin = new Thickness(0, 14, 0, 0); s.Children.Add(cancel);
             ShowWide(s, 620);
         }
         // Once per start: backups StarMaster used to leave in the game's folders and in .backups\ join the others
@@ -300,7 +300,7 @@ namespace StarMaster {
                 TextBlock t = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = Ui.FsDetail, Foreground = Ui.Dim, VerticalAlignment = VerticalAlignment.Center };
                 t.Inlines.Add(new Run(app) { Foreground = Ui.Text, FontWeight = FontWeights.SemiBold }); t.Inlines.Add(new Run("  \u00b7  " + how));
                 state.FontSize = Ui.FsDetail; state.Margin = new Thickness(0, 4, 0, 0); StackPanel left = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; left.Children.Add(t); left.Children.Add(state);
-                btn.Padding = new Thickness(14, 8, 14, 8); btn.MinWidth = 140; btn.Margin = new Thickness(14, 0, 0, 0); btn.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(btn, Dock.Right);
+                btn.Padding = new Thickness(14, 0, 14, 0); btn.MinWidth = 140; btn.Margin = new Thickness(14, 0, 0, 0); btn.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(btn, Dock.Right);
                 DockPanel d = new DockPanel { Margin = new Thickness(0, 14, 0, 0) }; d.Children.Add(btn); d.Children.Add(left); return d;
             };
             Border file = Btn("Add to Claude", Ui.Card2, Ui.Text, false, delegate {   // #219: one gradient button per card (Open the editor)
@@ -467,18 +467,18 @@ namespace StarMaster {
             StackPanel info = new StackPanel { Margin = new Thickness(150, 12, 0, 0) };
             info.Children.Add(StatusLine(out scrDot, out scrLine)); Wrap420(scrLine);
             info.Children.Add(StatusLine(out scrGameDot, out scrGameLine)); Wrap420(scrGameLine);
-            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 5, 12, 5); allow.Margin = new Thickness(0, 6, 0, 0); allow.HorizontalAlignment = HorizontalAlignment.Left;
+            Border allow = Btn("Allow this network", Ui.Card2, Ui.Text, false, delegate { ScreenNets.Net n = scrNet; if (n != null) ScreenNets.Allow(n); }); allow.Padding = new Thickness(12, 0, 12, 0); allow.Height = 28; allow.Margin = new Thickness(0, 6, 0, 0); allow.HorizontalAlignment = HorizontalAlignment.Left;
             scrNetRow = new StackPanel { Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };   // #219: the button under the line, so both fit a half-width card
             scrNetLine = new TextBlock { Foreground = Ui.Warn, FontSize = Ui.FsDetail, MaxWidth = 420, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
             scrNetRow.Children.Add(scrNetLine); scrNetRow.Children.Add(allow); info.Children.Add(scrNetRow);
             scrAddr = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; info.Children.Add(scrAddr);
             StackPanel codeRow = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
             Border open = Btn("Open here", Ui.Card2, Ui.Text, false, delegate { OpenLink("http://localhost:" + SecondScreen.Port + "/"); });
-            open.Padding = new Thickness(12, 5, 12, 5); codeRow.Children.Add(open);
-            scrForget = Btn("Forget other networks", Ui.Card2, Ui.Text, false, delegate { ScreenNets.ForgetOthers(); }); scrForget.Padding = new Thickness(12, 5, 12, 5); scrForget.Margin = new Thickness(8, 0, 0, 0); scrForget.Visibility = Visibility.Collapsed;
+            open.Padding = new Thickness(12, 0, 12, 0); open.Height = 28; codeRow.Children.Add(open);
+            scrForget = Btn("Forget other networks", Ui.Card2, Ui.Text, false, delegate { ScreenNets.ForgetOthers(); }); scrForget.Padding = new Thickness(12, 0, 12, 0); scrForget.Height = 28; scrForget.Margin = new Thickness(8, 0, 0, 0); scrForget.Visibility = Visibility.Collapsed;
             scrForget.ToolTip = "Networks you allowed before and aren't on now can't open the page any more, until you allow them again."; codeRow.Children.Add(scrForget);
             if (RunningFromInstallDir()) {   // the way back when a part of the setup failed, e.g. the firewall rule
-                Border again = Btn("Run setup again", Ui.Card2, Ui.Text, false, delegate { SetupSensors(); }); again.Padding = new Thickness(12, 5, 12, 5); again.Margin = new Thickness(8, 0, 0, 0);
+                Border again = Btn("Run setup again", Ui.Card2, Ui.Text, false, delegate { SetupSensors(); }); again.Padding = new Thickness(12, 0, 12, 0); again.Height = 28; again.Margin = new Thickness(8, 0, 0, 0);
                 again.ToolTip = "One Windows prompt: the sensor service, port 8420 and the firewall rule are put in place again."; codeRow.Children.Add(again);
             }
             info.Children.Add(codeRow);
@@ -764,7 +764,7 @@ namespace StarMaster {
         TextBlock mfdState, mfdSaid; Border mfdAdd;
         FrameworkElement MfdRow() {
             mfdState = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Right };
-            mfdAdd = Btn("Add the keys", Ui.Card2, Ui.Text, false, delegate { MfdAdd(); }); mfdAdd.Padding = new Thickness(14, 8, 14, 8); mfdAdd.HorizontalAlignment = HorizontalAlignment.Right; mfdAdd.VerticalAlignment = VerticalAlignment.Center;
+            mfdAdd = Btn("Add the keys", Ui.Card2, Ui.Text, false, delegate { MfdAdd(); }); mfdAdd.Padding = new Thickness(14, 0, 14, 0); mfdAdd.HorizontalAlignment = HorizontalAlignment.Right; mfdAdd.VerticalAlignment = VerticalAlignment.Center;
             mfdSaid = new TextBlock { FontSize = Ui.FsDetail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 0), Visibility = Visibility.Collapsed };
             Grid right = new Grid(); right.Children.Add(mfdState); right.Children.Add(mfdAdd); Grid.SetColumnSpan(right, 2);
             return BindRow("Second screen MFD keys", "StarMaster presses these for the Cockpit MFD buttons: Right Ctrl + F5 to F8, and Right Ctrl + Numpad 1 to 8.", right, null, mfdSaid);
@@ -1085,9 +1085,9 @@ namespace StarMaster {
             Grid.SetRow(box, 1); g.Children.Add(box);
             StackPanel btns = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
             gsRevert = Btn("Revert", Ui.Card2, Ui.Text, false, delegate { if (GsChangeCount() > 0) GsLoad(); });   // reload: also picks up anything the game saved meanwhile
-            gsRevert.Padding = new Thickness(18, 9, 18, 9); btns.Children.Add(gsRevert); btns.Children.Add(Sp(10));
+            gsRevert.Padding = new Thickness(18, 0, 18, 0); btns.Children.Add(gsRevert); btns.Children.Add(Sp(10));
             gsSave = Btn("Save", Ui.AccentGrad(), Ui.Ink, true, delegate { GsSaveClick(); });
-            gsSave.Padding = new Thickness(22, 9, 22, 9); btns.Children.Add(gsSave);
+            gsSave.Padding = new Thickness(22, 0, 22, 0); btns.Children.Add(gsSave);
             Grid.SetRow(btns, 2); g.Children.Add(btns);
             gsToast = new TextBlock { Foreground = Ui.Good, FontSize = Ui.FsNote, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             Grid.SetRow(gsToast, 3); g.Children.Add(gsToast);

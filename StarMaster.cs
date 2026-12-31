@@ -728,6 +728,7 @@ namespace StarMaster {
             CurrentVer = WholeVersion.Parse(Version);
             bool firstRun = !File.Exists(cfgPath);   // decided before anything can write it
             LoadConfig();
+            PreviewKeyDown += delegate (object o, KeyEventArgs k) { if (Shortcut(k.Key == Key.System ? k.SystemKey : k.Key, Keyboard.Modifiers)) k.Handled = true; };   // #252: Ctrl+1-6 and Ctrl+comma, only while this window has the focus
             BindBackups.Root = delegate { return bindBackupDir; };   // before the screens are built: the Bindings tab shows this folder
             // v214: a new install starts with everything on; an existing config.txt is never changed. Only for the installed copy,
             // so a loose or test copy can't add itself to Windows' start-up or write to the game's folder.
@@ -1028,7 +1029,7 @@ namespace StarMaster {
             DockPanel.SetDock(ttl, Dock.Left); d.Children.Add(ttl);
             // v214: every screen has its own tab; the app's own settings sit behind the one at the far right
             UIElement sw = ScreenSwitch(); DockPanel.SetDock(sw, Dock.Left); d.Children.Add(sw);
-            Border st = HeaderPill(); st.Padding = new Thickness(3); scrTabs["Settings"] = ScreenTab("⚙  Settings", delegate { ShowScreen("Settings"); }); st.Child = scrTabs["Settings"];
+            Border st = HeaderPill(); st.Padding = new Thickness(3); scrTabs["Settings"] = ScreenTab("⚙  Settings", delegate { ShowScreen("Settings"); }); scrTabs["Settings"].ToolTip = "Settings  (Ctrl+,)"; st.Child = scrTabs["Settings"];
             DockPanel.SetDock(st, Dock.Right); d.Children.Add(st);
             // #219: on the far right, what StarMaster is connected to and its state (design guide: header)
             Border hs = HeaderPill(); StackPanel hsp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -2678,6 +2679,9 @@ namespace StarMaster {
             MouseLeftButtonDown += delegate (object o, MouseButtonEventArgs e) { drag = true; CaptureMouse(); ApplyX(e.GetPosition(this).X); };
             MouseMove += delegate (object o, MouseEventArgs e) { if (drag) ApplyX(e.GetPosition(this).X); };
             MouseLeftButtonUp += delegate (object o, MouseButtonEventArgs e) { drag = false; ReleaseMouseCapture(); };
+            // #252: Tab reaches it, the arrows move it one step, Home and End go to the ends, with the focus ring
+            Focusable = true; FocusVisualStyle = Ui.FocusRing(11);
+            KeyDown += delegate (object o, KeyEventArgs e) { int to = Key(e.Key); if (to < 0) return; e.Handled = true; if (to != val) Apply(to, true); };
             // without a Width of its own it follows the room it gets
             SizeChanged += delegate { if (ActualWidth > 0 && Math.Abs(ActualWidth - w) > 0.01) { w = ActualWidth; track.Width = w; Apply(val, false); } };
             Apply(initial, false);
@@ -2690,6 +2694,15 @@ namespace StarMaster {
             fill.Width = fw < 0.5 ? 0.5 : fw;
             double kx = fw - 8; if (kx < 0) kx = 0; if (kx > w - 16) kx = w - 16; Canvas.SetLeft(knob, kx);
             if (fire && cb != null) cb(val);
+        }
+        int Key(System.Windows.Input.Key k) {
+            switch (k) {
+                case System.Windows.Input.Key.Left: case System.Windows.Input.Key.Down: return Math.Max(0, val - step);
+                case System.Windows.Input.Key.Right: case System.Windows.Input.Key.Up: return Math.Min(100, val + step);
+                case System.Windows.Input.Key.Home: return 0;
+                case System.Windows.Input.Key.End: return 100;
+                default: return -1;
+            }
         }
         public int Val { get { return val; } }
         public void SetVal(int pct) { Apply(pct, false); }   // programmatic set, no callback (v97 Graphics)

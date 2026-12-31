@@ -996,6 +996,25 @@ namespace StarMaster {
         static string Round(Rect r) { return (int)r.X + "," + (int)r.Y + " " + (int)r.Width + "x" + (int)r.Height; }
         static void Whole(World w, string what, double width, double height) { foreach (string s in CutOff(Lay(w, what, width, height))) Check(what + " at " + width + " x " + height + ": " + s, false); passed++; }
         static readonly double[][] Sizes = { new double[] { 1580, 1000 }, new double[] { 1340, 940 }, new double[] { 1920, 1032 } };
+        static void TestShortcuts() {   // #252: Ctrl+1-6 for the tabs, Ctrl+comma for Settings, sliders by keyboard
+            using (World w = new World().Open()) {
+                Func<string, bool> on = delegate (string n) { return F<Dictionary<string, Border>>(w.W, "scrTabs")[n].Background is LinearGradientBrush; };
+                Check("keys: Ctrl+2 is Graphics", (bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control) && on("Graphics"));
+                Check("keys: Ctrl+6 is Voice Alerts", (bool)Call(w.W, "Shortcut", Key.NumPad6, ModifierKeys.Control) && on("Voice Alerts"));
+                Check("keys: Ctrl+comma is Settings", (bool)Call(w.W, "Shortcut", Key.OemComma, ModifierKeys.Control) && on("Settings"));
+                Check("keys: Ctrl+1 is Dashboard", (bool)Call(w.W, "Shortcut", Key.D1, ModifierKeys.Control) && on("Dashboard"));
+                Check("keys: Ctrl+7 is nothing", !(bool)Call(w.W, "Shortcut", Key.D7, ModifierKeys.Control));
+                Check("keys: 2 alone is typing", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.None) && on("Dashboard"));
+                Check("keys: Ctrl+Shift+2 is not it", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control | ModifierKeys.Shift));
+                Call(w.W, "ShowAlert", "Hi", "There."); Check("keys: not while a dialog is open", !(bool)Call(w.W, "Shortcut", Key.D2, ModifierKeys.Control) && on("Dashboard")); Call(w.W, "HideOverlay");
+                Has("keys: the tooltip says so", (string)F<Dictionary<string, Border>>(w.W, "scrTabs")["Graphics"].ToolTip, "Ctrl+2");
+            }
+            int got = -1; MonSlider s = new MonSlider(50, 10, delegate (int v) { got = v; });
+            Check("slider: Tab reaches it", s.Focusable && s.FocusVisualStyle != null);
+            KeyDown(s, Key.Right); Eq("slider: right is a step up", got, 60); KeyDown(s, Key.Down); Eq("slider: down is a step down", got, 50);
+            KeyDown(s, Key.End); Eq("slider: End", got, 100); got = -1; KeyDown(s, Key.Up); Eq("slider: not past the end", got, -1);
+            KeyDown(s, Key.Home); Eq("slider: Home", got, 0); KeyDown(s, Key.Left); Eq("slider: still 0", s.Val, 0);
+        }
         static void TestDialogs() {   // #251: dialogs as the design guide has them
             using (World w = new World().Open()) {
                 Grid host = F<Grid>(w.W, "overlayHost"); Border card = F<Border>(w.W, "overlayCard");

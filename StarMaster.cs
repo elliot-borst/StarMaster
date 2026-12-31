@@ -558,6 +558,7 @@ namespace StarMaster {
             Bg.Color = bg; Card.Color = C(t.Card); Card2.Color = card2; Line.Color = C(t.Line); Line2.Color = C(t.Line2);
             Text.Color = text; Dim.Color = dim; Faint.Color = faint; Accent.Color = accent; Accent2.Color = C(t.Accent2); Ink.Color = C(t.Ink); Inset.Color = C(t.Inset);
             Bone.Color = text; Mauve.Color = Mix(dim, faint, 0.45); Knob.Color = text;
+            if (HighContrastOn()) Knob.Color = bg;   // #219: the off switch track is the text colour, so the knob takes the window colour to stay visible
             TitleBg.Color = Mix(bg, Colors.Black, 0.3); IconBg.Color = Mix(card2, accent, 0.08); Hover.Color = Mix(card2, accent, 0.13); Pressed.Color = Mix(card2, accent, 0.06);   // in Aurora these are the guide's #24304E and #1D263F
             grad.GradientStops[0].Color = C(t.GradA); grad.GradientStops[1].Color = C(t.GradB);
             GradHover.GradientStops[0].Color = Mix(C(t.GradA), Colors.White, 0.14); GradHover.GradientStops[1].Color = Mix(C(t.GradB), Colors.White, 0.14);

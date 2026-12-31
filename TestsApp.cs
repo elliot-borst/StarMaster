@@ -1003,7 +1003,7 @@ namespace StarMaster {
                 try {
                     Ui.ApplyTheme(Ui.Current);
                     Eq("high contrast: the system's text", Ui.Text.Color, SystemColors.WindowTextColor); Eq("high contrast: the system's window", Ui.Bg.Color, SystemColors.WindowColor);
-                    Eq("high contrast: the gradient is the highlight", Ui.AccentGrad().GradientStops[0].Color, SystemColors.HighlightColor); Eq("high contrast: text on it", Ui.Ink.Color, SystemColors.HighlightTextColor);
+                    Eq("high contrast: the gradient is the highlight", Ui.AccentGrad().GradientStops[0].Color, SystemColors.HighlightColor); Eq("high contrast: text on it", Ui.Ink.Color, SystemColors.HighlightTextColor); Eq("high contrast: the switch knob shows on the off track", Ui.Knob.Color, SystemColors.WindowColor);
                     Eq("high contrast: the chosen theme is kept", Ui.Current.Name, "Dusk"); Call(w.W, "SaveConfig"); Eq("high contrast: and saved", w.Conf("theme"), "Dusk");
                 } finally { Ui.HighContrastOn = delegate { return SystemParameters.HighContrast; }; Ui.ApplyTheme(Ui.Themes[0]); }
             }

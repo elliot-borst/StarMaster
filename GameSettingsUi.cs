@@ -36,7 +36,7 @@ namespace StarMaster {
         // ---------- header switch ----------
         // one tab per screen (v214; was Dashboard / Game Settings with a second row of tabs inside)
         UIElement ScreenSwitch() {
-            Border pill = HeaderPill(); pill.Padding = new Thickness(3); pill.Margin = new Thickness(22, 0, 0, 0);
+            Border pill = HeaderPill(); pill.Padding = new Thickness(2); pill.Margin = new Thickness(22, 0, 0, 0);
             StackPanel s = new StackPanel { Orientation = Orientation.Horizontal };
             int i = 0;
             foreach (string n in TabOrder) {
@@ -55,7 +55,8 @@ namespace StarMaster {
             ShowScreen(TabOrder[n]); return true;
         }
         Border ScreenTab(string text, Action onClick) {
-            Border b = new Border { Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9), Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
+            Border b = new Border { Height = 32, Padding = new Thickness(16, 0, 16, 0), CornerRadius = new CornerRadius(9),   // #254: a tab is 32 high, radius 9
+                Cursor = Cursors.Hand, Margin = new Thickness(0, 0, 2, 0),
                 Child = new TextBlock { Text = text, FontSize = Ui.FsDetail, VerticalAlignment = VerticalAlignment.Center } };
             Ui.Keyboard(b);
             b.MouseLeftButtonUp += delegate { onClick(); };

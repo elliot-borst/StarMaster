@@ -960,7 +960,7 @@ namespace StarMaster {
                 Check("closing: without a tray icon it really closes", !e.Cancel); Check("closing: saved", File.ReadAllText(w.Cfg).Contains("Auto Accept|0|0|0|[|1|1")); Eq("closing: the hotkey is let go", F(w.W, "hookVk"), 0);
             }
         }
-        static void TestSwitchesInSettings() { using (World w = new World().Open()) { Border b = Switch(F<DependencyObject>(w.W, "setView"), "Start minimised"); Up(b); Eq("settings: start minimised", w.Conf("startminimized"), "1"); Up(b); Eq("settings: and back", w.Conf("startminimized"), "0"); } }
+        static void TestSwitchesInSettings() { using (World w = new World().Open()) { Border b = Switch(F<DependencyObject>(w.W, "setView"), "Start hidden"); Up(b); Eq("settings: start minimised", w.Conf("startminimized"), "1"); Up(b); Eq("settings: and back", w.Conf("startminimized"), "0"); } }
 
         // ---------- layout ----------
         static readonly string[] Screens = { "Dashboard", "Graphics", "Bindings", "Overlay", "Telemetry", "Voice Alerts", "Settings" };
